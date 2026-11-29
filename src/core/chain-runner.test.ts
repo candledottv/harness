@@ -8,7 +8,7 @@ import { ChainRunner } from "./chain-runner"
 
 const MOON = "MoonFake11111111111111111111111111111111111"
 const partsOf = (line: string): ChainPart[] => {
-  const c = parseCommand(line, { agents: ["agent-a"], activeAgent: "agent-a", knownTokens: new Map([["MOON", MOON]]), mode: "live" })
+  const c = parseCommand(line, { agents: ["agent-a"], activeAgent: "agent-a", knownTokens: new Map([["MOON", MOON]]) })
   if (c?.kind !== "chain") throw new Error(`not a chain: ${line}`)
   return c.parts
 }
@@ -84,7 +84,6 @@ const stops: [string, (h: ReturnType<typeof harness>) => Promise<void>, string, 
   ["failed", (h) => h.fill(2, "failed", { error: { message: "slippage" } }), "2 of 3 sent; part 3 not sent: part 2 failed: slippage.", 2],
   ["refused", (h) => h.fill(2, "refused"), "2 of 3 sent; part 3 not sent: part 2 was refused.", 2],
   ["without an answer", (h) => h.fill(2, "unknown"), "2 of 3 sent; part 3 not sent: part 2 has no answer from Candle yet: re-send or abandon it on its card.", 2],
-  ["closed as paper", (h) => h.fill(2, "succeeded", { paper: true }), "2 of 3 sent; part 3 not sent: part 2 sold nothing live: the wallet held none, so Candle closed the key's paper position instead.", 2],
 ]
 
 for (const [name, act, words, sent] of stops) {

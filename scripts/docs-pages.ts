@@ -99,7 +99,7 @@ const FILES: { file: SettingsFile; heading: string; about: string }[] = [
     file: "bots.toml",
     heading: "bots.toml",
     about:
-      "Your rules bots: a Hacc strategy definition each, run by the Candle Harness, with the agent, wallet and mode it runs as. The Candle Harness writes it whole when you approve a bot's card, or narrow, pause, stop, resume or remove one. Set `state = \"paused\"` or `\"stopped\"` to pause or stop one by hand; any other change holds its entries until its card is approved again, while its exits still sell as it was approved. A problem is named with its line and left out, and a file with a problem is never written over.",
+      "Your rules bots: a Hacc strategy definition each, run by the Candle Harness, with the agent and wallet it runs as. The Candle Harness writes it whole when you approve a bot's card, or narrow, pause, stop, resume or remove one. Set `state = \"paused\"` or `\"stopped\"` to pause or stop one by hand; any other change holds its entries until its card is approved again, while its exits still sell as it was approved. A problem is named with its line and left out, and a file with a problem is never written over.",
   },
   {
     file: "theme",

@@ -1,5 +1,5 @@
- agent-a ▾  PAPER  today $0.00 / $100.00  live exposure $0.00  live P&L 24h —  ● 0 cards waiting         ctrl-x ×2 kill 
- 1 Trade  2 Cockpit  3 Research  4 Bots  5 Build   settings ▾                                                           
+ candle  [SOL]|HL  agent-a ▾  today $0.00 / $100.00  exposure $0.00  P&L 24h —                    key ▾  ctrl-x ×2 kill 
+ 1 Research  2 Build  3 Live   settings ▾                                                                               
                                                                                                                         
 ╭─ agent-a ────────────────────────────────── Claude Code · sonnet ▾ ─╮ ╭─ Token · trending ───────────────────────────╮
 │ agent-a here. I read Candle and its market data for you (the feed,  │ │ Trending on Candle (on fire) · 5s ago        │
@@ -9,29 +9,29 @@
 │                                                                     │ │ BASAL     $1.1M  Basalt Coin                 │
 │ Try:                                                                │ ╰─ ⇱ ────────────────────────────── ↓ 10 more ─╯
 │   · what's the tape saying in the last hour?                        │                                                 
-│   · check this token before I buy: <paste a mint>                   │ ╭─ Positions · paper ────────── all agents ▾ ──╮
-│   · buy $10 of it                                                   │ │ paper, at the quoted price · only paper      │
-│                                                                     │ │ trades made here                             │
-│ I act on your messages and your triggers.                           │ │ No open paper positions.                     │
-│ Nothing here is financial advice. Signals, backtests and replays    │ │                                              │
-│ describe the past, and the agent can be wrong: check what matters,  │ ╰─ ⇱ ─────────────────────────────── ↓ 3 more ─╯
+│   · check this token before I buy: <paste a mint>                   │ ╭─ Positions ────────────────── all agents ▾ ──╮
+│   · buy $10 of it                                                   │ │ No positions yet.                            │
+│                                                                     │ │                                              │
+│ I act on your messages and your triggers.                           │ │ try: ask the agent "what's moving on         │
+│ Nothing here is financial advice. Signals, backtests and replays    │ │ Candle?"                                     │
+│ describe the past, and the agent can be wrong: check what matters,  │ ╰─ ⇱ ──────────────────────────────────────────╯
 │ and size what you can lose.                                         │                                                 
 │                                                                     │ ╭─ Wallets · read 3s ago ────── all agents ▾ ──╮
 │                                                                     │ │ embedded · agent-a  ⧉                        │
 │                                                                     │ │   0 SOL ≈$0.00 · 0 tokens                    │
 │                                                                     │ │ ⧉ copies its address: send SOL to trade      │
 │                                                                     │ │ live.                                        │
-│                                                                     │ │ Paper trades need no funds.                  │
 │                                                                     │ ╰─ ⇱ ──────────────────────────────────────────╯
 │                                                                     │                                                 
-│                                                                     │ ╭─ Activity · Hacc's tape ───── all agents ▾ ──╮
-╰─────────────────────────────────────────────────────────────────────╯ │ WISP    selling      $30  Wal2…1111     47s  │
-                                                                        │ ↑ Hacc's tape, until your first card         │
-› type a command or ask the agent           ctrl-k palette    ? help    ╰─ ⇱ ──────────────────────────────────────────╯
+│                                                                     │ ╭─ Activity ─────────────────── all agents ▾ ──╮
+│                                                                     │ │ WISP    selling      $30  Wal2…1111     47s  │
+╰─────────────────────────────────────────────────────────────────────╯ │ ↑ Candle Intelligence tape, until your       │
+                                                                        │ first card                                   │
+› type a command or ask Quant  tab market   ctrl-k palette    ? help    ╰─ ⇱ ──────────────────────────────────────────╯
 
 --- colours ---
-0: 6cb6ff/16263a×11 f6f8fb/2a2f3a×7 ffffff/0e0e10×1 959dab/0e0e10×6 f6f8fb/0e0e10×5 959dab/0e0e10×10 ffffff/0e0e10×2 959dab/0e0e10×14 f6f8fb/0e0e10×5 ffffff/0e0e10×2 959dab/0e0e10×14 ffffff/0e0e10×2 959dab/0e0e10×17 ffffff/0e0e10×8 f2536d/3a1619×16
-1: ffffff/0a0a0a×1 f6f8fb/0a0a0a+9×7 ffffff/0a0a0a×2 6cb6ff/0a0a0a×9 ffffff/0a0a0a×2 6cb6ff/0a0a0a×10 ffffff/0a0a0a×2 6cb6ff/0a0a0a×6 ffffff/0a0a0a×2 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×58
+0: ffffff/0e0e10×1 32fe9f/0e0e10×6 ffffff/0e0e10×1 6cb6ff/16263a×21 ffffff/0e0e10×1 959dab/0e0e10×6 f6f8fb/0e0e10×5 959dab/0e0e10×10 ffffff/0e0e10×2 959dab/0e0e10×9 f6f8fb/0e0e10×5 ffffff/0e0e10×2 959dab/0e0e10×9 ffffff/0e0e10×19 6cb6ff/16263a×7 f2536d/3a1619×16
+1: ffffff/0a0a0a×1 6cb6ff/0a0a0a×10 ffffff/0a0a0a×2 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 f6f8fb/0a0a0a+9×6 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×78
 2: ffffff/0a0a0a×120
 3: 32fe9f/111113×2 f6f8fb/111113×9 32fe9f/111113×34 6cb6ff/16263a×24 32fe9f/111113×2 ffffff/0a0a0a×1 252a33/111113×2 f6f8fb/111113×18 252a33/111113×28
 4: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×66 ffffff/111113×2 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×37 ffffff/111113×8 252a33/111113×1
@@ -41,22 +41,22 @@
 8: 32fe9f/111113×1 ffffff/111113×69 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 f6f8fb/111113×9 dde2ea/111113×6 959dab/111113×13 ffffff/111113×17 252a33/111113×1
 9: 32fe9f/111113×1 ffffff/111113×1 959dab/111113×4 ffffff/111113×64 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×2 6cb6ff/16263a×3 252a33/111113×30 959dab/111113×11 252a33/111113×2
 10: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×44 ffffff/111113×24 32fe9f/111113×1 ffffff/0a0a0a×49
-11: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×49 ffffff/111113×19 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×2 f6f8fb/111113×19 252a33/111113×10 6cb6ff/16263a×14 252a33/111113×3
-12: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×17 ffffff/111113×51 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×39 ffffff/111113×6 252a33/111113×1
-13: 32fe9f/111113×1 ffffff/111113×69 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×16 ffffff/111113×29 252a33/111113×1
-14: 32fe9f/111113×1 ffffff/111113×1 959dab/111113×41 ffffff/111113×27 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×24 ffffff/111113×21 252a33/111113×1
-15: 32fe9f/111113×1 ffffff/111113×1 959dab/111113×64 ffffff/111113×4 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×46 252a33/111113×1
-16: 32fe9f/111113×1 ffffff/111113×1 959dab/111113×66 ffffff/111113×2 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×2 6cb6ff/16263a×3 252a33/111113×31 959dab/111113×10 252a33/111113×2
+11: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×49 ffffff/111113×19 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×2 f6f8fb/111113×11 252a33/111113×18 6cb6ff/16263a×14 252a33/111113×3
+12: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×17 ffffff/111113×51 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×17 ffffff/111113×28 252a33/111113×1
+13: 32fe9f/111113×1 ffffff/111113×69 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×46 252a33/111113×1
+14: 32fe9f/111113×1 ffffff/111113×1 959dab/111113×41 ffffff/111113×27 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×36 ffffff/111113×9 252a33/111113×1
+15: 32fe9f/111113×1 ffffff/111113×1 959dab/111113×64 ffffff/111113×4 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×8 ffffff/111113×37 252a33/111113×1
+16: 32fe9f/111113×1 ffffff/111113×1 959dab/111113×66 ffffff/111113×2 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×2 6cb6ff/16263a×3 252a33/111113×43
 17: 32fe9f/111113×1 ffffff/111113×1 959dab/111113×27 ffffff/111113×41 32fe9f/111113×1 ffffff/0a0a0a×49
 18: 32fe9f/111113×1 ffffff/111113×69 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×2 f6f8fb/111113×23 252a33/111113×6 6cb6ff/16263a×14 252a33/111113×3
 19: 32fe9f/111113×1 ffffff/111113×69 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 f6f8fb/111113×8 959dab/111113×10 dde2ea/111113×1 6cb6ff/16263a×3 ffffff/111113×23 252a33/111113×1
 20: 32fe9f/111113×1 ffffff/111113×69 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 dde2ea/111113×2 f6f8fb/111113×5 959dab/111113×7 dde2ea/111113×11 ffffff/111113×20 252a33/111113×1
 21: 32fe9f/111113×1 ffffff/111113×69 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×39 ffffff/111113×6 252a33/111113×1
 22: 32fe9f/111113×1 ffffff/111113×69 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×5 ffffff/111113×40 252a33/111113×1
-23: 32fe9f/111113×1 ffffff/111113×69 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×27 ffffff/111113×18 252a33/111113×1
-24: 32fe9f/111113×1 ffffff/111113×69 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×2 6cb6ff/16263a×3 252a33/111113×43
-25: 32fe9f/111113×1 ffffff/111113×69 32fe9f/111113×1 ffffff/0a0a0a×49
-26: 32fe9f/111113×1 ffffff/111113×69 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×2 f6f8fb/111113×24 252a33/111113×5 6cb6ff/16263a×14 252a33/111113×3
-27: 32fe9f/111113×71 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×43 ffffff/111113×2 252a33/111113×1
-28: 959dab/0a0a0a×1 ffffff/0a0a0a×71 252a33/111113×1 ffffff/111113×1 dde2ea/111113×36 ffffff/111113×9 252a33/111113×1
-29: f6f8fb/0e0e10×2 959dab/0e0e10×31 ffffff/0e0e10×10 6cb6ff/16263a×16 959dab/0e0e10×2 6cb6ff/16263a×8 959dab/0e0e10×2 ffffff/0a0a0a×1 252a33/111113×2 6cb6ff/16263a×3 252a33/111113×43
+23: 32fe9f/111113×1 ffffff/111113×69 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×2 6cb6ff/16263a×3 252a33/111113×43
+24: 32fe9f/111113×1 ffffff/111113×69 32fe9f/111113×1 ffffff/0a0a0a×49
+25: 32fe9f/111113×1 ffffff/111113×69 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×2 f6f8fb/111113×10 252a33/111113×19 6cb6ff/16263a×14 252a33/111113×3
+26: 32fe9f/111113×1 ffffff/111113×69 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×43 ffffff/111113×2 252a33/111113×1
+27: 32fe9f/111113×71 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 dde2ea/111113×38 ffffff/111113×7 252a33/111113×1
+28: 959dab/0a0a0a×1 ffffff/0a0a0a×71 252a33/111113×1 ffffff/111113×1 dde2ea/111113×10 ffffff/111113×35 252a33/111113×1
+29: f6f8fb/0e0e10×2 959dab/0e0e10×27 ffffff/0e0e10×2 dde2ea/0e0e10×3 959dab/0e0e10×9 6cb6ff/16263a×16 959dab/0e0e10×2 6cb6ff/16263a×8 959dab/0e0e10×2 ffffff/0a0a0a×1 252a33/111113×2 6cb6ff/16263a×3 252a33/111113×43

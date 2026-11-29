@@ -5,96 +5,12 @@
 // never zero. Sent on the `portfolio` topic after every read.
 import { type ChainSlug, chainOf, maybeChain, sameAddress, storedChain, tokenPriceKey } from "../shared/chains"
 import { terminalText } from "../shared/terminal-text"
+import { type AgentWallet, type PortfolioView, type TokenRow, viewName, viewTitle, type WalletView } from "../shared/wallets-view"
 import type { ChainBalance } from "./chain-balance"
 import { chainsInUse, type PortfolioToken, shownWallets } from "./portfolio-wallets"
-import type { PaperPosition } from "./trade-log"
 import { entryFor, type WalletNameEntry, walletName } from "./wallet-names"
 
-export interface TokenRow {
-  mint: string
-  symbol?: string
-  amount: number
-  usd: number | null
-  buyers: string[]
-}
-
-export interface WalletView {
-  address: string
-  chain: ChainSlug
-  kind: "embedded" | "tee"
-  /** Its kept name: Candle's label, or the Candle Harness's own from wallets.toml. */
-  label?: string
-  /** What it's called on screen: its name, else "embedded", else its short address. The core always sets it. */
-  name?: string
-  /** A name that breaks the Candle Harness's rules: why. It's shown, marked, and taken by address only. */
-  marked?: string
-  /** The agents allowed to spend from it: for a TEE wallet, the one whose key it's bound to. */
-  agents: string[]
-  /** A TEE wallet's active flag, as Candle reports it. */
-  active?: boolean
-  /**
-   * Stopped for good by this Candle Harness (Candle never turns one back on), and dropped from Candle's lists: its balance can't be read,
-   * and what's left is to sweep it home.
-   */
-  stopped?: true
-  /** Stopped, by what Candle's lists say: it stopped listing a wallet the Candle Harness didn't stop. */
-  stoppedOutside?: true
-  /** A stopped wallet's token accounts that still hold something, read on chain. */
-  heldTokens?: number
-  /** Why a stopped wallet's balance (or, with its SOL shown, its token accounts) couldn't be read on chain. */
-  balanceError?: string
-  /** The chain's native asset (SOL, ETH), which the balance is in. */
-  nativeSymbol: string
-  /** The native balance and its dollars; null when it couldn't be read. */
-  native: { amount: number; usd: number | null } | null
-  /** An EVM TEE wallet holding tokens and none of its chain's native asset: every trade there needs some for gas. */
-  needsNative?: true
-  /** Null when Candle couldn't read the wallet's tokens. */
-  tokens: TokenRow[] | null
-}
-
-/** What a wallet in the view is called: the core's name for it. */
-export const viewName = (w: Pick<WalletView, "address" | "kind" | "label" | "name">): string => w.name ?? walletName(undefined, w)
-
-/**
- * A wallet's line head in the Wallets and Positions panes: its name, then what kind it is where the name
- * doesn't say ("hot · TEE", "main · embedded", or plain "embedded").
- */
-export const viewTitle = (w: Pick<WalletView, "address" | "kind" | "label" | "name">): string => {
-  const name = viewName(w)
-  return w.kind === "tee" ? `${name} · TEE` : name === "embedded" ? name : `${name} · embedded`
-}
-
-export interface PortfolioView {
-  /** When the portfolio was read; null before the first read. */
-  readAt: number | null
-  wallets: WalletView[]
-  /**
-   * The chains the account uses, in the registry's order: the core's one answer (portfolio-wallets.ts chainsInUse),
-   * which the chain chip, the panes and Candle's lists all go by. Absent from an older core.
-   */
-  chains?: ChainSlug[]
-  /** Agents whose key isn't allowed the embedded wallet: they read and paper-trade only. */
-  readOnly: { agent: string; command: string }[]
-  /** Each agent's paper book, from this Candle Harness's own paper trades. */
-  paper: Record<string, PaperPosition[]>
-  /** Where to deposit: the embedded Solana wallet, from the agents' status reads. */
-  deposit?: string
-  /** Set on Free, where a TEE wallet can't be traded from. */
-  teeNote?: string
-  /** Why the last read failed, in Candle's words, until one answers. */
-  failed?: string
-}
-
-export interface AgentWallet {
-  name: string
-  /** The account's embedded Solana wallet, from the agent's status read. */
-  wallet?: string
-  /** The account's embedded EVM wallet, from the same read. */
-  evmWallet?: string
-  embeddedWallet?: "allowed" | "denied"
-  prefix?: string
-}
+export { type AgentWallet, type PortfolioView, type TokenRow, viewName, viewTitle, type WalletView }
 
 /**
  * A token's symbol from the portfolio's own `prices` map (`{ [mint]: { priceUsd, symbol, name } }`,
@@ -114,7 +30,6 @@ export function portfolioView(input: {
   prices: { usd(key: string | undefined): number | undefined }
   agents: readonly AgentWallet[]
   buyers: (mint: string) => string[]
-  paper: Record<string, PaperPosition[]>
   /** A token's symbol when its row gives none: the market read, the portfolio's prices, a base asset. */
   symbolOf?: (mint: string) => string | undefined
   /** The agent a TEE wallet is bound to (AgentWallets.boundTo); the portfolio itself doesn't say. */
@@ -192,7 +107,6 @@ export function portfolioView(input: {
     readOnly: input.agents
       .filter((a) => a.embeddedWallet === "denied")
       .map((a) => ({ agent: a.name, command: `candle keys update ${a.prefix ?? "<prefix>"} --embedded-wallet allow` })),
-    paper: input.paper,
     ...(deposit ? { deposit } : {}),
     ...(input.tier === "free" ? { teeNote: "TEE wallets are a Pro or Max feature" } : {}),
     ...(input.failed ? { failed: input.failed } : {}),

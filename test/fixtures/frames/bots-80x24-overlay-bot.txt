@@ -1,5 +1,5 @@
- agent-a ▾  LIVE  ● 1 card waiting  ⚡ 4 triggers  3 bots        ctrl-x ×2 kill 
- 1 Trade  2 Coc  3 Tre  4 Sig  5 P&L  6 Res  7 Jou  8 Per  9 Bui   settings ▾   
+ [SOL]|HL  agent-a ▾  ● 1 card waiting  ⚡ 4 triggers  3 bots    ctrl-x ×2 kill 
+ 1 Res  2 Bui  3 Live  4 Coc  5 Tre  6 Sig  7 P&L  8 Jou  9 Per   settings ▾    
 ╭─╭─ bots ───────────────────────────────────────────────────────────────────╮─╮
 │ │  ‹ bots                                                                  │ │
 │ │ conf · agent-a's                                                         │ │
@@ -8,7 +8,7 @@
 │ │ market cap and under 1 hour old. Sells at +100%, at -40%, on a 20% fall  │ │
 │ │ from its peak once it's reached 1.5× what it paid, or after 24 hours. At │ │
 │ │ most 4 at once.                                                          │ │
-│ │ live · on since Jan 12 · pays from bot-conf                              │ │
+│ │ on since Jan 12 · pays from bot-conf                                     │ │
 │ │                                                                          │ │
 │ │  pause    stop    flatten    replay its live days                        │ │
 │ │  ask the agent to change it    remove                                    │ │
@@ -24,8 +24,8 @@
 › type a command or ask …  ⏎ approve   ? help   ╰─ ⇱ ─────────────── ↓ 1 more ─╯
 
 --- colours ---
-0: 6cb6ff/16263a×11 0a0a0a/32d583×6 ffffff/0e0e10×1 f5a524/0e0e10×16 ffffff/0e0e10×1 6cb6ff/16263a×23 ffffff/0e0e10×6 f2536d/3a1619×16
-1: ffffff/0a0a0a×1 f6f8fb/0a0a0a+9×7 ffffff/0a0a0a×2 6cb6ff/0a0a0a×5 ffffff/0a0a0a×2 6cb6ff/0a0a0a×5 ffffff/0a0a0a×2 6cb6ff/0a0a0a×5 ffffff/0a0a0a×2 6cb6ff/0a0a0a×5 ffffff/0a0a0a×2 6cb6ff/0a0a0a×5 ffffff/0a0a0a×2 6cb6ff/0a0a0a×5 ffffff/0a0a0a×2 6cb6ff/0a0a0a×5 ffffff/0a0a0a×2 6cb6ff/0a0a0a×5 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×2
+0: 6cb6ff/16263a×21 ffffff/0e0e10×1 f5a524/0e0e10×16 ffffff/0e0e10×1 6cb6ff/16263a×23 ffffff/0e0e10×2 f2536d/3a1619×16
+1: ffffff/0a0a0a×1 6cb6ff/0a0a0a×5 ffffff/0a0a0a×2 6cb6ff/0a0a0a×5 ffffff/0a0a0a×2 f6f8fb/0a0a0a+9×6 ffffff/0a0a0a×2 6cb6ff/0a0a0a×5 ffffff/0a0a0a×2 6cb6ff/0a0a0a×5 ffffff/0a0a0a×2 6cb6ff/0a0a0a×5 ffffff/0a0a0a×2 6cb6ff/0a0a0a×5 ffffff/0a0a0a×2 6cb6ff/0a0a0a×5 ffffff/0a0a0a×2 6cb6ff/0a0a0a×5 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×3
 2: 32fe9f/111113×4 f6f8fb/111113×6 32fe9f/111113×68 252a33/111113×2
 3: 32fe9f/111113×1 ffffff/111113×1 32fe9f/111113×1 ffffff/111113×1 6cb6ff/16263a×8 ffffff/111113×65 32fe9f/111113×1 ffffff/111113×1 252a33/111113×1
 4: 32fe9f/111113×1 dde2ea/111113×1 32fe9f/111113×1 ffffff/111113×1 f6f8fb/111113+1×4 959dab/111113×12 ffffff/111113×57 32fe9f/111113×1 ffffff/111113×1 252a33/111113×1
@@ -34,7 +34,7 @@
 7: 32fe9f/111113×1 dde2ea/111113×1 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×71 ffffff/111113×2 32fe9f/111113×1 ffffff/111113×1 252a33/111113×1
 8: 32fe9f/111113×1 dde2ea/111113×1 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×72 ffffff/111113×1 32fe9f/111113×1 ffffff/111113×1 252a33/111113×1
 9: 32fe9f/111113×1 dde2ea/111113×1 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×15 ffffff/111113×58 32fe9f/111113×1 ffffff/111113×1 252a33/111113×1
-10: 32fe9f/111113×1 dde2ea/111113×1 32fe9f/111113×1 ffffff/111113×1 32d583/111113×4 959dab/111113×39 ffffff/111113×30 32fe9f/111113×1 ffffff/111113×1 252a33/111113×1
+10: 32fe9f/111113×1 dde2ea/111113×1 32fe9f/111113×1 ffffff/111113×1 959dab/111113×36 ffffff/111113×37 32fe9f/111113×1 ffffff/111113×1 252a33/111113×1
 11: 32fe9f/111113×1 dde2ea/111113×1 32fe9f/111113×1 ffffff/111113×74 32fe9f/111113×1 ffffff/111113×1 252a33/111113×1
 12: 32fe9f/111113×1 dde2ea/111113×1 32fe9f/111113×1 ffffff/111113×1 6cb6ff/16263a×7 dde2ea/111113×2 6cb6ff/16263a×6 dde2ea/111113×2 6cb6ff/16263a×9 dde2ea/111113×2 6cb6ff/16263a×22 ffffff/111113×23 32fe9f/111113×1 ffffff/111113×1 252a33/111113×1
 13: 32fe9f/111113×1 dde2ea/111113×1 32fe9f/111113×1 ffffff/111113×1 6cb6ff/16263a×28 dde2ea/111113×2 6cb6ff/16263a×8 ffffff/111113×35 32fe9f/111113×1 ffffff/111113×1 252a33/111113×1

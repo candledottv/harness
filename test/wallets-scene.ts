@@ -76,7 +76,7 @@ export function fiftyWallets(readAt: number): { portfolio: PortfolioView; wallet
     notes: [],
   })
   return {
-    portfolio: { readAt, wallets: all, readOnly: [], paper: {}, deposit: FIFTY_EMBEDDED },
+    portfolio: { readAt, wallets: all, readOnly: [], deposit: FIFTY_EMBEDDED },
     wallets,
     autonomy: { read: true, wallets: all.map(setting) },
     names,

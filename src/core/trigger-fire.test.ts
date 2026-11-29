@@ -34,11 +34,11 @@ async function rig(opts: { refuse?: (args: Record<string, unknown>) => { code: s
   const notices: TriggerNotice[] = []
   const entries = new Map<string, TriggerEntry>()
   const resolved = (t: TriggerEntry) => {
-    const r = resolveTrigger(t.expansion, { agents: ["momentum"], knownTokens: new Map(), mode: "live", proposer: t.agent })
+    const r = resolveTrigger(t.expansion, { agents: ["momentum"], knownTokens: new Map(), proposer: t.agent })
     return r.ok ? r.value : undefined
   }
   const firer = new TriggerFirer({
-    book: { resolved, entry: (name) => entries.get(name), gate: () => ({ state: "ok" }), modeOf: (t) => t.mode ?? "live" },
+    book: { resolved, entry: (name) => entries.get(name), gate: () => ({ state: "ok" }) },
     journal,
     send: async (part, client) => {
       const why = opts.refuse?.(part.args)
@@ -59,7 +59,7 @@ async function rig(opts: { refuse?: (args: Record<string, unknown>) => { code: s
     ...(opts.wake ? { wake: async () => ({ kind: "woke" as const, turnId: "t_1", joined: false }) } : {}),
   })
   const entry = (name: string, line: string): TriggerEntry => {
-    const r = resolveTrigger(line, { agents: ["momentum"], knownTokens: new Map(), mode: "live", proposer: "momentum" })
+    const r = resolveTrigger(line, { agents: ["momentum"], knownTokens: new Map(), proposer: "momentum" })
     if (!r.ok) throw new Error(r.message)
     const t: TriggerEntry = { name, agent: "momentum", line, expansion: r.value.expansion, on: true, again: false }
     entries.set(name, t)
@@ -76,21 +76,11 @@ test("`it` is the token that fired: put into every part that names it, the trigg
   expect(end).toMatchObject({ kind: "ran", end: { kind: "done", sent: 2 } })
   expect(r.sent.map((s) => s.args.mint)).toEqual([MOON, MOON])
   expect(r.sent.map((s) => s.client)).toEqual([
-    { clientId: "core:triggers", role: "core", agent: "momentum", trigger: { name: "tape", fireId: "fire_1", part: 0, mode: "live" } },
-    { clientId: "core:triggers", role: "core", agent: "momentum", trigger: { name: "tape", fireId: "fire_1", part: 1, mode: "live" } },
+    { clientId: "core:triggers", role: "core", agent: "momentum", trigger: { name: "tape", fireId: "fire_1", part: 0 } },
+    { clientId: "core:triggers", role: "core", agent: "momentum", trigger: { name: "tape", fireId: "fire_1", part: 1 } },
   ])
   // A chain says how it ended.
   expect(r.rowsOf("trigger.ran")).toEqual([expect.objectContaining({ name: "tape", fireId: "fire_1", outcome: "done", sent: 2, parts: 2 })])
-})
-
-test("a firing goes in the trigger's own mode, on its client and its rows, whatever the Candle Harness's is", async () => {
-  const r = await rig()
-  const t = { ...r.entry("stop", `when ${MOON} < $0.40 sell 100% of ${MOON}`), mode: "paper" as const }
-  await r.firer.fire(t, { by: "level", what: "price", mint: MOON, chain: "solana", reading: 0.39, level: 0.4, readAt: new Date().toISOString() }, "fire_p")
-  expect(r.sent[0]!.client.trigger).toEqual({ name: "stop", fireId: "fire_p", part: 0, mode: "paper" })
-  const wake = { ...r.entry("note", `when ${MOON} < $0.40 notify`), mode: "paper" as const }
-  await r.firer.fire(wake, { by: "level", what: "price", mint: MOON, chain: "solana", reading: 0.39, level: 0.4, readAt: new Date().toISOString() }, "fire_n")
-  expect(r.rowsOf("trigger.notify")[0]).toMatchObject({ name: "note", mode: "paper" })
 })
 
 test("`it` with no token from the firing: nothing runs, and it says why", async () => {

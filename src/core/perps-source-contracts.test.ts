@@ -69,7 +69,7 @@ describe("builder-dex refusal and disclosure recordings", () => {
   })
 
   test("reads remain reads and perps writes keep the Harness's card routing", () => {
-    for (const tool of ["candle_perps_markets", "candle_perps_market"]) expect(classify(tool, { coin: "xyz:TSLA", dex: "xyz" }, "live").class).toBe("read")
-    expect(classify("candle_perps_open", { coin: "xyz:TSLA" }, "live").class).toBe("refused")
+    for (const tool of ["candle_perps_markets", "candle_perps_market"]) expect(classify(tool, { coin: "xyz:TSLA", dex: "xyz" }).class).toBe("read")
+    expect(classify("candle_perps_open", { coin: "xyz:TSLA" }).class).toBe("refused")
   })
 })

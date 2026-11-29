@@ -186,7 +186,6 @@ test("a bot's rows: its fills, its card waiting, an entry or exit that ended wit
   expect(rowNotice(row("operation.succeeded", { opId: "x1" }), "filled", conf)?.bot).toEqual({ bot: "conf", verb: "stopped out of", token: "MOON" })
   // How one ended with nothing is its bot row's to say, once.
   expect(rowNotice(row("operation.failed", { opId: "e1" }), "failed", conf)).toBeUndefined()
-  expect(rowNotice(row("paper.call", { bot: "conf", botAct: "exit", botReason: "take_profit", args: { mint: "MoonFake11111111111111111111111111111111111" }, isError: false }), undefined, none, () => "MOON")?.bot).toEqual({ bot: "conf", verb: "took profit on", token: "MOON", paper: true })
   expect(rowNotice(row("bot.waiting", { name: "conf", cardId: "w1", words: "its buy of $2.00 of WIF waits for you" }), undefined, none)).toEqual({ kind: "bots", words: 'the bot "conf": its buy of $2.00 of WIF waits for you', cardId: "w1" })
   expect(rowNotice(row("bot.entry_ended", { name: "conf", outcome: "refused", words: "WIF: refused" }), undefined, none)?.kind).toBe("bots")
   expect(rowNotice(row("bot.exit_ended", { name: "conf", outcome: "rejected", words: "you rejected it" }), undefined, none)).toBeUndefined()
@@ -196,20 +195,20 @@ test("a bot's rows: its fills, its card waiting, an entry or exit that ended wit
   expect(rowNotice(row("bot.skipped", { name: "conf", count: 4 }), "skipped", none)).toBeUndefined()
 })
 
-test("a bot's trades that come together are one line a bot, naming each token and paper; [notify] on without bots tells none", async () => {
-  const origins: Record<string, { bot: { name: string; act: string; reason?: string; token: string; paper?: boolean } }> = {
+test("a bot's trades that come together are one line a bot, naming each token; [notify] on without bots tells none", async () => {
+  const origins: Record<string, { bot: { name: string; act: string; reason?: string; token: string } }> = {
     e1: { bot: { name: "conf", act: "entry", token: "BONK" } },
     e2: { bot: { name: "conf", act: "entry", token: "WIF" } },
     x1: { bot: { name: "conf", act: "exit", reason: "stop_loss", token: "MOON" } },
-    p1: { bot: { name: "dip", act: "entry", token: "JUP", paper: true } },
+    d1: { bot: { name: "dip", act: "entry", token: "JUP" } },
   }
   const spawned: string[][] = []
   const make = (on: NotifySettings["on"]) =>
     new CoreNotifier({ settings: { mode: "auto", on }, now: () => 0, target: () => undefined, publish: () => {}, waiting: () => true, origin: (opId) => origins[opId], native: true, platform: "darwin", spawn: async (argv) => (spawned.push(argv), { exitCode: 0, stderr: "" }), journal: { append: async () => {} }, quietMs: 20, maxWaitMs: 60 })
   const n = make(DEFAULT_NOTIFY.on)
-  for (const id of ["e1", "e2", "p1", "x1"]) n.row(row("operation.succeeded", { opId: id }), `filled ${id}`)
+  for (const id of ["e1", "e2", "d1", "x1"]) n.row(row("operation.succeeded", { opId: id }), `filled ${id}`)
   await n.flush()
-  expect(spawned.map((a) => a.slice(-2))).toEqual([["Candle Harness · bot · 2 updates", "conf · bought BONK, WIF · stopped out of MOON · dip (paper) · bought JUP"]])
+  expect(spawned.map((a) => a.slice(-2))).toEqual([["Candle Harness · bot · 2 updates", "conf · bought BONK, WIF · stopped out of MOON · dip · bought JUP"]])
   const off = make(DEFAULT_NOTIFY.on.filter((k) => k !== "bots"))
   off.row(row("operation.succeeded", { opId: "e1" }), "filled")
   await off.flush()

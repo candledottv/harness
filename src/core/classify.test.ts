@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import fixture from "../../test/fixtures/candle-tools.json"
-import { type CardKind, classify, normaliseForMode, pausedMessage, pausedStops, resultWasPaper, TOOL_CLASSES } from "./classify"
+import { type CardKind, classify, pausedMessage, pausedStops, TOOL_CLASSES } from "./classify"
 import type { Side } from "./limits"
 
 const READS = [
@@ -72,30 +72,27 @@ const PERPS_WRITES = [
 ]
 
 describe("the table", () => {
-  test("every read is a read, in either mode", () => {
+  test("every read is a read", () => {
     for (const name of READS) {
-      expect(classify(name, {}, "live")).toEqual({ class: "read" })
-      expect(classify(name, {}, "paper")).toEqual({ class: "read" })
+      expect(classify(name, {})).toEqual({ class: "read" })
     }
   })
 
   test("candle_report_activity stays refused: Candle records every trade the Candle Harness runs, TEE ones by candle swap", () => {
-    const verdict = classify("candle_report_activity", {}, "live")
+    const verdict = classify("candle_report_activity", {})
     expect(verdict).toMatchObject({ class: "refused", code: "NOT_NEEDED", listed: false })
     expect(verdict.class === "refused" && verdict.reason).toContain("candle swap")
   })
 
   test("a trade built to spend later (server 0.10.30) is refused, and its spend half is never offered: the card is the quote, the press spends", () => {
     for (const deferExecution of [true, "true", 1, "1"]) {
-      for (const mode of ["live", "paper"] as const) {
-        expect(classify("candle_trade", { side: "buy", deferExecution }, mode)).toMatchObject({ class: "refused", code: "DEFER_NOT_USED", listed: true })
-      }
+      expect(classify("candle_trade", { side: "buy", deferExecution })).toMatchObject({ class: "refused", code: "DEFER_NOT_USED", listed: true })
     }
-    expect(classify("candle_trade", { side: "buy", deferExecution: false }, "live")).toMatchObject({ class: "card", kind: "trade" })
-    expect(classify("candle_trade_execute", { clientTradeId: "x" }, "live")).toMatchObject({ class: "refused", code: "NOT_NEEDED", listed: false })
+    expect(classify("candle_trade", { side: "buy", deferExecution: false })).toMatchObject({ class: "card", kind: "trade" })
+    expect(classify("candle_trade_execute", { clientTradeId: "x" })).toMatchObject({ class: "refused", code: "NOT_NEEDED", listed: false })
   })
 
-  test("launches, staking, claims, profile edits and posts are one-press cards in live mode", () => {
+  test("launches, staking, claims, profile edits and posts are one-press cards", () => {
     const expected: Record<string, [string, string]> = {
       candle_launch_token: ["launch", "clientLaunchId"],
       candle_launch_and_seed: ["launch", "clientLaunchId"],
@@ -112,34 +109,25 @@ describe("the table", () => {
     expect(Object.keys(expected).sort()).toEqual([...CARD_TOOLS].sort())
     for (const name of CARD_TOOLS) {
       const [kind, idKey] = expected[name]!
-      expect(`${name}: ${JSON.stringify(classify(name, {}, "live"))}`).toBe(`${name}: ${JSON.stringify({ class: "card", kind, idKey })}`)
+      expect(`${name}: ${JSON.stringify(classify(name, {}))}`).toBe(`${name}: ${JSON.stringify({ class: "card", kind, idKey })}`)
     }
   })
 
-  test("in paper mode each of them is refused: none has a paper form", () => {
-    for (const name of CARD_TOOLS) {
-      const verdict = classify(name, {}, "paper")
-      expect(`${name}: ${verdict.class === "refused" ? verdict.code : verdict.class}`).toBe(`${name}: NO_PAPER_FORM`)
-      expect(verdict.class === "refused" && verdict.reason).toContain("switch to live")
-      expect(verdict.class === "refused" && verdict.listed).toBe(true)
-    }
-  })
-
-  test("a dry run spends nothing, so it runs at once as a read in either mode; only boolean true is one", () => {
+  test("a dry run spends nothing, so it runs at once as a read; only boolean true is one", () => {
     const dryRunTools = ["candle_launch_token", "candle_launch_and_seed", "candle_stake", "candle_unstake", "candle_finish_unstake", "candle_claim_fees"]
     for (const name of dryRunTools) {
-      for (const mode of ["live", "paper"] as const) expect(`${name} ${mode}: ${classify(name, { dryRun: true }, mode).class}`).toBe(`${name} ${mode}: read`)
-      for (const dryRun of [false, "true", 1]) expect(`${name} ${String(dryRun)}: ${classify(name, { dryRun }, "live").class}`).toBe(`${name} ${String(dryRun)}: card`)
+      expect(`${name}: ${classify(name, { dryRun: true }).class}`).toBe(`${name}: read`)
+      for (const dryRun of [false, "true", 1]) expect(`${name} ${String(dryRun)}: ${classify(name, { dryRun }).class}`).toBe(`${name} ${String(dryRun)}: card`)
     }
     // A staking reward claim and the public writes have no dry run: dryRun changes nothing.
     for (const name of ["candle_claim_staking_reward", "candle_create_post", "candle_update_profile", "candle_delete_post"]) {
-      expect(classify(name, { dryRun: true }, "live").class).toBe("card")
+      expect(classify(name, { dryRun: true }).class).toBe("card")
     }
   })
 
   test("Candle's perps write tools aren't offered: perps writes go through candle_cli", () => {
     for (const name of PERPS_WRITES) {
-      const verdict = classify(name, {}, "live")
+      const verdict = classify(name, {})
       expect(verdict).toMatchObject({ class: "refused", code: "NOT_YET_SUPPORTED" })
       expect(verdict.class === "refused" && verdict.reason).toContain("candle_cli")
     }
@@ -147,81 +135,25 @@ describe("the table", () => {
 
   test("transfers and sweeps are refused here: they go through the CLI's funds-out rule", () => {
     for (const name of ["candle_transfer", "candle_sweep"]) {
-      const verdict = classify(name, { to: "anywhere", amountRaw: "max" }, "live")
+      const verdict = classify(name, { to: "anywhere", amountRaw: "max" })
       expect(verdict).toMatchObject({ class: "refused", code: "TRANSFER_USER_ONLY" })
       expect(verdict.class === "refused" && verdict.listed).toBe(false)
     }
   })
 
-  test("live trades and swaps are one-press cards with their own id fields", () => {
-    expect(classify("candle_trade", { side: "buy" }, "live")).toEqual({ class: "card", kind: "trade", idKey: "clientTradeId" })
-    expect(classify("candle_swap", {}, "live")).toEqual({ class: "card", kind: "swap", idKey: "clientSwapId" })
+  test("trades and swaps are one-press cards with their own id fields", () => {
+    expect(classify("candle_trade", { side: "buy" })).toEqual({ class: "card", kind: "trade", idKey: "clientTradeId" })
+    expect(classify("candle_swap", {})).toEqual({ class: "card", kind: "swap", idKey: "clientSwapId" })
   })
 
-  test("narrowing a key's wallets is a less-access card in either mode", () => {
-    for (const mode of ["live", "paper"] as const) {
-      expect(classify("candle_set_profile_wallets", {}, mode)).toEqual({ class: "card", kind: "lessaccess", idKey: "coreOpId" })
-    }
+  test("narrowing a key's wallets is a less-access card", () => {
+    expect(classify("candle_set_profile_wallets", {})).toEqual({ class: "card", kind: "lessaccess", idKey: "coreOpId" })
   })
 
   test("a tool the table doesn't know is an unknown card, never a read; prototype names too", () => {
     for (const name of ["candle_future_tool", "toString", "__proto__", "constructor"]) {
-      expect(classify(name, {}, "live")).toEqual({ class: "card", kind: "unknown", idKey: "coreOpId" })
-      expect(classify(name, {}, "paper")).toEqual({ class: "card", kind: "unknown", idKey: "coreOpId" })
+      expect(classify(name, {})).toEqual({ class: "card", kind: "unknown", idKey: "coreOpId" })
     }
-  })
-})
-
-describe("paper means paper", () => {
-  const values: [string, unknown][] = [
-    ["true", "true"],
-    ["1", 1],
-    ['"1"', "1"],
-    ["boolean true", true],
-    ["false", false],
-    ["absent", undefined],
-  ]
-
-  test("in paper mode every trade is paper, whatever the agent sent, and is sent as boolean true", () => {
-    for (const [label, paper] of values) {
-      const args = paper === undefined ? { side: "buy" } : { side: "buy", paper }
-      expect(`${label}: ${JSON.stringify(classify("candle_trade", args, "paper"))}`).toBe(`${label}: {"class":"paper"}`)
-      expect(normaliseForMode("candle_trade", args, "paper")).toEqual({ side: "buy", paper: true })
-    }
-  })
-
-  test("in live mode a truthy paper flag is refused, and anything else is removed before sending", () => {
-    for (const [label, paper] of values) {
-      const args = paper === undefined ? { side: "buy" } : { side: "buy", paper }
-      const verdict = classify("candle_trade", args, "live")
-      const truthy = paper === true || paper === "true" || paper === 1 || paper === "1"
-      if (truthy) {
-        expect(`${label}: ${verdict.class}`).toBe(`${label}: refused`)
-        expect(verdict.class === "refused" && verdict.reason).toContain("switch to paper mode")
-      } else {
-        expect(`${label}: ${verdict.class}`).toBe(`${label}: card`)
-        expect(normaliseForMode("candle_trade", args, "live")).toEqual({ side: "buy" })
-      }
-    }
-  })
-
-  test("swaps have no paper mode", () => {
-    const verdict = classify("candle_swap", { from: "SOL", to: "USDC", amount: "1" }, "paper")
-    expect(verdict).toMatchObject({ class: "refused", code: "NO_PAPER_SWAPS" })
-    expect(verdict.class === "refused" && verdict.reason).toContain("swaps have no paper mode")
-  })
-
-  test("normalising leaves the agent's object alone and touches only candle_trade", () => {
-    const args = { side: "buy", paper: "1" }
-    normaliseForMode("candle_trade", args, "paper")
-    expect(args).toEqual({ side: "buy", paper: "1" })
-    expect(normaliseForMode("candle_swap", { from: "SOL", paper: true }, "live")).toEqual({ from: "SOL", paper: true })
-  })
-
-  test("a result the server turned to paper is recognised", () => {
-    expect(resultWasPaper({ clientTradeId: "t", resolved: { percent: 50 }, api: { success: true, data: { paper: true } } })).toBe(true)
-    expect(resultWasPaper({ clientTradeId: "t", api: { success: true, data: { status: "confirmed", signature: "S" } } })).toBe(false)
-    expect(resultWasPaper(undefined)).toBe(false)
   })
 })
 

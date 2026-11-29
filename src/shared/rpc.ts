@@ -79,19 +79,29 @@ export function protocolMajor(version: unknown): number | undefined {
   return match ? Number(match[1]) : undefined
 }
 
+const decoder = new TextDecoder()
+const encoder = new TextEncoder()
+
 /**
  * Splits a byte stream into lines, refusing a line over {@link MAX_MESSAGE_BYTES}. A refused line
  * is reported once and then skipped to its newline, so one oversized message does not desync the
  * stream; the caller decides whether to drop the connection.
  */
 export class LineDecoder {
-  private buffer: Buffer = Buffer.alloc(0)
+  private buffer: Uint8Array = new Uint8Array(0)
   private discarding = false
 
   constructor(private readonly maxBytes = MAX_MESSAGE_BYTES) {}
 
-  push(chunk: Buffer): { lines: string[]; oversized: number } {
-    this.buffer = this.buffer.length === 0 ? chunk : Buffer.concat([this.buffer, chunk])
+  push(chunk: Uint8Array): { lines: string[]; oversized: number } {
+    if (this.buffer.length === 0) {
+      this.buffer = chunk
+    } else {
+      const merged = new Uint8Array(this.buffer.length + chunk.length)
+      merged.set(this.buffer)
+      merged.set(chunk, this.buffer.length)
+      this.buffer = merged
+    }
     const lines: string[] = []
     let oversized = 0
     for (;;) {
@@ -100,7 +110,7 @@ export class LineDecoder {
         if (this.buffer.length > this.maxBytes) {
           if (!this.discarding) oversized++
           this.discarding = true
-          this.buffer = Buffer.alloc(0)
+          this.buffer = new Uint8Array(0)
         }
         break
       }
@@ -114,7 +124,7 @@ export class LineDecoder {
         oversized++
         continue
       }
-      const text = line.toString("utf8").trim()
+      const text = decoder.decode(line).trim()
       if (text.length > 0) lines.push(text)
     }
     return { lines, oversized }
@@ -131,7 +141,7 @@ export class MessageTooLarge extends Error {
 /** One message as a line. Throws MessageTooLarge for a message over the limit, which is a bug on the sender's side. */
 export function encodeLine(message: unknown): string {
   const line = `${JSON.stringify(message)}\n`
-  const bytes = Buffer.byteLength(line, "utf8")
+  const bytes = encoder.encode(line).length
   if (bytes > MAX_MESSAGE_BYTES) throw new MessageTooLarge(bytes)
   return line
 }

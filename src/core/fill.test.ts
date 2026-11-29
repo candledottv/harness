@@ -1,5 +1,5 @@
 // A fill read from each shape Candle answers a trade in: the embedded wallet's `api.amounts`, a TEE wallet's
-// `amounts` at the top, a paper trade's quote, and a read-back that says only what was sent. The shapes are the
+// `amounts` at the top, and a read-back that says only what was sent. The shapes are the
 // recorded passes', with their ids made up.
 import { describe, expect, test } from "bun:test"
 import { enableTestChain, TEST_CHAIN } from "../shared/chains"
@@ -36,25 +36,6 @@ describe("readFill", () => {
   test("a TEE wallet's answer has its amounts at the top, and the card gives the side and the mint", () => {
     const result = { success: true, status: "executed", chain: "solana", signature: "sig", fee: { bps: 25, feeRaw: "24818" }, amounts: { amountRaw: "9927091", expectedOutRaw: "597746265", actualOutRaw: "597746265", quoteAsset: "sol" }, kind: "trade", wallet: TEE }
     expect(readFill({ side: "buy", mint: MINT, wallet: TEE, result })).toMatchObject({ wallet: TEE, tokensRaw: "597746265", assetRaw: "9927091", feeRaw: "24818", measured: "chain" })
-  })
-
-  test("a paper buy and sell are Candle's quote, with the token's decimals", () => {
-    const buy = { clientTradeId: "p1", api: { success: true, paper: true, side: "buy", mint: MINT, quoteAsset: "sol", amountRaw: "9992840", expectedOutRaw: "557678983", feeRaw: "24983", tokenDecimals: 11, tokenAmount: 0.00557678983 } }
-    expect(readFill({ wallet: "embedded", result: buy, paper: true })).toEqual({
-      side: "buy",
-      mint: MINT,
-      chain: "solana",
-      wallet: "paper",
-      asset: "SOL",
-      tokensRaw: "557678983",
-      assetRaw: "9992840",
-      feeRaw: "24983",
-      measured: "quote",
-      tokenDecimals: 11,
-      paper: true,
-    })
-    const sell = { api: { success: true, paper: true, side: "sell", mint: MINT, quoteAsset: "sol", amountRaw: "557678983", expectedOutRaw: "9658687", feeRaw: "24207", tokenDecimals: 11 } }
-    expect(readFill({ wallet: "paper", result: sell })).toMatchObject({ side: "sell", tokensRaw: "557678983", assetRaw: "9658687", paper: true })
   })
 
   test("a buy read back by its id says what was sent, not what it received", () => {
@@ -156,9 +137,8 @@ describe("the least a wallet holds by its own fills", () => {
     expect(ownHeldFloor([...rows, row("2026-11-11T02:48:25.000Z", "sell", "4525")], { wallet: W, mint: T, now })).toBeUndefined()
   })
 
-  test("fills older than two minutes, on paper, another wallet's or another token's don't count", () => {
+  test("fills older than two minutes, another wallet's or another token's don't count", () => {
     expect(ownHeldFloor([row("2026-11-11T02:46:00.000Z", "buy", "100")], { wallet: W, mint: T, now })).toBeUndefined()
-    expect(ownHeldFloor([row("2026-11-11T02:48:15.000Z", "buy", "100", { paper: true })], { wallet: W, mint: T, now })).toBeUndefined()
     expect(ownHeldFloor([row("2026-11-11T02:48:15.000Z", "buy", "100")], { wallet: "embedded", mint: T, now })).toBeUndefined()
     expect(ownHeldFloor([row("2026-11-11T02:48:15.000Z", "buy", "100")], { wallet: W, mint: MINT, now })).toBeUndefined()
   })

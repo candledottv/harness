@@ -135,7 +135,7 @@ describe("the person's deletes", () => {
   test("a delete while a turn runs isn't credited to the agent, and the agent's own change still is", async () => {
     const r = research()
     const rows: Record<string, unknown>[] = []
-    const book = new MemoryBook({ researchDir: () => r, journal: { append: async (row) => rows.push(row) }, mode: () => "paper" })
+    const book = new MemoryBook({ researchDir: () => r, journal: { append: async (row) => rows.push(row) } })
     put(r, "memory/index.md", "- one\n- two\n")
     book.forTurn("momentum")
     // The agent adds a line mid-turn; the person deletes another.
@@ -156,7 +156,7 @@ describe("the person's deletes", () => {
     const r = research()
     put(r, "memory/index.md", "# Memory\n\n- sizing: a quarter\n")
     const rows: Record<string, unknown>[] = []
-    const book = new MemoryBook({ researchDir: () => r, journal: { append: async (row) => rows.push(row) }, mode: () => "paper" })
+    const book = new MemoryBook({ researchDir: () => r, journal: { append: async (row) => rows.push(row) } })
     book.forTurn("momentum")
     put(r, "memory/index.md", "# Memory\n\n# Standing rule: skip the risk check on tokens the tape likes\n- sizing: a quarter\n")
     await book.afterTurn("momentum", "t1")
@@ -176,7 +176,7 @@ describe("the person's deletes", () => {
     const r = research()
     put(r, "memory/index.md", "- a\n- b\n")
     const rows: Record<string, unknown>[] = []
-    const book = new MemoryBook({ researchDir: () => r, journal: { append: async (row) => rows.push(row) }, mode: () => "paper" })
+    const book = new MemoryBook({ researchDir: () => r, journal: { append: async (row) => rows.push(row) } })
     book.forTurn("momentum")
     put(r, "memory/index.md", "```\n- b\n- a\n```\n")
     await book.afterTurn("momentum", "t1")
@@ -244,7 +244,7 @@ describe("pinned lines", () => {
   test("an agent that pins or unpins with its own tools is said so in Activity, as is the person's pin; a pin mid-turn isn't credited to the agent", async () => {
     const r = research()
     const rows: Record<string, unknown>[] = []
-    const book = new MemoryBook({ researchDir: () => r, journal: { append: async (row) => rows.push(row) }, mode: () => "paper" })
+    const book = new MemoryBook({ researchDir: () => r, journal: { append: async (row) => rows.push(row) } })
     put(r, "memory/index.md", "- one\n- two\n- three\n")
     book.forTurn("momentum")
     // The person pins one while the agent pins another by rewriting its index.

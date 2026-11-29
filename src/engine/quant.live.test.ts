@@ -48,7 +48,7 @@ async function live(engine: EngineId) {
   }
   const c = await startTestCore(
     { env, haccHost: hacc.url, ...(process.env.QUANT_RAW ? { engine: { onRaw: (l: string) => raw.push(l) } } : {}) },
-    { prefix: join(homedir(), ".cache/chrn-h-"), config: { mode: "live", engine: { ...testEngine, pi: { path: "pi" } }, hacc: { enabled: true } }, candle: { momentum: { tier: "max" } } },
+    { prefix: join(homedir(), ".cache/chrn-h-"), config: { engine: { ...testEngine, pi: { path: "pi" } }, hacc: { enabled: true } }, candle: { momentum: { tier: "max" } } },
   )
   cores.push(c)
   const view = await c.view()
@@ -104,7 +104,6 @@ test(
       { ...(process.env.QUANT_RAW ? { engine: { onRaw: (l: string) => raw.push(l) } } : {}) },
       {
         prefix: join(homedir(), ".cache/chrn-h-"),
-        config: { mode: "paper" },
         before: (p) => {
           mkdirSync(join(p.skillsDir, "dip-sizing"), { recursive: true })
           writeFileSync(

@@ -38,7 +38,7 @@ const READ_WORDS: Readonly<Record<HaccRead, string>> = { traders: "Top traders n
 
 /** Research's reads a plan doesn't reach, each in a line (the doctor's); none on every plan today. */
 export function researchUnreached(plan: HaccPlan): string[] {
-  return (Object.keys(READ_PLAN) as HaccRead[]).filter((r) => !reaches(plan, READ_PLAN[r])).map((r) => `${READ_WORDS[r]} ${READ_PLAN[r] === "max" ? "Max" : "Pro"} on Hacc`)
+  return (Object.keys(READ_PLAN) as HaccRead[]).filter((r) => !reaches(plan, READ_PLAN[r])).map((r) => `${READ_WORDS[r]} ${READ_PLAN[r] === "max" ? "Max" : "Pro"} on Candle Intelligence`)
 }
 
 /** Each of Hacc's reads, for each token, at most this often. */
@@ -444,9 +444,9 @@ export class ResearchReads {
         if (data === undefined && unread) {
           const last = this.good.get(`${read}:${tokenKey(token)}`)
           const before = last && last.answer.kind === "ok" ? (parse(last.answer.body) ?? null) : null
-          return { at: before ? last!.at : held.at, data: before, failed: { at: held.at, words: `Hacc couldn't read it (Hacc: ${unread})` } }
+          return { at: before ? last!.at : held.at, data: before, failed: { at: held.at, words: `Candle Intelligence couldn't read it (${unread})` } }
         }
-        return { at: held.at, data: data ?? null, ...(data === undefined ? { failed: { at: held.at, words: "Hacc's answer had nothing to show" } } : {}) }
+        return { at: held.at, data: data ?? null, ...(data === undefined ? { failed: { at: held.at, words: "Candle Intelligence's answer had nothing to show" } } : {}) }
       }
       const last = this.good.get(`${read}:${tokenKey(token)}`)
       const data = last && last.answer.kind === "ok" ? (parse(last.answer.body) ?? null) : null
@@ -473,11 +473,11 @@ export class ResearchReads {
     return out
   }
 
-  /** "Top traders need Pro on Hacc.", when the account's plan doesn't reach the read, or Hacc refused it for the plan. */
+  /** "Top traders need Pro on Candle Intelligence.", when the account's plan doesn't reach the read, or Candle Intelligence refused it for the plan. */
   private planWords(read: HaccRead): string | undefined {
     const needs = READ_PLAN[read]
-    if (!reaches(this.deps.plan(), needs)) return `${READ_WORDS[read]} ${needs === "max" ? "Max" : "Pro"} on Hacc.`
-    if (this.planHeld(read)) return `${READ_WORDS[read]} a higher plan on Hacc than this account's${this.planSaid.has(read) ? ` (Hacc: ${this.planSaid.get(read)})` : ""}.`
+    if (!reaches(this.deps.plan(), needs)) return `${READ_WORDS[read]} ${needs === "max" ? "Max" : "Pro"} on Candle Intelligence.`
+    if (this.planHeld(read)) return `${READ_WORDS[read]} a higher plan on Candle Intelligence than this account's${this.planSaid.has(read) ? ` (Candle Intelligence: ${this.planSaid.get(read)})` : ""}.`
     return undefined
   }
 

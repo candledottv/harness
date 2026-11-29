@@ -31,7 +31,8 @@
 // A layout saved from a preset carries `from` and `from_panes`, the preset and its panes then (so a
 // pane added to a preset later reaches a layout saved from it). When the preset
 // gains a pane, the tab bar offers it once.
-import { keysIn } from "../config-settings"
+import { keysIn } from "../shared/config-settings"
+import { parseTomlSafe } from "../shared/workspace"
 import { AGENT_FIRST, BOTS, BUILD, COCKPIT, GAP, JOURNAL, type Layout, type LayoutNode, leafOf, PANE_IDS, type PaneId, panesOf, PERPS, place, PNL, RESEARCH, SIGNALS, type Split, stackedWith, TRENDING } from "./layout"
 import { PANES } from "./panes/registry"
 import { MIN_COLS } from "./too-small"
@@ -52,21 +53,21 @@ export interface Tab {
 }
 
 /**
- * Every tab the Candle Harness knows, in order, each named for its preset, and whether a fresh install shows it. Five
- * show: Trade, Cockpit, Research, Bots and Build. The rest are a tick away in `settings ▾`: ten tabs at 80 columns
- * shrank every other to a digit, and P&L is on every tab's status bar already.
+ * Every tab the Candle Harness knows, in order, each named for its preset, and whether a fresh install shows it. Three
+ * show by default: 1 Research, 2 Build and 3 Live (folding Discover, Bots/Triggers/Replay and Trade/Cockpit/Positions/Away
+ * into the core 3-step loop). The rest are a tick away in `settings ▾` or via `ctrl-k` (Activity/Journal, Code Lab, Cockpit, etc.).
  */
 export const KNOWN_TABS: readonly { tab: Tab; shown: boolean }[] = [
-  { tab: { name: "Trade", layout: AGENT_FIRST.name }, shown: true },
-  { tab: { name: "Cockpit", layout: COCKPIT.name }, shown: true },
+  { tab: { name: "Research", layout: RESEARCH.name }, shown: true },
+  { tab: { name: "Build", layout: BUILD.name }, shown: true },
+  { tab: { name: "Live", layout: AGENT_FIRST.name }, shown: true },
+  { tab: { name: "Cockpit", layout: COCKPIT.name }, shown: false },
   { tab: { name: "Trending", layout: TRENDING.name }, shown: false },
   { tab: { name: "Signals", layout: SIGNALS.name }, shown: false },
   { tab: { name: "P&L", layout: PNL.name }, shown: false },
-  { tab: { name: "Research", layout: RESEARCH.name }, shown: true },
   { tab: { name: "Journal", layout: JOURNAL.name }, shown: false },
   { tab: { name: "Perps", layout: PERPS.name }, shown: false },
-  { tab: { name: "Bots", layout: BOTS.name }, shown: true },
-  { tab: { name: "Build", layout: BUILD.name }, shown: true },
+  { tab: { name: "Bots", layout: BOTS.name }, shown: false },
 ]
 
 /** Every tab the Candle Harness knows, shown or not: the ones a file that lists tabs gets unticked when it doesn't name them. */
@@ -248,7 +249,7 @@ export function treeOf(raw: unknown, root: boolean, seen: Set<PaneId>, parent?: 
 export function parseLayouts(source: string, file = "layouts.toml"): LayoutsFile {
   let raw: unknown
   try {
-    raw = Bun.TOML.parse(source)
+    raw = parseTomlSafe(source)
   } catch (error) {
     // Bun's error carries no line of the TOML (its line is the caller's), but its message quotes what it
     // tripped on: the line is where that first appears.

@@ -282,13 +282,12 @@ describe("the state behind paused", () => {
     const dir = `/tmp/chrn-kill-${crypto.randomUUID().slice(0, 8)}`
     mkdirSync(dir, { recursive: true })
     const journal = await Journal.open({ path: join(dir, "journal.jsonl"), redactor: new Redactor(), account: "acct_fake", now: Date.now })
-    for (const row of rows) await journal.append({ ...row, mode: "live" })
+    for (const row of rows) await journal.append({ ...row })
     const statePath = join(dir, "kill.json")
     if (file !== undefined) writeFileSync(statePath, JSON.stringify(file))
     const published: KillReport[] = []
     const k = await KillSwitch.open({
       journal,
-      mode: () => "live",
       statePath,
       now: Date.now,
       agents: () => ["momentum"],

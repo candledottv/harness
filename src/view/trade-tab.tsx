@@ -10,7 +10,7 @@ import { type PickRow, type ScrollReach, scrollOf, type UiState } from "./keys"
 import { type Gap, type Layout, type Need, type PaneId, panesOf, place, type PlaceOpts, type Rect, shownOf } from "./layout"
 import { EngineChip, engineChipText } from "./engine-chip"
 import { type AgentOffer, AgentPane, agentTitle, type SetUpSummary, tabTip } from "./panes/agent"
-import type { AwaySummary } from "../core/away"
+import type { AwaySummary } from "../shared/view-topics"
 import { type Act, chip, type Line, Lines, line, type RowPick } from "./panes/lines"
 import { innerCols, innerRows, Pane, type PaneEdges } from "./panes/pane"
 import { cardLines } from "./panes/card"
@@ -322,7 +322,7 @@ export function TabBody(p: TabBodyProps) {
   const popChip = p.onPopOut !== undefined
   const onTab = panesOf(p.layout.root)
   const linesOf = (id: Exclude<PaneId, "agent">, rect: Rect, rows?: number) =>
-    paneLines(id, { view: p.view, rect, now: p.now, only, signals, panes: onTab, ...(p.ui.wallets ? { wallets: p.ui.wallets } : {}), ...(p.ui.lists ? { lists: p.ui.lists } : {}), ...(p.ui.pnlSpan ? { pnlSpan: p.ui.pnlSpan } : {}), ...(p.ui.journal ? { journal: p.ui.journal } : {}), ...(botOfRow(p.ui.highlight?.bots?.id) ? { bot: botOfRow(p.ui.highlight?.bots?.id)! } : {}), ...(p.ui.botConfirm ? { botConfirm: p.ui.botConfirm } : {}), ...(tabAt !== undefined ? { at: tabAt } : {}), ...(inFull ? { shownInFull: inFull } : {}), ...(rows !== undefined ? { rows } : {}), ...(p.buildFolder ? { buildFolder: p.buildFolder } : {}), ...(p.daemons?.length ? { daemons: p.daemons } : {}) })
+    paneLines(id, { view: p.view, rect, now: p.now, only, signals, market: p.ui.market, panes: onTab, ...(p.ui.wallets ? { wallets: p.ui.wallets } : {}), ...(p.ui.lists ? { lists: p.ui.lists } : {}), ...(p.ui.pnlSpan ? { pnlSpan: p.ui.pnlSpan } : {}), ...(p.ui.journal ? { journal: p.ui.journal } : {}), ...(botOfRow(p.ui.highlight?.bots?.id) ? { bot: botOfRow(p.ui.highlight?.bots?.id)! } : {}), ...(p.ui.botConfirm ? { botConfirm: p.ui.botConfirm } : {}), ...(tabAt !== undefined ? { at: tabAt } : {}), ...(inFull ? { shownInFull: inFull } : {}), ...(rows !== undefined ? { rows } : {}), ...(p.buildFolder ? { buildFolder: p.buildFolder } : {}), ...(p.daemons?.length ? { daemons: p.daemons } : {}) })
   // Each pane's lines at its column's width first, so a pane they don't fit takes rows another has spare.
   const opts: PlaceOpts = { ...(p.gap ? { gap: p.gap } : {}), ...(p.foot ? { foot: p.foot } : {}) }
   const even = place(p.layout, area, {}, opts)
@@ -357,7 +357,6 @@ export function TabBody(p: TabBodyProps) {
         operations={p.view.operations}
         {...(p.view.triggers ? { runnable: runnableCards(p.view.triggers) } : {})}
         cards={p.cards}
-        firings={p.view.activity.filter((e) => e.firing?.paper && e.agent === agent && !e.hidden).slice(-3)}
         focusedCardId={p.focusedCardId}
         cardsFocused={p.ui.focus === "cards"}
         {...(p.paneHasKeys ? { paneHasKeys: true } : {})}

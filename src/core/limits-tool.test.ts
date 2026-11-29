@@ -22,7 +22,7 @@ describe("the read", () => {
       "From the embedded wallet, a buy or swap worth up to $1.50 with Candle's fee runs at once with no card, while the day's buys and swaps without a card stay within $5.00 ($3.00 used, $2.00 left); over either, it's a card. Every sell from it runs without a card, whatever its size. A maxSlippageBps looser than the default makes any trade a card.",
       "From tee-one, every trade is a card.",
       "Your own Candle Harness limit, $25.00 a trade and $100.00 a day ($4.00 used), refuses anything over it, with a card or without.",
-      "Everything else you propose (launches, stakes, claims, posts, key and wallet changes, Hacc's rules) is always a card.",
+      "Everything else you propose (launches, stakes, claims, posts, key and wallet changes, Candle Intelligence rules) is always a card.",
     ])
     expect(body.wallets).toEqual([
       { wallet: "embedded", setting: "trades inside limits", perTradeUsd: 1.5, perDayUsd: 5, usedTodayWithoutCardUsd: 3, leftTodayWithoutCardUsd: 2 },
@@ -32,19 +32,17 @@ describe("the read", () => {
     expect(body.changing).toContain("settings ▾ → approvals")
   })
 
-  test("paper mode, the pause, a held key and unread wallets come first; who else pays and the desk's notes ride along", () => {
+  test("the pause, a held key and unread wallets come first; who else pays and the desk's notes ride along", () => {
     const body = limitsRead({
       ...base,
-      mode: "paper",
       paused: true,
       hold: { agent: "momentum", until: T0 + 4 * 60_000, why: "stopped" },
       wallets: [embedded({ agents: ["momentum", "swing"], notes: [{ kind: "uncapped", agent: "momentum", words: "Candle doesn't cap momentum's key. Only the Candle Harness's limits hold here." }] })],
       lines: [{ by: "Candle", what: "none", words: "Candle · no cap on this key" }],
     })
     const words = body.withoutCard as string[]
-    expect(words[0]).toStartWith("The Candle Harness is in paper mode")
-    expect(words[1]).toStartWith("The kill switch is on")
-    expect(words[2]).toBe("Candle stopped your key for a loss limit or its circuit breaker: every trade waits, sells included, and Candle is asked again in about 4 min. Only the account owner resumes it.")
+    expect(words[0]).toStartWith("The kill switch is on")
+    expect(words[1]).toBe("Candle stopped your key for a loss limit or its circuit breaker: every trade waits, sells included, and Candle is asked again in about 4 min. Only the account owner resumes it.")
     expect(body.wallets).toMatchObject([{ alsoPaysFromIt: ["swing"], notes: ["Candle doesn't cap momentum's key. Only the Candle Harness's limits hold here."] }])
     expect(body.limits).toEqual([{ by: "Candle", words: "Candle · no cap on this key" }])
     expect(limitsRead({ ...base, walletsRead: false, wallets: [] }).withoutCard).toContain("Your wallets aren't read yet, so until they are, every trade is a card.")
@@ -61,12 +59,11 @@ describe("the read", () => {
 })
 
 describe("the prompt's line", () => {
-  test("only in live mode, only where one of the agent's wallets trades inside limits", () => {
-    expect(autonomyNote([tee()], "momentum", "live")).toBeUndefined()
-    expect(autonomyNote([embedded()], "momentum", "paper")).toBeUndefined()
-    expect(autonomyNote([embedded({ agents: ["swing"] })], "momentum", "live")).toBeUndefined()
-    expect(autonomyNote([embedded({ gone: true })], "momentum", "live")).toBeUndefined()
-    const line = autonomyNote([embedded(), tee()], "momentum", "live")!
+  test("only where one of the agent's wallets trades inside limits", () => {
+    expect(autonomyNote([tee()], "momentum")).toBeUndefined()
+    expect(autonomyNote([embedded({ agents: ["swing"] })], "momentum")).toBeUndefined()
+    expect(autonomyNote([embedded({ gone: true })], "momentum")).toBeUndefined()
+    const line = autonomyNote([embedded(), tee()], "momentum")!
     expect(line).toStartWith("Without a card (the person's setting): From the embedded wallet, a buy or swap worth up to $1.50")
     expect(line).toContain("From tee-one, every trade is a card.")
     expect(line).toContain('says so in "approved"')

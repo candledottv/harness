@@ -71,7 +71,7 @@ describe("the generated pages", () => {
 
   test("the configuration page has every setting but a theme's colours under its own heading, with its type, its default and an example", () => {
     for (const s of SETTINGS.filter((x) => x.file !== "theme" || x.key === "base")) expect(page("reference/config")).toContain(`### \`${s.key}\`\n\n**Takes:** `)
-    expect(page("reference/config")).toContain("### `mode`\n\n**Takes:** `\"paper\"` or `\"live\"` · **Default:** `\"paper\"`")
+    expect(page("reference/config")).toContain("### `agents.<name>.preset`")
     expect(page("reference/config")).toContain("**Default:** the engine's own default")
   })
 

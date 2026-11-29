@@ -148,7 +148,7 @@ describe("Signals", () => {
   const say = (h: HaccTopic, mine = false) => signalsLines({ rows: [] }, { hacc: h, mine, width: 60, now: NOW }).map(textOf).join(" ")
 
   test("when the tape can't show, a line says why", () => {
-    expect(say(hacc({ enabled: false }))).toBe("Hacc's data is off in this Candle Harness's config ([hacc] enabled = false).")
+    expect(say(hacc({ enabled: false }))).toBe("Candle Intelligence is off in this Candle Harness's config ([hacc] enabled = false).")
     const why = "Hacc refused agent-a's key (invalid api key). Hacc takes only a live, unrevoked production key (cndl_live_)."
     const refused = signalsLines({ rows: [] }, { hacc: hacc({ agents: { "agent-a": { plan: null, key: "refused", why } } }), mine: false, width: 60, now: NOW })
     // The core's sentence once, then the doctor's own fix; nothing said twice (it once read "Hacc refused …: Hacc refused …..").
@@ -157,8 +157,8 @@ describe("Signals", () => {
     // One agent's key refused while another's works: the tape still shows.
     expect(say(hacc({ agents: { "agent-a": { plan: null, key: "refused" }, "agent-b": { plan: "pro", key: "ok" } } }))).toContain("No signals yet")
     expect(say(hacc({ stream: { state: "full", words: "Hacc's stream is full (Hacc: \"too many subscribers for this key\")", mine: { state: "closed" } } }))).toContain("Hacc's stream is full")
-    expect(say(hacc({ stream: { state: "open", mine: { state: "needs-plan" } } }), true)).toBe("Your own rules' signals need Pro or Max on Hacc.")
+    expect(say(hacc({ stream: { state: "open", mine: { state: "needs-plan" } } }), true)).toBe("Your own rules' signals need Pro or Max on Candle Intelligence.")
     expect(say(hacc(), true)).toBe("None of your rules has fired yet.")
-    expect(signalsLines(undefined, { hacc: hacc(), mine: false, width: 60, now: NOW }).map(textOf)).toEqual(["Reading Hacc's tape…"])
+    expect(signalsLines(undefined, { hacc: hacc(), mine: false, width: 60, now: NOW }).map(textOf)).toEqual(["Reading Candle Intelligence's tape…"])
   })
 })

@@ -34,7 +34,7 @@
 //     Esc gives the keys back to the input line. Enter there never approves. ↓ past the last row reads the
 //     next page; ctrl-o on a row shows its rows as recorded.
 import type { MemoryRow } from "./panes/memory"
-import type { EngineId } from "../engine/engine"
+import type { EngineId, Preset } from "../shared/engines"
 import { type Command, type CommandContext, parseCommand, type TokenPick } from "../shared/commands"
 import { parseTriggerShape } from "../shared/trigger-grammar"
 import { HELP_LINES, type KeyId, keyLines, pressed } from "./keymap"
@@ -43,34 +43,25 @@ import { type LayoutOp, nameProblem, tabNameProblem } from "./layout-edit"
 import { type LayoutInfo, layoutMenuRows } from "./layout-menu"
 import { FRESH_TABS } from "./layouts-file"
 import { type PickableRow, type PickerRow, pickable, startIndex } from "./panes/engines"
-import type { Preset } from "../engine/preset"
 import { type PaletteInput, type PaletteRow, paletteRows } from "./palette-rows"
-import type { AwayView } from "../core/away"
+import type { AwayView, BotsTopic, JournalKind, TriggersTopic } from "../shared/view-topics"
 import type { RowPick } from "./panes/lines"
 import { type ListSource, nextListSource, PANES } from "./panes/registry"
 import { type SignalsChipId, signalsMenuRows, type SignalsPick } from "./panes/signals"
 import { chainChipLabel, chainMenuRows } from "./chain-filter"
 import { type PnlSpan, pnlWindowRows, pnlWindowWords } from "./panes/pnl"
-import { parseWindow } from "../core/pnl"
+import { parseWindow, type PnlWindow } from "../shared/pnl"
 import { type JournalSearch, toggleKind } from "./panes/journal"
 import { type WalletsFind, walletsMenuRows } from "./panes/wallets"
 import { groupOfRow } from "./wallet-list"
 import { type EveryWalletState, everyRows, namingAsks, namingRows, sharedStart, togglePick } from "./every-wallet"
-import type { PortfolioView } from "../core/portfolio-view"
-import { viewName } from "../core/portfolio-view"
-import type { WalletNameEntry } from "../core/wallet-names"
-import type { WalletGroup } from "../core/wallet-groups"
-import type { WalletsShown } from "../core/wallets-shown"
-import type { JournalKind } from "../core/journal-query"
-import type { SkillFolder } from "../core/skill-folders"
-import type { PnlWindow } from "../core/pnl"
-import { CATALOGUE } from "../core/cli-catalogue"
+import { type AutonomyTopic, type PortfolioView, type SkillFolder, type WalletsShown, viewName } from "../shared/wallets-view"
+import type { WalletNameEntry } from "../shared/wallet-names"
+import type { WalletGroup } from "../shared/wallet-groups"
+import { CATALOGUE } from "../shared/cli-catalogue"
 import type { ViewCard } from "./store"
-import type { AutonomyTopic } from "../core/autonomy"
-import type { TriggersTopic } from "../core/triggers"
 import { askToChange, pickedTrigger, type TriggersAct, triggersFound, type TriggersState } from "./triggers-view"
-import { askToChangeBot, type BotConfirm, botNamed, botPart, type BotsState, everyBot, goLiveWords, parseBotRef, pickedBot, replayWords } from "./bots-view"
-import type { BotsTopic } from "../core/bots"
+import { askToChangeBot, type BotConfirm, botNamed, botPart, type BotsState, everyBot, parseBotRef, pickedBot, replayWords } from "./bots-view"
 import { type AgentLimits, type ApprovalsRow, type ApprovalsState, approvalsEntries, detailRows, parseFigure, pickedWallet, walletWords } from "./approvals"
 import { money } from "./theme"
 import { TOUR_STOPS } from "./tour-stops"
@@ -97,7 +88,6 @@ export type Overlay =
   /** A card's details. `build`: proposed by the Build pane's harness and opened whole over the frame, where ⏎ approves it and Esc goes back to the harness. */
   /** `waiting`: it opened while the person was typing in the harness, so the keys stay there until ctrl-] or a click moves to it. */
   | { kind: "card"; cardId: string; build?: true; waiting?: true }
-  | { kind: "confirmLive" }
   | { kind: "agents"; index: number }
   /** The palette: the search typed so far, and the highlighted row among what it found. */
   | { kind: "palette"; query: string; index: number }
@@ -109,8 +99,10 @@ export type Overlay =
   | { kind: "memory"; agent: string; index: number; confirm?: true; confirmPinned?: string }
   /** The layout menu: the highlighted row, and the name typed while "save as" asks for one. */
   | { kind: "layouts"; index: number; naming?: string }
-  /** The tab bar's settings menu: what's set up once and rarely changed, each opening its own; then each tab's tick. */
+  /** The tab bar's settings menu: visual & workspace preferences, plus each tab's tick. */
   | { kind: "settings"; index: number }
+  /** Top-bar Candle Key / Safety menu: separate from visual settings ▾. */
+  | { kind: "safety"; index: number }
   /** Signals' pattern or chain menu, under its chip at column `x` and row `y` (unset from the palette). */
   | { kind: "signalsMenu"; which: "pattern" | "chain"; index: number; x?: number; y?: number }
   /** The chain filter's menu, under the status bar's chip at column `x` (unset from the palette). */
@@ -141,7 +133,7 @@ export type Overlay =
   /** A typed command's whole answer, too long for the message line: over the frame until a key closes it, scrolled `scroll` lines down. */
   | { kind: "said"; title: string; text: string; scroll?: number }
 
-/** The settings menu's rows: one button, with a submenu for each setting not commonly changed. */
+/** The settings menu's rows: visual and workspace preferences only (safety lives under top-bar Candle Key / Safety). */
 export const SETTINGS = [
   { id: "layout", label: "layout", words: "this tab's panes: open, close, move, resize; and the tabs" },
   { id: "theme", label: "theme", words: "the colours" },
@@ -151,15 +143,22 @@ export const SETTINGS = [
   { id: "skills", label: "skills", words: "use your own skills from Claude Code, Codex and others" },
   { id: "aliases", label: "aliases", words: "short names for what you type" },
   { id: "pnl", label: "P&L window", words: "what P&L counts from: 24h, midnight, a time, your last session" },
-  { id: "approvals", label: "approvals", words: "which wallets trade inside limits without a card, and every limit" },
-  { id: "triggers", label: "triggers", words: "what fires on its own: switch off, remove, run it now; keep the Mac awake" },
+] as const
+
+/** Top-bar Candle Key / Safety control rows: key connection, approvals, automations, optional Vault/TEE, kill switch. */
+export const SAFETY_MENU = [
+  { id: "connect", label: "candle key", words: "sign in with Candle OAuth or paste cndl_live_… (0600, uncapped)" },
+  { id: "approvals", label: "approvals", words: "which wallets trade inside limits without a card, and optional caps" },
+  { id: "triggers", label: "triggers", words: "what fires on its own: switch off, remove, run it now; keep Mac awake" },
   { id: "bots", label: "bots", words: "rules bots and code bots: how each is doing; pause, stop, flatten" },
-  // Onboarding's "set one up later from settings ▾": the vault's commands, each in the pane.
-  { id: "vault", label: "vault", words: "set one up: candle vault init goes on the line, and runs in the pane" },
+  { id: "vault", label: "vault / TEE", words: "optional Pro security: candle vault init goes on the line" },
+  { id: "kill", label: "kill switch", words: "ctrl-x ×2 stops agents and pauses buys immediately (or resume)" },
 ] as const
 
 export interface UiState {
   tab: number
+  /** Active top-level market: SOL · Hood ("spot") or Hyperliquid ("perps"). */
+  market: "spot" | "perps"
   focus: Focus
   input: string
   cursor: number
@@ -233,7 +232,7 @@ export interface PickRow extends RowPick {
   line: number
 }
 
-export const INITIAL_UI: UiState = { tab: 0, focus: "agent", input: "", cursor: 0, recent: [], scroll: {}, oneAgent: false }
+export const INITIAL_UI: UiState = { tab: 0, market: "spot", focus: "agent", input: "", cursor: 0, recent: [], scroll: {}, oneAgent: false }
 
 /** Rows a pane is scrolled (up from its newest, or down from its first). */
 export const scrollOf = (state: UiState, pane: PaneId): number => state.scroll[pane]?.rows ?? 0
@@ -270,7 +269,6 @@ export type UiAction =
   | { type: "closeOverlay"; now: number }
   | { type: "clickAgent"; now: number }
   | { type: "pickAgent"; agent: string; now: number }
-  | { type: "clickMode"; now: number }
   | { type: "clickKill"; now: number }
   | { type: "clickResume"; now: number }
   | { type: "clickStopHelp"; now: number }
@@ -341,6 +339,11 @@ export type UiAction =
   | { type: "clickLayoutMenu"; now: number }
   /** The tab bar's settings chip, and a row of its menu picked by a click. */
   | { type: "clickSettings"; now: number }
+  /** Top-level market toggle (SOL · Hood <-> Hyperliquid). */
+  | { type: "clickMarket"; now: number }
+  /** Top-bar Candle Key / Safety control and row click. */
+  | { type: "clickSafety"; now: number }
+  | { type: "pickSafety"; index: number; now: number }
   /** The tab bar's `save as…` chip on a tab with adjustments. */
   | { type: "clickSaveLayout"; now: number }
   | { type: "pickSettings"; index: number; now: number }
@@ -396,6 +399,8 @@ export type UiAction =
   | { type: "paneOpened" }
 
 export type Effect =
+  /** Open the Connect Candle key/OAuth screen from Safety / top bar. */
+  | { type: "openConnect" }
   /** One of the Build pane's own chips, by its ref (the harness choice, from the palette). */
   | { type: "build"; ref: string }
   /** `line`: what was typed, for a CLI command or a trade, which the core may refuse and the line then gets back. */
@@ -404,8 +409,6 @@ export type Effect =
   | { type: "reject"; cardId: string }
   | { type: "kill" }
   | { type: "quit" }
-  /** `kept`: the mode it's already in, picked: no switch, but the core keeps it as picked (a setup then leaves it). */
-  | { type: "mode"; mode: "paper" | "live"; kept?: true }
   | { type: "setAgent"; agent: string }
   /** A fresh card for the same request; with `wallet`, paid from that wallet, and the open one withdrawn. */
   | { type: "requote"; cardId: string; wallet?: { word: string; name: string } }
@@ -480,7 +483,6 @@ export interface UiContext {
   seenAt: Readonly<Record<string, number>>
   /** Cards that arrived while another was open: Enter waits longer on each. */
   behind?: Readonly<Record<string, true>>
-  mode: "paper" | "live" | undefined
   agents: readonly string[]
   activeAgent: string | undefined
   commands: CommandContext
@@ -616,12 +618,6 @@ function approve(state: UiState, card: ViewCard | undefined, ctx: UiContext, now
   return done(state, { type: "approve", cardId: card.cardId, how })
 }
 
-function switchMode(state: UiState, mode: "paper" | "live", ctx: UiContext, now: number): Step {
-  if (ctx.mode === mode) return done(say(state, `Already in ${mode} mode.`, now), { type: "mode", mode, kept: true })
-  if (mode === "live") return done({ ...state, overlay: { kind: "confirmLive" } })
-  return done(state, { type: "mode", mode })
-}
-
 /** A typed line as the input line reads it: a trigger's line on Free is refused with the plan's words, and never reaches the agent. */
 export function readLine(line: string, ctx: Pick<UiContext, "commands" | "triggersGated">): Command | undefined {
   if (ctx.triggersGated && parseTriggerShape(line).ok) return { kind: "refused", message: ctx.triggersGated }
@@ -636,8 +632,6 @@ function submit(state: UiState, ctx: UiContext, now: number): Step {
   switch (command.kind) {
     case "help":
       return done({ ...cleared, overlay: { kind: "help" } })
-    case "mode":
-      return switchMode(cleared, command.mode, ctx, now)
     case "kill":
       return done(cleared, { type: "kill" })
     case "refused": {
@@ -1046,7 +1040,6 @@ export function paletteInput(state: UiState, ctx: UiContext): PaletteInput {
     tokens: ctx.commands.knownTokens,
     ...(ctx.linked ? { linked: ctx.linked } : {}),
     ...(ctx.pin ? { pin: ctx.pin } : {}),
-    ...(ctx.mode ? { mode: ctx.mode } : {}),
     ...(ctx.perpsWrites ? { perpsWrites: true } : {}),
     paused: ctx.paused === true,
     card: focusedCard(state, ctx) !== undefined,
@@ -1073,10 +1066,9 @@ export function paletteInput(state: UiState, ctx: UiContext): PaletteInput {
 /** The palette's rows for its search, as drawn. */
 export const paletteFound = (state: UiState, ctx: UiContext, query: string): PaletteRow[] => paletteRows(paletteInput(state, ctx), query)
 
-/** Opens the palette, at its first row or (`?` then `c`) at Candle's commands. */
-export function openPalette(state: UiState, ctx: UiContext, at?: "cli"): Step {
-  const rows = at === "cli" ? paletteFound(state, ctx, "") : []
-  return done({ ...state, overlay: { kind: "palette", query: "", index: at === "cli" ? Math.max(0, rows.findIndex((r) => r.cli)) : 0 } })
+/** Opens the palette, at its first row or (`?` then `c`) prefilled with `>` at Candle's CLI commands. */
+export function openPalette(state: UiState, _ctx: UiContext, at?: "cli"): Step {
+  return done({ ...state, overlay: { kind: "palette", query: at === "cli" ? ">" : "", index: 0 } })
 }
 
 /** A palette row picked: what its key or click does, from the state the palette opened over. */
@@ -1096,8 +1088,6 @@ function runPalette(state: UiState, row: PaletteRow | undefined, ctx: UiContext,
   switch (run.kind) {
     case "key":
       return runKey(closed, run.id, ctx, now)
-    case "mode":
-      return switchMode(closed, run.mode, ctx, now)
     case "resume":
       return done(closed, { type: "command", command: { kind: "resume" } })
     case "tab":
@@ -1156,6 +1146,10 @@ function runPalette(state: UiState, row: PaletteRow | undefined, ctx: UiContext,
       return openApprovals(closed)
     case "settings":
       return done({ ...closed, overlay: { kind: "settings", index: 0 } })
+    case "safety":
+      return done({ ...closed, overlay: { kind: "safety", index: 0 } })
+    case "fillPalette":
+      return done({ ...state, overlay: { kind: "palette", query: run.text, index: 0 } })
     case "triggers":
       return openTriggers(closed)
     case "bots":
@@ -1221,6 +1215,10 @@ function runKey(state: UiState, id: KeyId, ctx: UiContext, now: number): Step {
       return done({ ...state, overlay: { kind: "help" } })
     case "oneAgent":
       return done({ ...state, oneAgent: !state.oneAgent })
+    case "market": {
+      const next = state.market === "perps" ? "spot" : "perps"
+      return done(say({ ...state, market: next }, `Market switched to ${next === "perps" ? "Hyperliquid (perps)" : "SOL · Hood (spot)"}.`, now))
+    }
     case "picker":
       return openPicker(state, ctx, now)
     case "palette":
@@ -1277,6 +1275,17 @@ function runSettings(state: UiState, index: number, ctx: UiContext, now: number)
       return done({ ...closed, overlay: { kind: "palette", query: "skills", index: 0 } }, { type: "skillsRead" })
     case "pnl":
       return openPnlMenu(closed, ctx)
+    default:
+      return done(closed)
+  }
+}
+
+/** A row of the top-bar Candle Key / Safety menu picked: connect key, approvals, triggers, bots, vault or kill switch. */
+function runSafety(state: UiState, index: number, ctx: UiContext, now: number): Step {
+  const closed: UiState = { ...state, overlay: undefined }
+  switch (SAFETY_MENU[index]?.id) {
+    case "connect":
+      return done(closed, { type: "openConnect" })
     case "approvals":
       return openApprovals(closed)
     case "triggers":
@@ -1284,10 +1293,11 @@ function runSettings(state: UiState, index: number, ctx: UiContext, now: number)
     case "bots":
       return goBots(closed, ctx)
     case "vault": {
-      // The person's own owner step, typed: Enter opens the pane at once. The rest of the vault's commands are in the palette.
       const line = "candle vault init"
-      return done(say({ ...closed, input: line, cursor: line.length }, "⏎ runs it in the pane. The vault's other commands (backup, a security key) are in ctrl-k's palette: type vault.", now))
+      return done(say({ ...closed, input: line, cursor: line.length }, "⏎ runs it in the pane. Optional Vault & TEE setup for Pro wallets.", now))
     }
+    case "kill":
+      return ctx.paused ? done(closed, { type: "command", command: { kind: "resume" } }) : done({ ...closed, killArmedAt: undefined }, { type: "kill" })
     default:
       return done(closed)
   }
@@ -1352,10 +1362,8 @@ function actBot(state: UiState, ref: string, ctx: UiContext, now: number): Step 
       return done(clear)
     case "ask":
       return fill(askToChangeBot(name), `Say what to change: ${b?.agent ?? "the agent"} proposes it as a card for you to press.${whose}`)
-    case "goLive":
-      return fill(goLiveWords(name), `⏎ asks ${b?.agent ?? "the agent"}: taking a bot live is a card for you to press.${whose}`)
     case "replay":
-      return fill(replayWords(name, b?.onSince), `⏎ asks ${b?.agent ?? "the agent"} to run Hacc's replay over the bot's live days; it shows beside the bot once it's done.${whose}`)
+      return fill(replayWords(name, b?.onSince), `⏎ asks ${b?.agent ?? "Quant"} to run a 7-day replay over the bot's live days; it shows beside the bot once it's done.${whose}`)
     case "planBuy":
       return fill(ctx.bots?.gate?.fix ?? "candle plan buy")
     case "log":
@@ -1953,10 +1961,6 @@ function onOverlayKey(state: UiState, key: Key, ctx: UiContext, now: number): St
     if (by !== 0) return done({ ...state, overlay: { ...overlay, scroll: Math.max(0, (overlay.scroll ?? 0) + by) } })
     return done(closed)
   }
-  if (overlay.kind === "confirmLive") {
-    if (key.name === "y") return done(closed, { type: "mode", mode: "live" })
-    return done(say(closed, "Staying in paper mode.", now))
-  }
   if (overlay.kind === "everyWallet") return onEveryWalletKey(state, overlay, key, ctx, now)
   if (overlay.kind === "tour") {
     // → or ⏎ goes on (past the last, it ends), ← goes back, Esc ends it; any other key does nothing, so a stray letter never ends it.
@@ -2010,6 +2014,12 @@ function onOverlayKey(state: UiState, key: Key, ctx: UiContext, now: number): St
     if (key.name === "up") return done({ ...state, overlay: { kind: "settings", index: Math.max(0, overlay.index - 1) } })
     if (key.name === "down") return done({ ...state, overlay: { kind: "settings", index: Math.min(settingsCount(ctx) - 1, overlay.index + 1) } })
     if (key.name === "return" || key.name === "enter") return runSettings(state, overlay.index, ctx, now)
+    return done(closed)
+  }
+  if (overlay.kind === "safety") {
+    if (key.name === "up") return done({ ...state, overlay: { kind: "safety", index: Math.max(0, overlay.index - 1) } })
+    if (key.name === "down") return done({ ...state, overlay: { kind: "safety", index: Math.min(SAFETY_MENU.length - 1, overlay.index + 1) } })
+    if (key.name === "return" || key.name === "enter") return runSafety(state, overlay.index, ctx, now)
     return done(closed)
   }
   if (overlay.kind === "agents") {
@@ -2119,10 +2129,13 @@ function onKey(state: UiState, key: Key, ctx: UiContext, now: number): Step {
       if (!empty) return done({ ...toAgent(t, ctx), escArmedAt: now, message: { text: "esc again to clear the line", level: "info", at: now } })
       return done(toAgent(t, ctx))
     case "tab": {
-      const order = stops(t, ctx)
-      const i = order.indexOf(t.focus)
-      const next = order[(i + (key.shift ? order.length - 1 : 1)) % order.length]!
-      return done(next === "tabs" || next === "cards" ? { ...t, focus: next } : focusPane(t, next))
+      if (key.shift) {
+        const order = stops(t, ctx)
+        const i = order.indexOf(t.focus)
+        const next = order[(i + order.length - 1) % order.length]!
+        return done(next === "tabs" || next === "cards" ? { ...t, focus: next } : focusPane(t, next))
+      }
+      return runKey(t, "market", ctx, now)
     }
     case "left":
     case "right": {
@@ -2285,8 +2298,6 @@ function stepOnce(state: UiState, action: UiAction, ctx: UiContext): Step {
       return done({ ...state, overlay: { kind: "agents", index: Math.max(0, ctx.agents.indexOf(ctx.activeAgent ?? "")) } })
     case "pickAgent":
       return done({ ...state, overlay: undefined }, { type: "setAgent", agent: action.agent })
-    case "clickMode":
-      return switchMode(state, ctx.mode === "live" ? "paper" : "live", ctx, action.now)
     case "clickKill":
       return done({ ...state, killArmedAt: undefined }, { type: "kill" })
     case "clickResume":
@@ -2335,6 +2346,13 @@ function stepOnce(state: UiState, action: UiAction, ctx: UiContext): Step {
       return state.overlay?.kind === "layouts" ? done({ ...state, overlay: undefined }) : openLayoutMenu(state, ctx, action.now)
     case "clickSettings":
       return done({ ...state, overlay: state.overlay?.kind === "settings" ? undefined : { kind: "settings", index: 0 } })
+    case "clickMarket":
+      return runKey(state, "market", ctx, action.now)
+    case "clickSafety":
+      if (!ctx.activeAgent) return done({ ...state, overlay: undefined }, { type: "openConnect" })
+      return done({ ...state, overlay: state.overlay?.kind === "safety" ? undefined : { kind: "safety", index: 0 } })
+    case "pickSafety":
+      return runSafety(state, action.index, ctx, action.now)
     case "clickSaveLayout":
       return openSaveAs({ ...state, overlay: undefined }, ctx, action.now)
     case "pickSettings":

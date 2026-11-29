@@ -2,7 +2,7 @@
 import { expect, test } from "bun:test"
 import { barePrompt, researchLine, traderPrompt } from "./prompt"
 
-const base = { agent: "momentum", mode: "live" as const, researchDir: "/tmp/research", stepCap: 30 }
+const base = { agent: "momentum", researchDir: "/tmp/research", stepCap: 30 }
 const prompt = traderPrompt(base)
 
 test("the agent doesn't restate the card: one sentence for what it proposed and why", () => {
@@ -76,7 +76,7 @@ test("the research line follows the agent's tool settings and shell", () => {
 
 test("Hacc's data line sits beside Candle's tools when given, and is absent when not", () => {
   const line = "Hacc, Candle's market data engine, is yours through the same server: hacc_signals (the signal tape). This account is on Pro."
-  const withData = traderPrompt({ agent: "momentum", mode: "live", researchDir: "/tmp/research", stepCap: 30, data: line })
+  const withData = traderPrompt({ agent: "momentum", researchDir: "/tmp/research", stepCap: 30, data: line })
   expect(withData).toContain(`Use them for every fact about tokens, prices, wallets and positions.\n- ${line}\n- A live trade`)
   expect(prompt).not.toContain("Hacc")
 })
@@ -92,7 +92,7 @@ test("where triggers are offered, a turn can start from one and later work is a 
 })
 
 test("how the agent writes for the pane: Markdown, names over ids, no closing disclaimers, a question for the next step", () => {
-  const p = traderPrompt({ agent: "momentum", mode: "live", researchDir: "/tmp/research", stepCap: 30 })
+  const p = traderPrompt({ agent: "momentum", researchDir: "/tmp/research", stepCap: 30 })
   expect(p).toContain("The pane renders Markdown")
   expect(p).toContain("Give an id only when the person needs it to act")
   expect(p).toContain("No closing disclaimers or repeated caveats")
@@ -107,14 +107,10 @@ test("the code runner is named in the research line only where it's on: off says
   expect(researchLine("/r", can, { shell: "off", deny: [], run: ["python3", "node"] })).toContain("run a script with research_run, on the candle MCP server: python3, node, held to your research folder with no network.")
 })
 
-test("live, the prompt never steers towards paper: paper is named only to say not to suggest it; on paper, it says what paper means", () => {
+test("live, the prompt executes live and tells the agent not to suggest paper trading", () => {
   for (const make of [traderPrompt, barePrompt]) {
     const live = make(base)
-    expect(live).toContain("The Candle Harness is live")
-    expect(live).toContain("Don't suggest paper trading or a rehearsal unless the person asks for it.")
+    expect(live).toContain("The Candle Harness executes live: approved trades move real funds. Don't suggest paper trading or a rehearsal.")
     expect(live.match(/paper/gi)).toHaveLength(1)
-    const paper = make({ ...base, mode: "paper" })
-    expect(paper).toContain("The Candle Harness is in paper mode now, as the person set it: trades run at once with no card, and no funds move.")
-    expect(paper).not.toContain("is live")
   }
 })

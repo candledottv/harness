@@ -1,50 +1,50 @@
- agent-a ▾  LIVE  ● 1 card waiting  ⚡ 4 triggers  3 bots        ctrl-x ×2 kill 
- 1 Trade  2 Cockpit  3 Research  4 Bots  5 Build   settings ▾                   
-╭─ Bots · 2 on · 2 live ───────────────────────────────────────────────────────╮
+ [SOL]|HL  agent-a ▾  ● 1 card waiting  ⚡ 4 triggers  3 bots    ctrl-x ×2 kill 
+ 1 Research  2 Build  3 Live  4 Bots   settings ▾  6 new tabs are …  show them  
+╭─ Bots · 2 on ────────────────────────────────────────────────────────────────╮
 │ ◂  bots  ▸   1/2 · ←/→                                                       │
-│● conf  live      +$3.86  2 open                                              │
+│● conf     +$3.86  2 open                                                     │
 │  agent-a · bot-conf                                                          │
 │                                                                              │
-│● fresh paper    ≈+$1.10  1 open                                              │
+│● fresh    +$1.10  1 open                                                     │
 │  agent-b · embedded                                                          │
 │                                                                              │
-│● woke  live      -$0.52  1 open                                              │
+│● woke     -$0.52  1 open                                                     │
 │  paused by agent-a at 05:02 · exits sell                                     │
 │                                                                              │
-│○ test1 live      -$1.10                                                      │
+│○ test1    -$1.10                                                             │
 │  stopped by you, Jan 13                                                      │
 ╰─ ⇱ ─────────────────────────────────────────────────────────────── ↓ 1 more ─╯
 ╭─ agent-a ─────────────────────────────────────────── Claude Code · sonnet ▾ ─╮
 │1 card waiting · ⏎ approves the highlighted one                               │
 │▌ BUY 0.1 SOL of JUPF                                                     50s │
-│▌ agent-a · pays from embedded · live · JupF…1111                             │
+│▌ agent-a · pays from embedded · JupF…1111                                    │
 │▌  ⏎ approve    ctrl-n reject    ctrl-o details                               │
 ╰──────────────────────────────────────────────────────────────────────────────╯
                                                                                 
-› type a command or ask the agent        ⏎ approve   ctrl-k palette    ? help   
+› type a command or ask Qu…  ⏎ approve  tab market   ctrl-k palette    ? help   
 
 --- colours ---
-0: 6cb6ff/16263a×11 0a0a0a/32d583×6 ffffff/0e0e10×1 f5a524/0e0e10×16 ffffff/0e0e10×1 6cb6ff/16263a×23 ffffff/0e0e10×6 f2536d/3a1619×16
-1: ffffff/0a0a0a×1 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 6cb6ff/0a0a0a×9 ffffff/0a0a0a×2 6cb6ff/0a0a0a×10 ffffff/0a0a0a×2 f6f8fb/0a0a0a+9×6 ffffff/0a0a0a×2 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×18
-2: 252a33/111113×2 f6f8fb/111113×22 252a33/111113×56
+0: 6cb6ff/16263a×21 ffffff/0e0e10×1 f5a524/0e0e10×16 ffffff/0e0e10×1 6cb6ff/16263a×23 ffffff/0e0e10×2 f2536d/3a1619×16
+1: ffffff/0a0a0a×1 6cb6ff/0a0a0a×10 ffffff/0a0a0a×2 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 6cb6ff/0a0a0a×6 ffffff/0a0a0a×2 f6f8fb/0a0a0a+9×6 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×1 f5a524/0a0a0a×17 6cb6ff/16263a×11 ffffff/0a0a0a×1
+2: 252a33/111113×2 f6f8fb/111113×13 252a33/111113×65
 3: 252a33/111113×1 6cb6ff/16263a×3 dde2ea/111113×6 6cb6ff/16263a×3 959dab/111113×11 ffffff/111113×55 252a33/111113×1
-4: 252a33/111113×1 32d583/111113×2 f6f8fb/111113×6 32d583/111113×16 959dab/111113×8 ffffff/111113×46 252a33/111113×1
+4: 252a33/111113×1 32d583/111113×2 f6f8fb/111113×6 32d583/111113×9 959dab/111113×8 ffffff/111113×53 252a33/111113×1
 5: 252a33/111113×1 959dab/111113×20 ffffff/111113×58 252a33/111113×1
 6: 252a33/111113×1 ffffff/111113×78 252a33/111113×1
-7: 252a33/111113×1 32d583/111113×2 f6f8fb/111113×6 959dab/111113×7 32d583/111113×9 959dab/111113×8 ffffff/111113×46 252a33/111113×1
+7: 252a33/111113×1 32d583/111113×2 f6f8fb/111113×6 32d583/111113×9 959dab/111113×8 ffffff/111113×53 252a33/111113×1
 8: 252a33/111113×1 959dab/111113×20 ffffff/111113×58 252a33/111113×1
 9: 252a33/111113×1 ffffff/111113×78 252a33/111113×1
-10: 252a33/111113×1 f5a524/111113×2 f6f8fb/111113×6 32d583/111113×7 f2536d/111113×9 959dab/111113×8 ffffff/111113×46 252a33/111113×1
+10: 252a33/111113×1 f5a524/111113×2 f6f8fb/111113×6 f2536d/111113×9 959dab/111113×8 ffffff/111113×53 252a33/111113×1
 11: 252a33/111113×1 f5a524/111113×41 ffffff/111113×37 252a33/111113×1
 12: 252a33/111113×1 ffffff/111113×78 252a33/111113×1
-13: 252a33/111113×1 959dab/111113×8 32d583/111113×7 f2536d/111113×9 959dab/111113×8 ffffff/111113×46 252a33/111113×1
+13: 252a33/111113×1 959dab/111113×8 f2536d/111113×9 959dab/111113×8 ffffff/111113×53 252a33/111113×1
 14: 252a33/111113×1 959dab/111113×24 ffffff/111113×54 252a33/111113×1
 15: 252a33/111113×2 6cb6ff/16263a×3 252a33/111113×63 959dab/111113×10 252a33/111113×2
 16: 32fe9f/111113×2 f6f8fb/111113×9 32fe9f/111113×43 6cb6ff/16263a×24 32fe9f/111113×2
 17: 32fe9f/111113×1 959dab/111113×47 ffffff/111113×31 32fe9f/111113×1
 18: 32fe9f/111113×1 f5a524/111113×2 f6f8fb/111113×19 dde2ea/111113×53 f5a524/111113×3 ffffff/111113×1 32fe9f/111113×1
-19: 32fe9f/111113×1 f5a524/111113×2 959dab/111113×47 ffffff/111113×29 32fe9f/111113×1
+19: 32fe9f/111113×1 f5a524/111113×2 959dab/111113×40 ffffff/111113×36 32fe9f/111113×1
 20: 32fe9f/111113×1 f5a524/111113×2 0a0a0a/6cb6ff×11 dde2ea/111113×2 6cb6ff/16263a×15 dde2ea/111113×2 6cb6ff/16263a×16 ffffff/111113×30 32fe9f/111113×1
 21: 32fe9f/111113×80
 22: 959dab/0a0a0a×1 ffffff/0a0a0a×79
-23: f6f8fb/0e0e10×2 959dab/0e0e10×31 ffffff/0e0e10×8 dde2ea/0e0e10×1 959dab/0e0e10×10 6cb6ff/16263a×16 959dab/0e0e10×2 6cb6ff/16263a×8 959dab/0e0e10×2
+23: f6f8fb/0e0e10×2 959dab/0e0e10×25 ffffff/0e0e10×2 dde2ea/0e0e10×1 959dab/0e0e10×10 dde2ea/0e0e10×3 959dab/0e0e10×9 6cb6ff/16263a×16 959dab/0e0e10×2 6cb6ff/16263a×8 959dab/0e0e10×2

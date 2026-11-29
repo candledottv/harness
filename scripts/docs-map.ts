@@ -77,7 +77,6 @@ export interface Sources {
 /** Each kind a typed line parses to. A kind added to Command fails typecheck here until it's listed. */
 export const KINDS: Record<Exclude<Command["kind"], "refused">, true> = {
   trade: true,
-  mode: true,
   kill: true,
   resume: true,
   resolve: true,
@@ -133,13 +132,22 @@ export async function sources(): Promise<Sources> {
   }
 }
 
-/** The context typed lines are read in: two agents, a token shown this session, paper mode, and one alias. */
+/** The context typed lines are read in: two agents, a token shown this session, and one alias. */
 export const TYPED_CONTEXT: CommandContext = {
   agents: ["agent-a", "agent-b"],
   activeAgent: "agent-a",
   knownTokens: new Map([["MOON", "MoonMint1111111111111111111111111111111111"]]),
-  mode: "paper",
   aliases: parseAliases(`[aliases]\nb5 = "buy $5 of"\n`).map,
+  wallets: {
+    agents: {
+      "agent-a": {
+        payable: { embedded: { address: "Emb1111111111111111111111111111111111111111", chain: "solana" }, tee: [], readAt: 1, unreadable: [] },
+        embeddedWallet: "allowed",
+      },
+    },
+    account: [],
+    boundTo: {},
+  },
 }
 
 /**

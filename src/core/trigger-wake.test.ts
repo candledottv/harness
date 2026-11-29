@@ -33,7 +33,7 @@ async function rig(caps = { perHour: 4, perDay: 24 }) {
     },
     wakeWaiting: () => false,
   }
-  const make = () => new Waker({ journal, mode: () => "live", now: () => T0, runner, caps: () => caps, paused: () => false })
+  const make = () => new Waker({ journal, now: () => T0, runner, caps: () => caps, paused: () => false })
   const entry = (name: string): { t: TriggerEntry; r: NonNullable<ReturnType<typeof resolved>> } => {
     const line = "on call wake agent-a"
     const r = resolved(line)!
@@ -43,7 +43,7 @@ async function rig(caps = { perHour: 4, perDay: 24 }) {
 }
 
 const resolved = (line: string) => {
-  const r = resolveTrigger(line, { agents: ["agent-a"], knownTokens: new Map(), mode: "live", proposer: "agent-a" })
+  const r = resolveTrigger(line, { agents: ["agent-a"], knownTokens: new Map(), proposer: "agent-a" })
   return r.ok ? r.value : undefined
 }
 

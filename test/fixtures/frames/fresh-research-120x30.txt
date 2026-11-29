@@ -1,5 +1,5 @@
- agent-a ▾  PAPER  today $0.00 / $100.00  live exposure $0.00  live P&L 24h —  ● 0 cards waiting         ctrl-x ×2 kill 
- 1 Trade  2 Cockpit  3 Research  4 Bots  5 Build   settings ▾                                                           
+ candle  [SOL]|HL  agent-a ▾  today $0.00 / $100.00  exposure $0.00  P&L 24h —                    key ▾  ctrl-x ×2 kill 
+ 1 Research  2 Build  3 Live   settings ▾                                                                               
                                                                                                                         
 ╭─ agent-a ────────────────────────────────── Claude Code · sonnet ▾ ─╮ ╭─ Check ──────────────────────────────────────╮
 │ agent-a here. I read Candle and its market data for you (the feed,  │ │  ◂  check  ▸   2/6 · ←/→                     │
@@ -7,7 +7,7 @@
 │ your positions), propose trades as cards you approve with one key,  │ │ its flags, mint, sell probe, holders, dev    │
 │ and run any candle command you ask for.                             │ │ wallet, liquidity and age.                   │
 │                                                                     │ │                                              │
-│ Try:                                                                │ │ Pick a token in any list, or ask the agent   │
+│ Try:                                                                │ │ Pick a token in any list, or ask Quant       │
 │   · what's the tape saying in the last hour?                        │ │ about one.                                   │
 │   · check this token before I buy: <paste a mint>                   │ │                                              │
 │   · buy $10 of it                                                   │ │                                              │
@@ -27,11 +27,11 @@
 │                                                                     │ │                                              │
 ╰─────────────────────────────────────────────────────────────────────╯ │                                              │
                                                                         │                                              │
-› type a command or ask the agent           ctrl-k palette    ? help    ╰─ ⇱ ──────────────────────────────────────────╯
+› type a command or ask Quant  tab market   ctrl-k palette    ? help    ╰─ ⇱ ──────────────────────────────────────────╯
 
 --- colours ---
-0: 6cb6ff/16263a×11 f6f8fb/2a2f3a×7 ffffff/0e0e10×1 959dab/0e0e10×6 f6f8fb/0e0e10×5 959dab/0e0e10×10 ffffff/0e0e10×2 959dab/0e0e10×14 f6f8fb/0e0e10×5 ffffff/0e0e10×2 959dab/0e0e10×14 ffffff/0e0e10×2 959dab/0e0e10×17 ffffff/0e0e10×8 f2536d/3a1619×16
-1: ffffff/0a0a0a×1 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 6cb6ff/0a0a0a×9 ffffff/0a0a0a×2 f6f8fb/0a0a0a+9×10 ffffff/0a0a0a×2 6cb6ff/0a0a0a×6 ffffff/0a0a0a×2 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×58
+0: ffffff/0e0e10×1 32fe9f/0e0e10×6 ffffff/0e0e10×1 6cb6ff/16263a×21 ffffff/0e0e10×1 959dab/0e0e10×6 f6f8fb/0e0e10×5 959dab/0e0e10×10 ffffff/0e0e10×2 959dab/0e0e10×9 f6f8fb/0e0e10×5 ffffff/0e0e10×2 959dab/0e0e10×9 ffffff/0e0e10×19 6cb6ff/16263a×7 f2536d/3a1619×16
+1: ffffff/0a0a0a×1 f6f8fb/0a0a0a+9×10 ffffff/0a0a0a×2 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 6cb6ff/0a0a0a×6 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×78
 2: ffffff/0a0a0a×120
 3: 32fe9f/111113×2 f6f8fb/111113×9 32fe9f/111113×34 6cb6ff/16263a×24 32fe9f/111113×2 ffffff/0a0a0a×1 252a33/111113×2 f6f8fb/111113×7 252a33/111113×39
 4: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×66 ffffff/111113×2 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 6cb6ff/16263a×3 dde2ea/111113×7 6cb6ff/16263a×3 959dab/111113×11 ffffff/111113×21 252a33/111113×1
@@ -39,7 +39,7 @@
 6: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×66 ffffff/111113×2 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×41 ffffff/111113×4 252a33/111113×1
 7: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×39 ffffff/111113×29 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×26 ffffff/111113×19 252a33/111113×1
 8: 32fe9f/111113×1 ffffff/111113×69 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×46 252a33/111113×1
-9: 32fe9f/111113×1 ffffff/111113×1 959dab/111113×4 ffffff/111113×64 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×42 ffffff/111113×3 252a33/111113×1
+9: 32fe9f/111113×1 ffffff/111113×1 959dab/111113×4 ffffff/111113×64 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×38 ffffff/111113×7 252a33/111113×1
 10: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×44 ffffff/111113×24 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×10 ffffff/111113×35 252a33/111113×1
 11: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×49 ffffff/111113×19 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×46 252a33/111113×1
 12: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×17 ffffff/111113×51 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×46 252a33/111113×1
@@ -59,4 +59,4 @@
 26: 32fe9f/111113×1 ffffff/111113×69 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×46 252a33/111113×1
 27: 32fe9f/111113×71 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×46 252a33/111113×1
 28: 959dab/0a0a0a×1 ffffff/0a0a0a×71 252a33/111113×1 ffffff/111113×46 252a33/111113×1
-29: f6f8fb/0e0e10×2 959dab/0e0e10×31 ffffff/0e0e10×10 6cb6ff/16263a×16 959dab/0e0e10×2 6cb6ff/16263a×8 959dab/0e0e10×2 ffffff/0a0a0a×1 252a33/111113×2 6cb6ff/16263a×3 252a33/111113×43
+29: f6f8fb/0e0e10×2 959dab/0e0e10×27 ffffff/0e0e10×2 dde2ea/0e0e10×3 959dab/0e0e10×9 6cb6ff/16263a×16 959dab/0e0e10×2 6cb6ff/16263a×8 959dab/0e0e10×2 ffffff/0a0a0a×1 252a33/111113×2 6cb6ff/16263a×3 252a33/111113×43

@@ -6,7 +6,7 @@ import { join } from "node:path"
 import { loadConfig } from "../config"
 import { paths, type Paths } from "../paths"
 import { recordProfile } from "./candle-profile"
-import { DEFAULT_LIMITS, keyAdd, PromptCancelled, readHiddenLine } from "./key-add"
+import { DEFAULT_LIMITS, keyAdd, PromptCancelled, readHiddenLine, recordAgentLimits, storeNewAgentKey, validateKeyPaste } from "./key-add"
 
 /** Made-up keys of the real shape (a kind, then 43 characters), built so no key-shaped text sits in the source. */
 const LIVE = ["cndl", "live", ""].join("_")
@@ -106,16 +106,16 @@ test("the first agent: its key at 0600 in a 0700 folder, a new config in live mo
   expect(mode(p.configFile)).toBe(0o600)
   const { config, warnings } = loadConfig(p)
   expect(warnings).toEqual([])
-  expect(config.mode).toBe("live")
   expect(config.activeAgent).toBe("momentum")
-  expect(config.agents.momentum!.limits).toEqual(DEFAULT_LIMITS)
+  // No default spend cap is imposed when limits aren't explicitly given.
+  expect(config.agents.momentum!.limits).toBeUndefined()
   // Said once what it did, with the public prefix only, and the advice on the master copy.
   expect(t.prompts).toEqual(["Paste momentum's Candle agent key (it won't show): "])
   expect(t.all()).not.toContain(KEY)
   expect(t.all()).not.toContain(KEY.slice(18))
-  expect(t.out.join("")).toContain(`Added momentum (key ${LIVE}Abcdefgh…), in live mode.`)
+  expect(t.out.join("")).toContain(`Added momentum (key ${LIVE}Abcdefgh…).`)
   expect(t.out.join("")).toContain("password manager")
-  expect(t.out.join("")).toContain("$10 per trade, $50 per day")
+  expect(t.out.join("")).toContain("limits    none set")
 })
 
 test("the agent's table carries the default wallet as a commented line, which works once filled in", async () => {
@@ -124,14 +124,30 @@ test("the agent's table carries the default wallet as a commented line, which wo
   const text = readFileSync(p.configFile, "utf8")
   expect(text).toContain('[agents.momentum]\n# The wallet momentum pays from when a trade names none')
   expect(text).toContain('# wallet = "<label or address>"\n# Quant (the default)')
-  expect(text).toContain('# preset = "trader"\n[agents.momentum.limits]')
+  expect(text).toContain('# preset = "trader"\n')
+  expect(text).not.toContain('[agents.momentum.limits]')
   expect(loadConfig(p).config.agents.momentum!.wallet).toBeUndefined()
   writeFileSync(p.configFile, text.replace('# wallet = "<label or address>"', 'wallet = "tee-one"'))
   const { config, warnings } = loadConfig(p)
   expect(warnings).toEqual([])
-  expect(config.agents.momentum).toMatchObject({ wallet: "tee-one", limits: DEFAULT_LIMITS })
+  expect(config.agents.momentum).toMatchObject({ wallet: "tee-one" })
+  expect(config.agents.momentum!.limits).toBeUndefined()
   writeFileSync(p.configFile, text.replace('# preset = "trader"', 'preset = "trader"'))
   expect(loadConfig(p).config.agents.momentum!.preset).toBe("trader")
+})
+
+test("validateKeyPaste rejects cndl_test_ keys and stores uncapped keys cleanly with recordAgentLimits opt-in", async () => {
+  expect(validateKeyPaste("")).toMatchObject({ ok: false, code: "EMPTY" })
+  expect(validateKeyPaste(TEST_KEY)).toMatchObject({ ok: false, code: "TEST_KEY", message: expect.stringContaining("cndl_test_") })
+  expect(validateKeyPaste("not-a-key")).toMatchObject({ ok: false, code: "INVALID_FORMAT" })
+  expect(validateKeyPaste(` ${KEY} `)).toEqual({ ok: true, key: KEY, prefix: "Abcdefgh" })
+
+  const { p } = home()
+  expect(await storeNewAgentKey(p, "alpha", KEY)).toEqual({ ok: true, prefix: "Abcdefgh" })
+  expect(loadConfig(p).config.agents.alpha!.limits).toBeUndefined()
+  // Opt-in limits can be added later to an initially uncapped agent.
+  expect(await recordAgentLimits(p, "alpha", DEFAULT_LIMITS)).toEqual({ ok: true, wrote: true })
+  expect(loadConfig(p).config.agents.alpha!.limits).toEqual(DEFAULT_LIMITS)
 })
 
 test("limits given on the command line go into the config", async () => {
@@ -158,9 +174,7 @@ test("a second agent is appended, keeping the file as the user wrote it", async 
   expect(mode(p.configFile)).toBe(0o600)
   const { config } = loadConfig(p)
   expect(Object.keys(config.agents)).toEqual(["momentum", "swing"])
-  expect(config.mode).toBe("live")
   expect(config.cards.typedTrades).toBe("instant")
-  expect(t.out.join("")).toContain("in live mode")
 })
 
 test("adding an agent that's already there replaces its key and leaves the config alone", async () => {
@@ -201,7 +215,7 @@ test("a test key is accepted, with a warning that it can't trade", async () => {
 test("a config with problems is left alone, and no key is asked for", async () => {
   const { env, p } = home()
   mkdirSync(p.configDir, { recursive: true })
-  for (const bad of [`mode = "yolo"\n[agents.momentum.limits]\nperTradeUsd = 5\nperDayUsd = 20\n`, "this isn't toml ="]) {
+  for (const bad of [`[cards]\ntypedTrades = "never"\n[agents.momentum.limits]\nperTradeUsd = 5\nperDayUsd = 20\n`, "this isn't toml ="]) {
     writeFileSync(p.configFile, bad)
     const t = io(KEY)
     expect(await keyAdd(["--agent", "swing"], t.io, env)).toBe(1)
@@ -220,7 +234,7 @@ test("a config the agent can't be appended to is left alone, with the lines to a
   writeFileSync(p.configFile, inline)
   const t = io(OTHER_KEY)
   expect(await keyAdd(["--agent", "swing"], t.io, env)).toBe(1)
-  expect(t.err.join("")).toContain("[agents.swing.limits]")
+  expect(t.err.join("")).toContain("[agents.swing]")
   expect(readFileSync(p.configFile, "utf8")).toBe(inline)
   expect(existsSync(p.keyFile("swing"))).toBe(false)
 })
@@ -286,14 +300,14 @@ test("ctrl-c at the hidden prompt cancels it and puts the terminal back", async 
   expect(tty.raw).toEqual([true, false])
 })
 
-test("a new agent is said to join the mode last picked, not the config's", async () => {
+test("adding a second agent ignores legacy mode state and adds it directly", async () => {
   const { env, p } = home()
   expect(await keyAdd(["--agent", "momentum"], io(KEY).io, env)).toBe(0)
   writeFileSync(p.modeState, JSON.stringify({ mode: "live" }), { mode: 0o600 })
   const t = io(OTHER_KEY)
   expect(await keyAdd(["--agent", "swing"], t.io, env)).toBe(0)
   expect(t.out.join("")).toContain("Added swing")
-  expect(t.out.join("")).toContain("in live mode")
+  expect(t.out.join("")).not.toContain("mode")
 })
 
 test("the CLI profile recorded on a fresh home makes a config only the person can read", async () => {

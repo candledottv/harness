@@ -7,7 +7,7 @@ import { afterEach, expect, test } from "bun:test"
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { act } from "react"
-import { card, CLOCK, drawScene, followed, REPLY } from "../../test/frame-scenes"
+import { card, CLOCK, drawScene, followed, REPLY, tabsShowing } from "../../test/frame-scenes"
 import { DEMO_SIZE, DEMO_STEPS } from "../../scripts/doc-images"
 
 process.env.TZ = "UTC"
@@ -40,7 +40,7 @@ const PIECES = (() => {
 
 test("the moving picture's story, step by step", async () => {
   const [width, height] = DEMO_SIZE
-  const drawn = await drawScene("trending", width, height)
+  const drawn = await drawScene("trending", width, height, "trade", tabsShowing("Cockpit"))
   setup = drawn.setup
   const s = drawn.setup
   const push = async (topic: string, data: unknown, snapshot = false) => {
@@ -81,7 +81,7 @@ test("the moving picture's story, step by step", async () => {
   keep()
   // The Cockpit, by a click on its tab; the pointer then moves off it, so no hover colour is kept.
   const tabs = s.captureCharFrame().split("\n")[1]!
-  await act(async () => s.mockMouse.click(tabs.indexOf("2 Cockpit") + 2, 1))
+  await act(async () => s.mockMouse.click(tabs.indexOf("4 Cockpit") + 2, 1))
   await s.renderOnce()
   await act(async () => s.mockMouse.moveTo(0, height - 1))
   await s.renderOnce()

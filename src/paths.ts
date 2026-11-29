@@ -38,6 +38,8 @@ export interface Paths {
   keyFile(agent: string): string
   tokens: string
   viewToken: string
+  /** Localhost WebSocket endpoint and auth discovery file (0600), present while --ws-port is active. */
+  wsDiscovery: string
   turnsDir: string
   /** Each turn's engine's private work folder (homes, configs): handed back and removed on the next start if a core died. */
   homesDir: string
@@ -181,6 +183,7 @@ export function paths(env: Record<string, string | undefined> = process.env): Pa
     },
     tokens: join(stateDir, "tokens.json"),
     viewToken: join(stateDir, "view.token"),
+    wsDiscovery: join(stateDir, "ws.json"),
     turnsDir: join(stateDir, "turns"),
     homesDir: join(stateDir, "homes"),
     engineState: join(stateDir, "engine.json"),

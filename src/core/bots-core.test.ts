@@ -22,7 +22,7 @@ const DEFINITION = {
   sizing: { usd_per_trade: 2, max_concurrent: 4 },
 }
 const NAME = "confluence-small"
-const PROPOSAL: BotProposal = { name: NAME, definition: DEFINITION, run: { agent: "momentum", wallet: "embedded", mode: "paper" } }
+const PROPOSAL: BotProposal = { name: NAME, definition: DEFINITION, run: { agent: "momentum", wallet: "embedded" } }
 const cores: TestCore[] = []
 afterEach(async () => {
   for (const c of cores.splice(0)) await c.close().catch(() => {})
@@ -65,7 +65,7 @@ test("a view's: a harness is refused every method and the topic; a popped view p
 
   await main.request("subscribe", { topics: ["bots"] })
   await until(() => lastOf<BotsTopic>(main, "bots")?.bots.length === 1)
-  expect(lastOf<BotsTopic>(main, "bots")).toMatchObject({ bots: [{ kind: "rules", name: NAME, agent: "momentum", mode: "paper", state: "on", entries: true, exits: true }], problems: [] })
+  expect(lastOf<BotsTopic>(main, "bots")).toMatchObject({ bots: [{ kind: "rules", name: NAME, agent: "momentum", state: "on", entries: true, exits: true }], problems: [] })
   expect(lastOf<BotsTopic>(main, "bots")!.gate).toBeUndefined()
 
   const doctor = await c.view(DOCTOR_CLIENT)
@@ -144,7 +144,7 @@ test("a restart keeps every bot as it was, and the file 0600 beside config.toml"
   const c = await startTestCore()
   cores.push(c)
   await save(c)
-  await save(c, { ...PROPOSAL, name: "swing-tickers", definition: { ...DEFINITION, entry: { source: "pattern", pattern: "new_ticker" } }, run: { agent: "swing", wallet: "embedded", mode: "live", maxSlippageBps: 300 } })
+  await save(c, { ...PROPOSAL, name: "swing-tickers", definition: { ...DEFINITION, entry: { source: "pattern", pattern: "new_ticker" } }, run: { agent: "swing", wallet: "embedded", maxSlippageBps: 300 } })
   const main = await c.view()
   await main.request("bots.pause", { name: "swing-tickers" })
   const before = c.core.bots.view()
@@ -161,17 +161,17 @@ test("a restart keeps every bot as it was, and the file 0600 beside config.toml"
     const unnamed = ({ books: _b, ...t }: BotsTopic) => ({ ...t, bots: t.bots.map(({ paysFrom: _p, sharedWith: _s, ownWallet: _o, ...b }) => b) })
     const listed = (await client.request("bots.list", {})).result as BotsTopic
     expect(unnamed(listed)).toEqual(unnamed(before))
-    // A live bot on the embedded wallet shares it; the topic says with whom, for the doctor's note.
+    // Both bots share the embedded wallet; the topic says with whom, for the doctor's note.
     expect(listed.bots.find((b) => b.name === "swing-tickers")?.sharedWith?.[0]).toBe("you and every agent")
-    // And the way to a wallet of its own, as its card offered it (here, with no vault, the vault first); a paper bot has none.
+    // And the way to a wallet of its own, as its card offered it.
     expect(listed.bots.find((b) => b.name === "swing-tickers")?.ownWallet?.length).toBeGreaterThan(0)
-    expect(listed.bots.find((b) => b.name === NAME)?.ownWallet).toBeUndefined()
+    expect(listed.bots.find((b) => b.name === NAME)?.ownWallet?.length).toBeGreaterThan(0)
     // Each bot's book comes with it, the Bots tab's: nothing traded yet.
     expect(Object.keys(listed.books ?? {})).toEqual([NAME, "swing-tickers"])
     expect(listed.books?.[NAME]).toMatchObject({ open: [], closed: 0, realizedUsd: 0 })
-    expect(listed.bots.map((b) => [b.name, b.state, b.mode])).toEqual([
-      [NAME, "on", "paper"],
-      ["swing-tickers", "paused", "live"],
+    expect(listed.bots.map((b) => [b.name, b.state])).toEqual([
+      [NAME, "on"],
+      ["swing-tickers", "paused"],
     ])
     client.close()
   } finally {
@@ -179,18 +179,19 @@ test("a restart keeps every bot as it was, and the file 0600 beside config.toml"
   }
 })
 
-test("the doctor reads a running core's bots: each one's mode, state and wallet, the core kept up, Candle's stop with its step, and a live bot's shared wallet as a note", async () => {
+test("the doctor reads a running core's bots: each one's state and wallet, the core kept up, Candle's stop with its step, and a shared wallet as a note", async () => {
   const c = await startTestCore()
   cores.push(c)
   await save(c)
-  await save(c, { ...PROPOSAL, name: "swing-tickers", definition: { ...DEFINITION, entry: { source: "pattern", pattern: "new_ticker" } }, run: { agent: "swing", wallet: "embedded", mode: "live" } })
+  await save(c, { ...PROPOSAL, name: "swing-tickers", definition: { ...DEFINITION, entry: { source: "pattern", pattern: "new_ticker" } }, run: { agent: "swing", wallet: "embedded" } })
   await c.core.bots.pauseByCandle("swing")
   const checks = (await botChecks(c.p, true)).map((x) => `${x.state} ${x.area}: ${x.text}`)
   expect(checks[0]).toBe("ok bot: 1 bot keeps the core running after the view quits; `candle-harness stop` ends it")
-  expect(checks[1]).toMatch(/^ok bot: bot "confluence-small": paper · enters and sells · momentum, pays from embedded$/)
-  expect(checks[2]).toMatch(/^warn bot: bot "swing-tickers": live · paused: no new entries, its exits still sell\. Candle stopped swing's key at \d\d:\d\d/)
-  expect(checks[3]).toBe('ok bot: bot "swing-tickers" trades live from embedded, shared with you and every agent and the bot "confluence-small": its book is the Candle Harness\'s count from its own fills, and a wallet of its own would fence what it can lose')
-  expect(checks).toHaveLength(4)
+  expect(checks[1]).toMatch(/^ok bot: bot "confluence-small": enters and sells · momentum, pays from embedded$/)
+  expect(checks[2]).toBe('ok bot: bot "confluence-small" trades live from embedded, shared with you and every agent and the bot "swing-tickers": its book is the Candle Harness\'s count from its own fills, and a wallet of its own would fence what it can lose')
+  expect(checks[3]).toMatch(/^warn bot: bot "swing-tickers": paused: no new entries, its exits still sell\. Candle stopped swing's key at \d\d:\d\d/)
+  expect(checks[4]).toBe('ok bot: bot "swing-tickers" trades live from embedded, shared with you and every agent and the bot "confluence-small": its book is the Candle Harness\'s count from its own fills, and a wallet of its own would fence what it can lose')
+  expect(checks).toHaveLength(5)
   // Offline, the same file: the one still on is named as trading nothing without a core.
   await c.close()
   cores.splice(0)
@@ -203,7 +204,7 @@ test("a rules bot on Hood pays from a Hood TEE wallet of its agent's key; a Sola
   const tee = { id: "teeH", address: HOOD_TEE, label: "hood-tee", boundKeyPrefix: "Momentum", chain: "hood" as const, wei: "2500000000000000" }
   const c = await startTestCore({}, { keys: { momentum: prefixedKey("Momentum"), swing: prefixedKey("Swingkey") }, candle: { momentum: { teeWallets: [tee] }, swing: { teeWallets: [tee] } } })
   cores.push(c)
-  const hood: BotProposal = { name: "hood-small", definition: { ...DEFINITION, chain: "hood" }, run: { agent: "momentum", wallet: HOOD_TEE, mode: "live" } }
+  const hood: BotProposal = { name: "hood-small", definition: { ...DEFINITION, chain: "hood" }, run: { agent: "momentum", wallet: HOOD_TEE } }
   const saved = await save(c, hood)
   expect(saved).toMatchObject({ name: "hood-small" })
   expect(c.core.bots.view().bots[0]).toMatchObject({ name: "hood-small", wallet: HOOD_TEE, paysFrom: "hood-tee" })

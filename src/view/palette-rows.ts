@@ -6,23 +6,22 @@
 //
 // Picking a row does what its key or click does; a Candle command only puts its request on the input
 // line, as the commands pane did, and approving a card is never a row's to do (keymap.ts).
-import { type CatalogueEntry, searchCatalogue } from "../core/cli-catalogue"
-import { type Preset, PRESET_DESCRIPTIONS, PRESET_LABELS, PRESETS } from "../engine/preset"
-import { RUN_EXAMPLE } from "../engine/tools"
+import { type CatalogueEntry, searchCatalogue } from "../shared/cli-catalogue"
+import { type Preset, PRESET_DESCRIPTIONS, PRESET_LABELS, PRESETS, RUN_EXAMPLE } from "../shared/engines"
 import { chordOf, KEYMAP, type KeyId } from "./keymap"
 import { PANES } from "./panes/registry"
 import { panesOf, type PaneId } from "./layout"
 import { isTokenPane, openable } from "../shared/panes"
-import type { SkillFolder } from "../core/skill-folders"
+import type { SkillFolder } from "../shared/wallets-view"
 import type { LayoutOp } from "./layout-edit"
 import type { TokenPick } from "../shared/commands"
 import type { LayoutInfo } from "./layout-menu"
 import { BUILT_IN_NAMES, CANDLE_DARK, CANDLE_LIGHT, TERMINAL } from "./theme"
-import type { PnlWindow } from "../core/pnl"
+import type { PnlWindow } from "../shared/pnl"
 import { pnlWindowRows } from "./panes/pnl"
 import { chainMenuRows } from "./chain-filter"
 import { LIST_SOURCE_NAMES, LIST_SOURCES, type ListSource } from "./panes/registry"
-import type { AwayView } from "../core/away"
+import type { AwayView } from "../shared/view-topics"
 import { gapLength } from "./panes/away"
 import { shortAddress } from "./format"
 import { type ChainSlug, familyOfAddress, isEvmAddress, requestChain } from "../shared/chains"
@@ -30,7 +29,6 @@ import { type ChainSlug, familyOfAddress, isEvmAddress, requestChain } from "../
 /** What picking a row does. */
 export type PaletteRun =
   | { kind: "key"; id: KeyId }
-  | { kind: "mode"; mode: "paper" | "live" }
   | { kind: "resume" }
   | { kind: "tab"; tab: number }
   | { kind: "layout"; op: LayoutOp }
@@ -76,6 +74,10 @@ export type PaletteRun =
   | { kind: "approvals" }
   /** The settings menu, as the tab bar's settings ▾ opens it. */
   | { kind: "settings" }
+  /** Candle Key / Safety menu, as the top bar's key & safety control opens it. */
+  | { kind: "safety" }
+  /** Replace the palette search query in place (e.g. prefilling > for raw CLI commands). */
+  | { kind: "fillPalette"; text: string }
   | { kind: "triggers" }
   /** The Bots tab, or its overlay where no tab has the Bots pane. */
   | { kind: "bots" }
@@ -133,7 +135,6 @@ export interface PaletteInput {
   linked?: string
   /** The tab's token pane and whether it's pinned; undefined when the tab has none. */
   pin?: { pinned: boolean; symbol?: string }
-  mode?: "paper" | "live"
   /** config.toml's perps.writes: on, the perps card rows are listed as now. */
   perpsWrites?: boolean
   paused: boolean
@@ -240,18 +241,19 @@ function harnessRows(p: PaletteInput): PaletteRow[] {
       rows.push({ id: `chain:${r.value ?? "all"}`, section: "Panes", label: r.value ? `show ${r.label} only` : "show all chains", words: r.words, key: "the status bar's chain chip", ...(r.on ? { current: true, why: "every pane shows it now" } : { run: { kind: "chain", chain: r.value } }), search: "chain filter solana hood all chains" })
     }
   }
-  rows.push({ id: "tour", section: "Actions", label: "the tour", words: "a minute on this screen: your agent, positions, a card, the kill switch, settings ▾ and the palette", key: "setup's step 4", run: { kind: "tour" }, search: "tour help start new onboarding walkthrough guide learn" })
-  // The tab bar's settings ▾ is a click; this is the same menu by keys (over SSH with no mouse, the only way in).
-  rows.push({ id: "settings", section: "Actions", label: "settings", words: "what's set up once: tabs, layout, theme, model, memory, aliases, the P&L window, approvals, triggers and bots", key: "the tab bar's settings ▾", run: { kind: "settings" }, search: "settings menu preferences options configure setup" })
-  rows.push({ id: "mode:paper", section: "Actions", label: "paper mode", words: "trades are recorded at the quoted price, never sent", key: "type paper", ...(p.mode === "paper" ? { current: true, why: "already in paper mode" } : { run: { kind: "mode", mode: "paper" } }) })
-  rows.push({ id: "mode:live", section: "Actions", label: "live mode", words: "trades move real funds, through one-press cards; it asks first", key: "type live", ...(p.mode === "live" ? { current: true, why: "already in live mode" } : { run: { kind: "mode", mode: "live" } }) })
+  rows.push({ id: "tour", section: "Actions", label: "the tour", words: "a minute on this screen: Quant, positions, a card, the kill switch, settings ▾ and the palette", key: "setup's tour", run: { kind: "tour" }, search: "tour help start new onboarding walkthrough guide learn" })
+  rows.push({ id: "safety", section: "Actions", label: "candle key & safety", words: "connect or swap cndl_live_ key, wallet approvals, triggers, bots, vault and kill switch", key: "the status bar's safety control", run: { kind: "safety" }, search: "candle key oauth paste safety security approvals caps limits vault tee" })
+  // The tab bar's settings ▾ is visual & workspace preferences: layout, theme, model, memory, skills, aliases, P&L window and tabs.
+  rows.push({ id: "settings", section: "Actions", label: "settings", words: "visual & workspace: layout, theme, model, memory, skills, aliases, P&L window and tabs", key: "the tab bar's settings ▾", run: { kind: "settings" }, search: "settings menu preferences options configure visual workspace" })
   rows.push({ id: "resume", section: "Actions", label: "resume buys", words: "after the kill switch", key: "type resume", ...(p.paused ? { run: { kind: "resume" } } : { why: "the kill switch is off" }) })
 
   p.tabs.forEach((name, i) => {
-    rows.push({ id: `tab:${i}`, section: "Tabs", label: name, words: i === p.tab ? "showing" : "show this tab", key: i < 9 ? `${i + 1} on the tab bar` : undefined, ...(i === p.tab ? { current: true } : {}), run: { kind: "tab", tab: i } })
+    const tabSearch = name === "Journal" ? "activity journal history log" : name === "Build" ? "code lab build bots triggers replay" : name === "Research" ? "discover intelligence signals" : undefined
+    rows.push({ id: `tab:${i}`, section: "Tabs", label: name, words: i === p.tab ? "showing" : "show this tab", key: i < 9 ? `${i + 1} on the tab bar` : undefined, ...(i === p.tab ? { current: true } : {}), run: { kind: "tab", tab: i }, ...(tabSearch ? { search: tabSearch } : {}) })
   })
   // Tabs are a setting: each ticked on or off, as in settings ▾.
   for (const t of p.tabTicks ?? []) {
+    const tickSearch = t.name === "Journal" ? "tabs tick show hide setting activity" : t.name === "Build" ? "tabs tick show hide setting code lab" : "tabs tick show hide setting"
     rows.push({
       id: `tick:${t.name}`,
       section: "Tabs",
@@ -259,7 +261,7 @@ function harnessRows(p: PaletteInput): PaletteRow[] {
       words: t.shown ? "off the tab bar; its layout is kept for when it's back" : "back on the tab bar, with its layout",
       key: "settings ▾",
       run: { kind: "layout", op: { kind: "tabShown", name: t.name, shown: !t.shown } },
-      search: "tabs tick show hide setting",
+      search: tickSearch,
     })
   }
 
@@ -275,7 +277,7 @@ function harnessRows(p: PaletteInput): PaletteRow[] {
 
     const all = panesOf(info.current.root)
     const on = all.filter((x) => !p.popped.includes(x))
-    for (const pane of on) rows.push({ id: `focus:${pane}`, section: "Panes", label: `focus ${pane}`, words: "keys go to it", key: "tab · arrows · a click", run: { kind: "focus", pane } })
+    for (const pane of on) rows.push({ id: `focus:${pane}`, section: "Panes", label: `focus ${pane}`, words: "keys go to it", key: "arrows · a click", run: { kind: "focus", pane }, ...(pane === "activity" ? { search: "activity live log" } : {}) })
     // Pop-out: each pane here that can move into a split of its own, and each that has.
     for (const pane of on.filter((x) => PANES[x].pops)) {
       rows.push({ id: `pop:${pane}`, section: "Panes", label: `pop out ${pane}`, words: "into a tmux or cmux split of its own; back when you close it there", key: p.focus === pane ? chordOf("popOut") : `${chordOf("popOut")} on it · its ⇱`, run: { kind: "popOut", pane }, search: "popout split window detach move" })
@@ -284,18 +286,18 @@ function harnessRows(p: PaletteInput): PaletteRow[] {
     const near = p.focus && on.includes(p.focus) ? p.focus : undefined
     for (const pane of openable(all)) {
       const another = isTokenPane(pane) && pane !== "token"
-      rows.push({ id: `open:${pane}`, section: "Panes", label: another ? `open another token pane (${pane})` : `open ${pane}`, words: `${another ? "pinned on the token shown, " : ""}${near ? `beside ${near}, on ${info.tab}` : `on ${info.tab}`}`, run: { kind: "layout", op: { kind: "open", pane, ...(near ? { near } : {}) } }, ...(another ? { search: "compare side by side second third" } : {}) })
+      rows.push({ id: `open:${pane}`, section: "Panes", label: another ? `open another token pane (${pane})` : `open ${pane}`, words: `${another ? "pinned on the token shown, " : ""}${near ? `beside ${near}, on ${info.tab}` : `on ${info.tab}`}`, run: { kind: "layout", op: { kind: "open", pane, ...(near ? { near } : {}) } }, ...(another ? { search: "compare side by side second third" } : pane === "activity" ? { search: "activity" } : {}) })
     }
-    // Signals: its chips' and its pause's rows, so a pane too narrow for its chips (the Cockpit's) reaches them too.
+    // Signals: its chips' and its pause's rows, so a pane too narrow for its chips reaches them too.
     if (on.includes("signals")) {
       const sg = p.signals ?? { paused: false }
-      const search = "signals tape filter pattern chain hacc"
+      const search = "signals tape filter pattern chain candle intelligence"
       rows.push(
         sg.paused
           ? { id: "signals:resume", section: "Panes", label: "resume Signals", words: "back to the newest, as it arrives", key: "its resume chip", run: { kind: "pauseSignals", on: false }, search }
           : { id: "signals:pause", section: "Panes", label: "pause Signals", words: "hold the tape where it is, counting what arrives", key: "its pause chip", run: { kind: "pauseSignals", on: true }, search },
       )
-      rows.push({ id: "signals:source", section: "Panes", label: sg.mine ? "Signals: Hacc's tape" : "Signals: your rules' signals", words: sg.mine ? "every tracked wallet's signals" : "only what your own rules on Hacc fired", key: "its all ▾ chip", run: { kind: "signals", change: { mine: !sg.mine } }, search })
+      rows.push({ id: "signals:source", section: "Panes", label: sg.mine ? "Signals: Candle Intelligence" : "Signals: your rules' signals", words: sg.mine ? "every tracked wallet's signals" : "only what your own rules fired", key: "its all ▾ chip", run: { kind: "signals", change: { mine: !sg.mine } }, search })
       if (!sg.mine) {
         rows.push({ id: "signals:pattern", section: "Panes", label: "filter Signals by pattern…", words: sg.pattern ? `now ${sg.pattern.replace(/_/g, " ")}` : "one pattern, such as a wallet waking", key: "its pattern ▾ chip", run: { kind: "signalsMenu", which: "pattern" }, search })
         if (!sg.folded) rows.push({ id: "signals:chain", section: "Panes", label: "filter Signals by chain…", words: sg.chain ? `now ${sg.chain === "hood" ? "Hood" : "Solana"}` : "Solana or Hood", key: "its chain ▾ chip", run: { kind: "signalsMenu", which: "chain" }, search })
@@ -354,12 +356,12 @@ function harnessRows(p: PaletteInput): PaletteRow[] {
     else rows.push({ id: `pnl:${r.value}`, section: "P&L", label: `P&L window: ${r.label}`, words: r.words, ...(r.on ? { current: true, why: "it's the window now" } : { run: { kind: "pnlWindow", window: r.value } }), search })
   }
   // Research's list pane: each source, by keys, where one is on the tab.
-  if (p.lists) for (const s of LIST_SOURCES) rows.push({ id: `lists:${s}`, section: "Lists", label: `pick from ${LIST_SOURCE_NAMES[s]}`, words: s === "signals" ? "Hacc's tape, in the list pane" : "Candle's list, in the list pane", key: "the list pane's ◂ ▸", ...(p.lists === s ? { current: true, why: "the list pane shows it" } : { run: { kind: "lists", source: s } }), search: "list research pick trending new graduated final stretch on fire signals" })
+  if (p.lists) for (const s of LIST_SOURCES) rows.push({ id: `lists:${s}`, section: "Lists", label: `pick from ${LIST_SOURCE_NAMES[s]}`, words: s === "signals" ? "Candle Intelligence's tape, in the list pane" : "Candle's list, in the list pane", key: "the list pane's ◂ ▸", ...(p.lists === s ? { current: true, why: "the list pane shows it" } : { run: { kind: "lists", source: s } }), search: "discover list research pick trending new graduated final stretch on fire signals" })
   // While you were away: every section over the frame, as the note's show all.
   const s = p.away?.summary
   const awayWords = s ? (s.happened ? `the last gap, ${gapLength(s.to - s.from)}: what ran, filled, waited and was stopped` : `nothing happened in the last gap, ${gapLength(s.to - s.from)}`) : p.away?.firstRun ? "fills once the Candle Harness has been closed and opened again" : "the last gap's summary"
   rows.push({ id: "away", section: "Journal", label: "while you were away", words: awayWords, key: "the note's show all", run: { kind: "away" }, search: "away gap since last session missed happened summary closed" })
-  rows.push({ id: "journal:search", section: "Journal", label: "search the journal", words: "everything recorded, in words: type into its search line", key: "↑ in the Journal · its search chip", run: { kind: "journalSearch" }, search: "journal history log record search find what happened" })
+  rows.push({ id: "journal:search", section: "Journal", label: "search activity & journal", words: "everything recorded, in words: type into its search line", key: "↑ in the Journal · its search chip", run: { kind: "journalSearch" }, search: "activity journal history log record search find what happened" })
   // Each skill folder of the person's own, read by the core alone when it's on.
   for (const f of p.skillFolders ?? []) {
     const n = `${f.count} skill${f.count === 1 ? "" : "s"}`
@@ -367,13 +369,13 @@ function harnessRows(p: PaletteInput): PaletteRow[] {
     rows.push({ id: `skills:${f.shown}`, section: "Skills", label: `${f.label} · ${f.shown}`, words, ...(f.on ? { current: true as const } : {}), ...(f.exists || f.on ? { run: { kind: "skillsFolder" as const, folder: f.shown, on: !f.on } } : { why: `there's no ${f.shown} here` }), search: "skills claude code codex agents opencode pi own" })
   }
   // The Triggers overlay: every trigger, switched off or on, removed, or its expired card run again.
-  rows.push({ id: "triggers", section: "Triggers", label: "triggers", words: "what fires on its own: switch one off, remove it, run it now, or ask the agent to change it", key: "settings ▾ · triggers", run: { kind: "triggers" }, search: "trigger when every on stop take profit schedule level tape automation bot" })
+  rows.push({ id: "triggers", section: "Triggers", label: "triggers", words: "what fires on its own: switch one off, remove it, run it now, or ask Quant to change it", key: "safety ▾ · triggers", run: { kind: "triggers" }, search: "trigger when every on stop take profit schedule level tape automation bot" })
   // Rules bots: the Bots tab, or its overlay where no tab has the Bots pane.
-  rows.push({ id: "bots", section: "Triggers", label: "bots", words: "rules bots and code bots: how each is doing, its open positions; pause, stop, flatten, its log, or ask the agent to change it", key: "settings ▾ · bots", run: { kind: "bots" }, search: "bots bot rules code strategy automation flatten pause positions backtest log" })
-  // The Build tab: your own coding harness in the bots folder, the folder, and the paper test running.
-  rows.push({ id: "build:harness", section: "Build", label: "the Build tab's harness", words: "which coding harness the Build tab opens in your bots folder: Claude Code, Codex, Grok, OpenCode, Pi or a command of yours", key: "the Build pane's harness ▾", run: { kind: "build", what: "harness" }, search: "build code bot harness claude codex grok opencode pi aider write" })
-  rows.push({ id: "build:folder", section: "Build", label: "the bots folder", words: "each bot folder and where it stands: a code bot, a paper test, or not proposed yet; and any daemon a harness left", key: "the Build tab's side column", run: { kind: "build", what: "build-folder" }, search: "build bots folder code daemons files" })
-  rows.push({ id: "build:test", section: "Build", label: "the paper test running", words: "the paper test your harness started: the core's count from its fills, what the bot says, and stop test", key: "the Build tab's side column", run: { kind: "build", what: "build-test" }, search: "build test paper run code bot" })
+  rows.push({ id: "bots", section: "Triggers", label: "bots", words: "rules bots and code bots: how each is doing, its open positions; pause, stop, flatten, its log, or ask Quant to change it", key: "safety ▾ · bots", run: { kind: "bots" }, search: "bots bot rules code strategy automation flatten pause positions 7-day replay log" })
+  // The Build tab: Code Lab / your coding harness in the bots folder, the folder, and the dry test running.
+  rows.push({ id: "build:harness", section: "Build", label: "Code Lab (Build harness)", words: "which coding harness the Build tab opens in your bots folder: Claude Code, Codex, Grok, OpenCode, Pi or a command of yours", key: "the Build pane's harness ▾", run: { kind: "build", what: "harness" }, search: "code lab build bot harness claude codex grok opencode pi aider write" })
+  rows.push({ id: "build:folder", section: "Build", label: "the bots folder", words: "each bot folder and where it stands: a code bot, a dry test, or not proposed yet; and any daemon a harness left", key: "the Build tab's side column", run: { kind: "build", what: "build-folder" }, search: "code lab build bots folder daemons files" })
+  rows.push({ id: "build:test", section: "Build", label: "the dry test running", words: "the dry validation test your harness started: the core's count from its fills, what the bot says, and stop test", key: "the Build tab's side column", run: { kind: "build", what: "build-test" }, search: "code lab build dry test run code bot replay" })
   // Keep-awake: the Mac kept from sleeping while a trigger or bot is on. macOS only, so only there.
   if (p.keepAwake?.available) {
     const k = p.keepAwake
@@ -447,6 +449,10 @@ function addressRow(query: string, p: PaletteInput): PaletteRow | undefined {
 export function paletteRows(p: PaletteInput, query: string): PaletteRow[] {
   const pasted = addressRow(query, p)
   if (pasted) return [pasted]
+  const trimmed = query.trimStart()
+  if (trimmed.startsWith(">")) {
+    return searchCatalogue(trimmed.slice(1).trimStart(), p.perpsWrites === true).map(cliRow)
+  }
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   const found = harnessRows(p).filter((r) => words.every((w) => `${r.section} ${r.label} ${r.words} ${r.key ?? ""} ${r.search ?? ""}`.toLowerCase().includes(w)))
   const named = (section: string) => {
@@ -459,7 +465,17 @@ export function paletteRows(p: PaletteInput, query: string): PaletteRow[] {
   const hit = new Set(found.filter(inLabel).map((r) => r.section))
   const rank = (section: string) => (named(section) ? 0 : hit.has(section) ? 1 : 2) * SECTION_ORDER.length + SECTION_ORDER.indexOf(section)
   const own = [...found].sort((a, b) => rank(a.section) - rank(b.section) || Number(inLabel(b)) - Number(inLabel(a)))
-  return [...own, ...searchCatalogue(query, p.perpsWrites === true).map(cliRow)]
+  const cliGateRow: PaletteRow = {
+    id: "cli:prefix",
+    section: "Actions",
+    label: "> candle CLI commands…",
+    words: "type > in search to browse raw Candle CLI commands (or ? then c)",
+    key: ">",
+    run: { kind: "fillPalette", text: ">" },
+    search: "candle cli commands raw >",
+  }
+  const showGate = words.every((w) => `${cliGateRow.section} ${cliGateRow.label} ${cliGateRow.words} ${cliGateRow.search ?? ""}`.toLowerCase().includes(w))
+  return showGate ? [...own, cliGateRow] : own
 }
 
 /** Every row there is, for the count beside the search. */

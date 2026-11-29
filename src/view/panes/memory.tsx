@@ -5,7 +5,7 @@
 // here, and its delete asks once. A heading is a row as well, deleted as any line and never pinned; the highlighted
 // row shows whole, wrapped, since every word of it reaches the agent's prompt. No key of its own: ctrl-y is readline's yank, and the palette (ctrl-k) reaches it. The agent writes its
 // memory with its own file tools; the person's deletes go through the core, which journals them as theirs.
-import type { MemoryFile, MemoryView } from "../../core/memory"
+import type { MemoryFile, MemoryView } from "../../shared/view-topics"
 import { Chip, chipText, usePointer } from "../chip"
 import { wrap } from "../format"
 import { C, fit, OVERLAY_Z } from "../theme"

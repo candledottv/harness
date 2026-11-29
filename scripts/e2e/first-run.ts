@@ -235,103 +235,48 @@ const installSteps: Step[] = [
 
 const launch: Step = {
   id: "launch",
-  title: "candle tui opens setup's welcome",
+  title: "candle tui opens Connect Candle",
   async run(c) {
     c.line(`clear; ${startLine(c.state)}`)
-    await c.expect(SCREENS.welcome, { timeout: 60_000 })
+    await c.expect(SCREENS.connect, { timeout: 60_000 })
   },
 }
 
-const signInSteps: Step[] = [
-  {
-    id: "guided",
-    title: "guided setup, to the sign-in",
-    async run(c) {
-      await c.pick(PICKS.guided)
-      await c.expect([SCREENS.signIn[0]])
-    },
+const expandHarnesses: Step = {
+  id: "expand-harnesses",
+  title: "expand BYO coding agents on Connect Candle",
+  async run(c) {
+    await c.pick(PICKS.byoHarnesses)
+    await c.expect(SCREENS.byoHarnesses, { timeout: 10_000 })
   },
+}
+
+const oauthSteps: Step[] = [
   {
-    id: "device-code",
-    title: "Candle's device code in the pane",
+    id: "oauth-start",
+    title: "1-click Candle OAuth in browser",
     async run(c) {
-      // The CLI already signed in here (a fresh Candle Harness home on a profile of its own): the account is offered instead.
-      await Bun.sleep(1_500)
-      if (c.screen().includes(PICKS.useAccount)) {
-        await c.pick(PICKS.useAccount)
-        c.data.usedProfile = "yes"
-        return
-      }
-      // A code that expired leaves its pane finished: closed, and a fresh one asked for.
-      if (c.screen().includes(SCREENS.paneDone[0]) || c.screen().includes("⏎ or Esc closes")) {
-        c.key("enter")
-        await c.expect(SCREENS.signIn, { absent: ["Device code"], what: "the sign-in step, the pane closed" })
-      }
-      // A resume after a fix finds the pane already open: it isn't opened twice.
-      if (!c.screen().includes(SCREENS.signInPane[0])) await c.pick(PICKS.signIn)
-      await c.expect(SCREENS.signInPane, { timeout: 30_000 })
-      const code = await c.match(/Device code\s+([A-Z0-9]{4}-[A-Z0-9]{4,6})\b/, { timeout: 30_000, what: "the device code" })
-      const url = /Approve at\s+(https:\/\/\S+)/.exec(c.screen())?.[1]
-      c.data.code = code
+      await c.pick(PICKS.oauth)
+      await c.expect(SCREENS.oauthPending, { timeout: 30_000 })
+      const code = /[A-Z0-9]{4}-[A-Z0-9]{4,6}/.exec(c.screen())?.[0]
+      const url = /(https:\/\/\S+)/.exec(c.screen())?.[1]
+      if (code) c.data.code = code
       if (url) c.data.codeUrl = url.replace(/[│|]+$/, "")
     },
   },
   {
-    id: "approve-device",
-    title: "[person] approve the device code",
+    id: "approve-oauth",
+    title: "[person] approve Candle OAuth",
     async run(c) {
-      if (c.data.usedProfile) return
       const account = c.state.data.account ? ` (${c.state.data.account}): check it's that account before you approve` : ""
-      c.pause(`Approve Candle's device code **${c.data.code}**${c.data.codeUrl ? ` at ${c.data.codeUrl}` : ""}, in the private window signed in to the account this run uses${account}.`)
+      c.pause(`Approve Candle access${c.data.code ? ` (**${c.data.code}**)` : ""}${c.data.codeUrl ? ` at ${c.data.codeUrl}` : ""} in the browser window signed in to the account this run uses${account}.`)
     },
   },
   {
-    id: "signed-in",
-    title: "signed in: the engine step",
+    id: "connected",
+    title: "connected directly into 1 Research / 2 Build / 3 Live",
     async run(c) {
-      const until = Date.now() + 15 * 60_000
-      while (Date.now() < until) {
-        const screen = c.screen()
-        if (screen.includes("device code expired")) throw new StepFailed(`the device code expired: resume --at ${c.state.next - 1} for a fresh one`)
-        if (SCREENS.engine.every((w) => screen.includes(w)) && !screen.includes(SCREENS.signInPane[0])) {
-          // A device code approved on another account (a browser already signed in to a different one) is caught
-          // here, before any agent key is made or anything trades. Only the sign-in's own key exists by now.
-          const want = c.state.data.account
-          const shown = signedInAs(screen)
-          if (want && shown !== want) throw new StepFailed(`signed in as ${shown ?? "an account the rail doesn't name"}, not this run's ${want}. Stop here: no agent key is made and nothing has traded`)
-          return
-        }
-        await Bun.sleep(500)
-      }
-      throw new StepFailed("not signed in after 15 minutes")
-    },
-  },
-]
-
-// Linux with no keychain: the CLI's sign-in is an encrypted file locked by a passphrase from the environment.
-// Setup shows only the fix, the line to add; then that line is run.
-const keyringSteps: Step[] = [
-  {
-    id: "keyring-missing",
-    title: "no keychain: setup shows the line to add, and nothing that can't work",
-    async run(c) {
-      await c.pick(PICKS.guided)
-      await c.expect(SCREENS.noKeychain, { absent: ["Read it again"], timeout: 20_000 })
-    },
-  },
-  {
-    id: "keyring-set",
-    title: "the passphrase set as setup's line says, and setup started again",
-    async run(c) {
-      c.key("ctrl-c")
-      await Bun.sleep(300)
-      c.key("ctrl-c")
-      await c.expect([PROMPT.trim()], { absent: SCREENS.setupBar, timeout: 10_000, what: "the shell" })
-      c.line(`echo 'export CANDLE_KEYRING_PASSPHRASE="${c.data.keyring}"' >> ~/.bashrc && exec bash`)
-      // A person takes longer than this to open a new terminal; the core with no agents goes 2 s after the view.
-      await Bun.sleep(3_000)
-      c.line(`export PS1='${PROMPT}'; clear; candle tui`)
-      await c.expect(SCREENS.signIn, { timeout: 30_000, what: "setup at its sign-in, readable now" })
+      await c.expect(SCREENS.tabs, { absent: SCREENS.setupBar, timeout: 60_000 })
     },
   },
 ]
@@ -349,15 +294,12 @@ const harnessMissing: Step[] = [
     title: "Claude Code installed while setup is open, found within 3 s",
     async run(c) {
       if (c.state.via === "tmux") {
-        // A stand-in for Claude Code's installer where claude.ai isn't reachable: its own binary,
-        // copied into the new user's ~/.local/bin. What's checked is the Candle Harness's re-check, not the installer.
         const bin = sh(["readlink", "-f", join(homedir(), ".local/bin/claude")]).trim()
         const stage = join("/tmp", `e2e-claude-${process.pid}`)
         cpSync(bin, stage)
         chmodSync(stage, 0o755)
         sh(["sudo", "install", "-o", c.state.user!, "-m", "0755", stage, `/home/${c.state.user}/.local/bin/claude`])
       } else {
-        // The rehearsal's stand-in for the real line, where claude.ai can't be reached.
         c.side(process.env.E2E_HARNESS_INSTALL ?? "curl -fsSL https://claude.ai/install.sh | bash")
       }
       const t0 = Date.now()
@@ -368,8 +310,6 @@ const harnessMissing: Step[] = [
   },
 ]
 
-// The Mac's fresh user has no sign-in: picked from setup's row, it runs in the pane, and the person finishes it in
-// a browser. The Linux routes never meet this, since their Claude Code is signed in or stops before it.
 const harnessSignIn: Step[] = [
   {
     id: "harness-signin",
@@ -394,8 +334,7 @@ const harnessSignIn: Step[] = [
       const until = Date.now() + 5 * 60_000
       while (Date.now() < until) {
         const screen = c.screen()
-        if (/Claude Code \S+ · signed in/.test(screen) && !screen.includes(SCREENS.harnessPane[0])) return
-        // A pane left open after it ended: closed, as a person would.
+        if (/Claude Code \S+ · ready/.test(screen) && !screen.includes(SCREENS.harnessPane[0])) return
         if (screen.includes("⏎ or Esc closes")) c.key("enter")
         await Bun.sleep(500)
       }
@@ -415,165 +354,6 @@ const quitSetup: Step = {
   },
 }
 
-const engineSteps: Step[] = [
-  {
-    id: "engine",
-    title: "Claude Code picked, and its test message answered",
-    async run(c) {
-      await c.expect(["Claude Code "], { absent: ["Claude Code · checking…"] })
-      // A failed test leaves Try again on the screen, with the engine still picked.
-      if (c.screen().includes(`▸ ${PICKS.tryAgain}`)) c.key("enter")
-      else {
-        await c.pick(PICKS.claudeCode)
-        await c.pick(PICKS.test)
-      }
-      await c.expect(SCREENS.testAnswered, { timeout: 120_000, what: "the test message's answer" })
-      c.key("enter")
-      await c.expect(SCREENS.vault)
-    },
-  },
-]
-
-const quitAndResume: Step = {
-  id: "quit-resume",
-  title: "quit at the vault step, and resumed there",
-  async run(c) {
-    c.key("ctrl-c")
-    await Bun.sleep(300)
-    c.key("ctrl-c")
-    await c.expect([PROMPT.trim()], { absent: SCREENS.setupBar, timeout: 10_000, what: "the shell" })
-    c.line(`clear; ${startLine(c.state)}`)
-    await c.expect(SCREENS.vault, { timeout: 30_000, what: "setup picked up at the vault step" })
-  },
-}
-
-const keySteps: Step[] = [
-  {
-    id: "vault-later",
-    title: "the embedded wallet only, for now",
-    async run(c) {
-      await c.pick(PICKS.embeddedOnly)
-      await c.expect(SCREENS.key)
-    },
-  },
-  {
-    id: "key",
-    title: "Make the key, in the pane",
-    async run(c) {
-      await c.pick(PICKS.makeKey)
-      // A new account: Candle refuses until the wallet is authorized. Else the key's made and stored.
-      const until = Date.now() + 90_000
-      while (Date.now() < until) {
-        const s = c.screen()
-        if (s.includes("AGENT_WALLET_NOT_DELEGATED") || s.includes(SCREENS.keyNotAuthorized[0])) {
-          c.data.keyRefused = "AGENT_WALLET_NOT_DELEGATED"
-          c.keep("refused", s)
-          if (s.includes(SCREENS.paneDone[0])) c.key("enter")
-          await c.expect(SCREENS.keyNotAuthorized, { timeout: 15_000, what: "setup's not-authorized screen" })
-          return
-        }
-        if (s.includes(SCREENS.wallet[1]) && s.includes(SCREENS.wallet[0])) return
-        await Bun.sleep(250)
-      }
-      throw new StepFailed("the key was neither made nor refused in 90 s")
-    },
-  },
-  {
-    id: "authorize",
-    title: "[person] authorize the wallet in the Agent Console",
-    async run(c) {
-      if (!c.data.keyRefused) return
-      c.pause("In the private window, open https://alpha.candle.tv/agents?tab=keys, make a key with **Create key and authorize** and approve what Candle asks. Revoke that key afterwards if you like.")
-    },
-  },
-  {
-    id: "key-again",
-    title: "Try again: the key made and stored, one press only",
-    async run(c) {
-      if (!c.data.keyRefused) return
-      await c.pick(PICKS.tryAgain, { enter: false })
-      // Two presses, as a person might: setup must make one key.
-      c.key("enter")
-      await Bun.sleep(100)
-      c.key("enter")
-      await c.expect(SCREENS.wallet, { timeout: 90_000, what: "the wallet step after the key" })
-    },
-  },
-  {
-    id: "wallet",
-    title: "the embedded wallet allowed, its prefix typed back",
-    async run(c) {
-      const prefix = await c.match(/key's prefix, ([A-Za-z0-9_-]{8}),/, { what: "the key's prefix" })
-      c.data.prefix = prefix
-      await c.pick(PICKS.embedded)
-      await c.expect([`type ${prefix} at the CLI's prompt`], { timeout: 30_000 })
-      // The CLI's own prompt asks for it: give it a moment to draw.
-      await Bun.sleep(1500)
-      c.line(prefix)
-      await c.expect(SCREENS.limits, { timeout: 60_000, what: "the limits step" })
-    },
-  },
-  {
-    id: "limits",
-    title: "the Candle Harness's limits kept",
-    async run(c) {
-      await c.pick(PICKS.keepLimits)
-      await c.expect(SCREENS.approvals)
-    },
-  },
-  {
-    id: "approvals",
-    title: "approvals: ask every time",
-    async run(c) {
-      await c.expect(["ask every time"], { timeout: 20_000 })
-      await c.pick(PICKS.continue)
-      await c.expect(SCREENS.fund)
-    },
-  },
-  {
-    id: "fund",
-    title: "the wallet funded",
-    async run(c) {
-      const address = await c.match(/\b([1-9A-HJ-NP-Za-km-z]{32,44})\b/, { timeout: 20_000, what: "the wallet's address" })
-      c.data.address = address
-      // The rail's ✓s aren't this: the wallet's own line says funded, or that it waits, once its balance is read.
-      await c.match(/(✓ [\d.]+ SOL {2}funded|waiting for a deposit)/, { timeout: 30_000, what: "the wallet's balance" })
-      if (!c.screen().includes("waiting for a deposit")) return
-      c.pause(`Send about 0.05 SOL to the embedded wallet **${address}**. Setup moves on by itself when it lands.`)
-    },
-  },
-  {
-    id: "funded",
-    title: "funded: on to the tour",
-    async run(c) {
-      await c.expect(SCREENS.funded, { timeout: 10 * 60_000, what: "the deposit" })
-      await c.pick(PICKS.continue)
-      await c.expect(SCREENS.tour, { timeout: 20_000 })
-    },
-  },
-  {
-    id: "tour",
-    title: "the tour, every stop",
-    async run(c) {
-      for (let i = 0; i < 10 && !c.screen().includes(SCREENS.tourLast[0]); i++) {
-        c.key("right")
-        await Bun.sleep(300)
-      }
-      await c.expect(SCREENS.tourLast)
-      c.key("enter")
-      await c.expect(SCREENS.start)
-    },
-  },
-  {
-    id: "start",
-    title: "Trade, then the Candle Harness",
-    async run(c) {
-      await c.pick(PICKS.trade)
-      await c.expect(SCREENS.setUp, { timeout: 20_000, absent: SCREENS.setupBar })
-    },
-  },
-]
-
 const JUP = "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN"
 
 /** A trade typed on the input line, its card approved by Enter, and Candle's answer read from the journal. */
@@ -584,17 +364,13 @@ function liveTrade(id: string, title: string, line: string, headline: string): S
     async run(c) {
       const seen = c.journal().length
       c.line(line)
-      // The headline alone can be a card that ended before (a resume after a refusal shows it still): the hint
-      // line's "⏎ approve" is there only while a card is waiting for Enter.
       await c.expect([headline, ...SCREENS.cardWaiting], { timeout: 30_000, what: "the card" })
-      // Enter approves a card only once it's been on screen 300 ms.
       await Bun.sleep(500)
       c.key("enter")
       const until = Date.now() + 60_000
       while (Date.now() < until) {
         const rows = c.journal().slice(seen)
         if (rows.some((r) => r.type === "operation.succeeded")) return
-        // Candle's refusal (a pre-sign check, a limit) or a failure ends the step at once, in its words.
         const ended = rows.find((r) => r.type === "operation.failed" || r.type === "operation.refused" || r.type === "card.expired")
         if (ended) throw new StepFailed(`the trade ${String(ended.type).split(".")[1]}: ${JSON.stringify(ended).slice(0, 300)}`)
         await Bun.sleep(500)
@@ -607,156 +383,32 @@ function liveTrade(id: string, title: string, line: string, headline: string): S
 const afterSteps: Step[] = [
   {
     id: "live-at-once",
-    title: "setup ends live",
+    title: "connect ends live with no PAPER badge",
     async run(c) {
-      await c.expect(["LIVE"], { absent: ["PAPER"], timeout: 10_000, what: "the status bar in live mode" })
+      await c.expect(SCREENS.tabs, { absent: ["PAPER"], timeout: 10_000, what: "the status bar in live mode" })
     },
   },
   liveTrade("live-buy", "a live $1 JUP buy on a card", `buy $1 ${JUP}`, "BUY $1.00 of JUP"),
   {
     id: "restart",
-    title: "quit and started again: the token still named, still live",
+    title: "quit and started again: the token still named, live",
     async run(c) {
       c.key("ctrl-c")
       await Bun.sleep(300)
       c.key("ctrl-c")
       await c.expect([PROMPT.trim()], { timeout: 10_000, what: "the shell" })
       c.line(`clear; ${startLine(c.state)}`)
-      await c.expect(["agent-a", "JUP", "LIVE"], { timeout: 30_000, what: "the Candle Harness, naming the bought token, in live mode" })
+      await c.expect(["agent-a", "JUP", "3 Live"], { absent: ["PAPER"], timeout: 30_000, what: "the Candle Harness, naming the bought token" })
     },
   },
   liveTrade("live-sell", "the JUP sold on a card", `sell 100% ${JUP}`, "SELL 100%"),
   liveTrade("live-swap", "a live swap on a card", "swap 0.002 SOL USDC", "SWAP"),
 ]
 
-/** The agent setup makes the second time, with the factor; the vault passphrase is the run's own, in state.json (0600). */
-const vaultSteps: Step[] = [
-  {
-    id: "vault-init",
-    title: "a vault from the input line, with a passphrase of its own",
-    async run(c) {
-      // Letters and digits to start: `cmux send` would read a leading - as a flag.
-      c.data.vaultPass = `v${randomBytes(18).toString("base64url")}`
-      c.line("candle vault init")
-      await c.expect(["Press Enter to have one generated"], { timeout: 30_000, what: "the CLI's passphrase choice" })
-      c.line("own")
-      await c.expect(["Choose a vault passphrase"], { timeout: 10_000 })
-      c.line(c.data.vaultPass)
-      await c.expect(["Type it again"], { timeout: 10_000 })
-      c.line(c.data.vaultPass)
-      await c.expect(["Show the recovery phrase now?"], { timeout: 60_000, what: "the phrase's question" })
-      c.line("no")
-      // Only a Mac asks about iCloud Drive.
-      const until = Date.now() + 30_000
-      while (Date.now() < until) {
-        const s = c.screen()
-        if (s.includes("Back up your encrypted vault to iCloud")) c.line("no")
-        if (s.includes("⏎ or Esc closes")) {
-          c.key("enter")
-          break
-        }
-        await Bun.sleep(500)
-      }
-      await Bun.sleep(1_000)
-      const vault = c.journal().filter((r) => r.type === "operation.succeeded").at(-1)
-      if (!JSON.stringify(vault).includes("finished")) throw new StepFailed(`vault init didn't finish: ${JSON.stringify(vault).slice(0, 200)}`)
-    },
-  },
-  {
-    id: "setup-again",
-    title: "candle-harness setup for a second agent, to the key step",
-    async run(c) {
-      c.key("ctrl-c")
-      await Bun.sleep(300)
-      c.key("ctrl-c")
-      await c.expect([PROMPT.trim()], { timeout: 10_000, what: "the shell" })
-      c.line("clear; candle-harness setup")
-      await c.expect(SCREENS.welcome, { timeout: 30_000 })
-      await c.pick(PICKS.guided)
-      // Sign-in is read back; the engine asks for its test on a new run. Each is met as it comes.
-      const until = Date.now() + 120_000
-      while (Date.now() < until) {
-        const s = c.screen()
-        if (s.includes(SCREENS.key[0])) return
-        if (s.includes(PICKS.useAccount)) await c.pick(PICKS.useAccount)
-        else if (s.includes(SCREENS.engine[0]) && s.includes(PICKS.continue)) await c.pick(PICKS.continue)
-        else if (s.includes(SCREENS.engine[0]) && s.includes(PICKS.test)) await c.pick(PICKS.test)
-        else if (s.includes(SCREENS.engine[0]) && !s.includes(SCREENS.engine[1])) await Bun.sleep(100)
-        else if (s.includes(SCREENS.engine[0]) && !s.includes("⠋")) await c.pick(PICKS.claudeCode)
-        await Bun.sleep(1_000)
-      }
-      throw new StepFailed("never reached the key step")
-    },
-  },
-  {
-    id: "second-key",
-    title: "the second agent's key, taking the factor",
-    async run(c) {
-      await c.expect(["your vault's factor first, in the pane"], { timeout: 10_000, what: "the factor named" })
-      c.data.secondAgent = await c.match(/candle keys create --label (\S+)/, { what: "the new agent's name" })
-      await c.pick(PICKS.makeKey)
-      await c.expect(["passphrase"], { timeout: 30_000, what: "the factor's prompt" })
-      await Bun.sleep(500)
-      c.line(c.data.vaultPass!)
-      await c.expect(SCREENS.wallet, { timeout: 60_000, what: "the wallet step" })
-    },
-  },
-  {
-    id: "quit-at-wallet",
-    title: "quit at the wallet step, and resumed there",
-    async run(c) {
-      c.key("ctrl-c")
-      await Bun.sleep(300)
-      c.key("ctrl-c")
-      await c.expect([PROMPT.trim()], { timeout: 10_000, what: "the shell" })
-      c.line(`clear; ${startLine(c.state)}`)
-      await c.expect(SCREENS.wallet, { timeout: 30_000, what: "setup picked up at the wallet step" })
-    },
-  },
-  {
-    id: "second-wallet",
-    title: "the second agent's wallet allowed, with the factor, and setup moves on by itself",
-    async run(c) {
-      const prefix = await c.match(/key's prefix, ([A-Za-z0-9_-]{8}),/, { what: "the key's prefix" })
-      c.data.prefix2 = prefix
-      await c.pick(PICKS.embedded)
-      await c.expect(["passphrase"], { timeout: 30_000, what: "the factor's prompt" })
-      await Bun.sleep(500)
-      c.line(c.data.vaultPass!)
-      await c.expect([`Type the key prefix ${prefix}`], { timeout: 30_000 })
-      c.line(prefix)
-      // No key pressed: the fix under test.
-      await c.expect(SCREENS.limits, { timeout: 20_000, what: "the limits step, by itself" })
-    },
-  },
-  {
-    id: "second-rest",
-    title: "limits, approvals, fund, tour and where to start",
-    async run(c) {
-      await c.pick(PICKS.keepLimits)
-      await c.expect(["ask every time"], { timeout: 20_000 })
-      await c.pick(PICKS.continue)
-      await c.expect(SCREENS.fund)
-      await c.expect(SCREENS.funded, { timeout: 30_000 })
-      await c.pick(PICKS.continue)
-      await c.expect(SCREENS.tour, { timeout: 20_000 })
-      for (let i = 0; i < 10 && !c.screen().includes(SCREENS.tourLast[0]); i++) {
-        c.key("right")
-        await Bun.sleep(300)
-      }
-      c.key("enter")
-      await c.expect(SCREENS.start)
-      await c.pick(PICKS.trade)
-      // Setup ends on the agent it just made, with what was set up.
-      await c.expect([...SCREENS.setUp, `${c.data.secondAgent} ▾`], { timeout: 20_000, absent: SCREENS.setupBar })
-    },
-  },
-]
-
 const ROUTES: Record<Route, Step[]> = {
-  install: [...installSteps, launch, ...keyringSteps, ...signInSteps.slice(1), ...harnessMissing, quitSetup],
-  main: [launch, ...signInSteps, ...engineSteps, quitAndResume, ...keySteps, ...afterSteps, ...vaultSteps],
-  mac: [...installSteps, launch, ...signInSteps, ...harnessMissing, ...harnessSignIn, ...engineSteps, quitAndResume, ...keySteps, ...afterSteps, ...vaultSteps],
+  install: [...installSteps, launch, expandHarnesses, ...harnessMissing, quitSetup],
+  main: [launch, ...oauthSteps, ...afterSteps],
+  mac: [...installSteps, launch, expandHarnesses, ...harnessMissing, ...harnessSignIn, ...oauthSteps, ...afterSteps],
 }
 
 // --- Set-up of each route's terminal --------------------------------------------------------------------------

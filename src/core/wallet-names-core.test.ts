@@ -31,7 +31,7 @@ describe("wallet names through a running core", () => {
     writeFileSync(join(cliDir, "fake-cli.json"), JSON.stringify({ vault: { passphrase: "pw" }, authKeyPrefix: "Ownerkey", tee: { wallets: teeWallets } }))
     const t = await startTestCore(
       { env: { ...process.env, CANDLE_CONFIG_DIR: cliDir } },
-      { keys: { momentum: prefixedKey("Momentum") }, candle: { momentum: { teeWallets } }, config: { mode: "live" }, ...(before ? { before } : {}) },
+      { keys: { momentum: prefixedKey("Momentum") }, candle: { momentum: { teeWallets } }, ...(before ? { before } : {}) },
     )
     cores.push(t)
     const view = await t.view()
@@ -59,24 +59,6 @@ describe("wallet names through a running core", () => {
     // A TEE wallet by its Candle label, any case, and by address: what pays is always the address.
     for (const word of ["tee-one", "TEE-ONE", TEE]) expect(s.t.core.wallets.payer("momentum", word)).toMatchObject({ ok: true, kind: "tee", address: TEE, label: "tee-one" })
     expect(s.t.core.journal.rows().filter((row) => row.type === "wallets.named")).toHaveLength(1)
-  }, 30_000)
-
-  test("in paper mode the agent may name the embedded wallet by its own name: it's still the key's paper book", async () => {
-    const s = await setup()
-    await s.view.request("wallets.name", { wallet: "embedded", name: "main" })
-    expect((await s.view.request("mode.set", { mode: "paper" })).error).toBeUndefined()
-    const paper = await s.tool("candle_trade", { side: "buy", mint: "MoonFake11111111111111111111111111111111111", amount: "0.01", wallet: "main" })
-    expect(paper.error?.code).not.toBe("NO_PAPER_TEE")
-    expect((await s.tool("candle_trade", { side: "buy", mint: "MoonFake11111111111111111111111111111111111", amount: "0.01", wallet: "tee-one" })).error.code).toBe("NO_PAPER_TEE")
-  }, 30_000)
-
-  const FAKE_EVM_WALLET = "0x00000000000000000000000000000000000Fa4e1"
-  test("in paper mode the EVM embedded address is the embedded wallet too, for a Hood token's paper trade", async () => {
-    const s = await setup()
-    expect((await s.view.request("mode.set", { mode: "paper" })).error).toBeUndefined()
-    const hoodToken = "0x" + "b2".repeat(20)
-    const paper = await s.tool("candle_trade", { side: "buy", mint: hoodToken, amount: "0.01", wallet: FAKE_EVM_WALLET })
-    expect(paper.error?.code).not.toBe("NO_PAPER_TEE")
   }, 30_000)
 
   test("a name the Candle Harness's rules refuse says why, and nothing is written", async () => {
@@ -121,7 +103,7 @@ describe("wallet names through a running core", () => {
       {
         keys: { momentum: prefixedKey("Momentum") },
         candle: { momentum: { teeWallets } },
-        config: { mode: "live", agents: { momentum: { name: "momentum", limits: { perTradeUsd: 10, perDayUsd: 50 }, wallet: "tee-one" } } },
+        config: { agents: { momentum: { name: "momentum", limits: { perTradeUsd: 10, perDayUsd: 50 }, wallet: "tee-one" } } },
       },
     )
     cores.push(t)

@@ -1,17 +1,17 @@
- agent-a ▾  LIVE  today $0.00 / $50.00  ● 0 cards waiting        ctrl-x ×2 kill 
- 1 Trade  2 Cockpit  3 Research  4 Bots  5 Build   settings ▾                   
+ [SOL]|HL  agent-a ▾  today $0.00 / $50.00  P&L —         key ▾  ctrl-x ×2 kill 
+ 1 Research  2 Build  3 Live   settings ▾                                       
 ╭─ agent-a ─────────── Claude Code · sonnet ▾ ─╮╭─ Token · trending ───────────╮
-│✓ Set up, and ready                           ││ ◂  token  ▸   1/4 · ←/→      │
-│  agent-a  Claude Code · sonnet, as           ││Waiting on Candle for its On  │
-│           candle-harness                     ││Fire list: the first read     │
-│  wallet   main, asking every time            ││takes a few seconds.          │
+│agent-a here. I read Candle and its market    ││ ◂  token  ▸   1/4 · ←/→      │
+│data for you (the feed, the signal tape,      ││Waiting on Candle for its On  │
+│wallets worth watching, markets, token        ││Fire list: the first read     │
+│checks, your positions), propose trades as    ││takes a few seconds.          │
+│cards you approve with one key, and run any   ││                              │
 │╭─ 1 of 6 · Your agent ──────────────────────╮││                              │
 ││                                            │││                              │
 ││ Ask it anything, or type a command: buy $5 │││                              │
 ││ of a token a list shows, by its name or    │││                              │
-││ its address. Live, what spends money is a  │││                              │
-││ card first; on paper it's recorded at      │││                              │
-││ once.                                      │││                              │
+││ its address. What spends money becomes a   │││                              │
+││ card you approve first.                    │││                              │
 ││                                            │││                              │
 ││ Nothing is traded or proposed in the tour. │││                              │
 ││                                            │││                              │
@@ -24,20 +24,20 @@
 › type a command …   ctrl-k palette    ? help   ╰─ ⇱ ──────────────────────────╯
 
 --- colours ---
-0: ffffff/0d1015×1 213243/0d1015×7 ffffff/0d1015×1 213243/0d1015×1 ffffff/0d1015×1 ffffff/133926×1 0a0a0a/133926×4 ffffff/133926×1 ffffff/0b0b0b×1 2a2c2f/0b0b0b×5 ffffff/0b0b0b×1 414142/0b0b0b×5 ffffff/0b0b0b×1 2a2c2f/0b0b0b×1 ffffff/0b0b0b×1 2a2c2f/0b0b0b×6 ffffff/0b0b0b×2 2a2c2f/0b0b0b×1 ffffff/0b0b0b×1 2a2c2f/0b0b0b×1 ffffff/0b0b0b×1 2a2c2f/0b0b0b×5 ffffff/0b0b0b×1 2a2c2f/0b0b0b×7 ffffff/0b0b0b×7 ffffff/150d0d×1 401b21/150d0d×6 ffffff/150d0d×1 401b21/150d0d×2 ffffff/150d0d×1 401b21/150d0d×4 ffffff/150d0d×1
-1: ffffff/0a0a0a×1 414142/0a0a0a+9×1 ffffff/0a0a0a×1 414142/0a0a0a+9×5 ffffff/0a0a0a×2 213243/0a0a0a×1 ffffff/0a0a0a×1 213243/0a0a0a×7 ffffff/0a0a0a×2 213243/0a0a0a×1 ffffff/0a0a0a×1 213243/0a0a0a×8 ffffff/0a0a0a×2 213243/0a0a0a×1 ffffff/0a0a0a×1 213243/0a0a0a×4 ffffff/0a0a0a×2 213243/0a0a0a×1 ffffff/0a0a0a×1 213243/0a0a0a×5 ffffff/0a0a0a×2 ffffff/0d1015×1 213243/0d1015×8 ffffff/0d1015×1 213243/0d1015×1 ffffff/0d1015×1 ffffff/0a0a0a×18
+0: ffffff/0d1015×1 213243/0d1015×8 ffffff/0d1015×2 213243/0d1015×7 ffffff/0d1015×1 213243/0d1015×1 ffffff/0d1015×1 ffffff/0b0b0b×1 2a2c2f/0b0b0b×5 ffffff/0b0b0b×1 414142/0b0b0b×5 ffffff/0b0b0b×1 2a2c2f/0b0b0b×1 ffffff/0b0b0b×1 2a2c2f/0b0b0b×6 ffffff/0b0b0b×2 2a2c2f/0b0b0b×3 ffffff/0b0b0b×1 2a2c2f/0b0b0b×1 ffffff/0b0b0b×8 ffffff/0d1015×1 213243/0d1015×3 ffffff/0d1015×1 213243/0d1015×1 ffffff/0d1015×1 ffffff/150d0d×1 401b21/150d0d×6 ffffff/150d0d×1 401b21/150d0d×2 ffffff/150d0d×1 401b21/150d0d×4 ffffff/150d0d×1
+1: ffffff/0a0a0a×1 213243/0a0a0a×1 ffffff/0a0a0a×1 213243/0a0a0a×8 ffffff/0a0a0a×2 213243/0a0a0a×1 ffffff/0a0a0a×1 213243/0a0a0a×5 ffffff/0a0a0a×2 414142/0a0a0a+9×1 ffffff/0a0a0a×1 414142/0a0a0a+9×4 ffffff/0a0a0a×2 ffffff/0d1015×1 213243/0d1015×8 ffffff/0d1015×1 213243/0d1015×1 ffffff/0d1015×1 ffffff/0a0a0a×38
 2: 32fe9f/111113×2 f6f8fb/111113×9 32fe9f/111113×11 6cb6ff/16263a×24 32fe9f/111113×2 101113/0c0c0c×2 ffffff/0c0c0c×1 414142/0c0c0c×5 ffffff/0c0c0c×1 414142/0c0c0c×1 ffffff/0c0c0c×1 414142/0c0c0c×8 ffffff/0c0c0c×1 101113/0c0c0c×12
-3: 32fe9f/111113×1 32d583/111113×2 f6f8fb/111113×17 ffffff/111113×27 32fe9f/111113×1 101113/0c0c0c×1 ffffff/0d1015×1 213243/0d1015×1 ffffff/0d1015×1 ffffff/0c0c0c×1 3b3c3e/0c0c0c×5 ffffff/0c0c0c×1 ffffff/0d1015×1 213243/0d1015×1 ffffff/0d1015×1 ffffff/0c0c0c×2 2a2c2f/0c0c0c×3 ffffff/0c0c0c×1 2a2c2f/0c0c0c×1 ffffff/0c0c0c×1 2a2c2f/0c0c0c×3 ffffff/0c0c0c×6 101113/0c0c0c×1
-4: 32fe9f/111113×1 959dab/111113×11 dde2ea/111113×24 ffffff/111113×11 32fe9f/111113×1 101113/0c0c0c×1 2a2c2f/0c0c0c×7 ffffff/0c0c0c×1 2a2c2f/0c0c0c×2 ffffff/0c0c0c×1 2a2c2f/0c0c0c×6 ffffff/0c0c0c×1 2a2c2f/0c0c0c×3 ffffff/0c0c0c×1 2a2c2f/0c0c0c×3 ffffff/0c0c0c×1 2a2c2f/0c0c0c×2 ffffff/0c0c0c×2 101113/0c0c0c×1
-5: 32fe9f/111113×1 959dab/111113×11 dde2ea/111113×14 ffffff/111113×21 32fe9f/111113×1 101113/0c0c0c×1 2a2c2f/0c0c0c×4 ffffff/0c0c0c×1 2a2c2f/0c0c0c×5 ffffff/0c0c0c×1 2a2c2f/0c0c0c×3 ffffff/0c0c0c×1 2a2c2f/0c0c0c×5 ffffff/0c0c0c×1 2a2c2f/0c0c0c×4 ffffff/0c0c0c×5 101113/0c0c0c×1
-6: 32fe9f/111113×1 959dab/111113×11 dde2ea/111113×23 ffffff/111113×12 32fe9f/111113×1 101113/0c0c0c×1 2a2c2f/0c0c0c×5 ffffff/0c0c0c×1 2a2c2f/0c0c0c×1 ffffff/0c0c0c×1 2a2c2f/0c0c0c×3 ffffff/0c0c0c×1 2a2c2f/0c0c0c×8 ffffff/0c0c0c×10 101113/0c0c0c×1
-7: 32fe9f/111113×3 f6f8fb/111113×21 32fe9f/111113×24 101113/0c0c0c×1 ffffff/0c0c0c×30 101113/0c0c0c×1
-8: 32fe9f/111113×2 ffffff/111113×44 32fe9f/111113×2 101113/0c0c0c×1 ffffff/0c0c0c×30 101113/0c0c0c×1
-9: 32fe9f/111113×2 ffffff/111113×1 dde2ea/111113×42 ffffff/111113×1 32fe9f/111113×2 101113/0c0c0c×1 ffffff/0c0c0c×30 101113/0c0c0c×1
-10: 32fe9f/111113×2 ffffff/111113×1 dde2ea/111113×39 ffffff/111113×4 32fe9f/111113×2 101113/0c0c0c×1 ffffff/0c0c0c×30 101113/0c0c0c×1
-11: 32fe9f/111113×2 ffffff/111113×1 dde2ea/111113×41 ffffff/111113×2 32fe9f/111113×2 101113/0c0c0c×1 ffffff/0c0c0c×30 101113/0c0c0c×1
-12: 32fe9f/111113×2 ffffff/111113×1 dde2ea/111113×37 ffffff/111113×6 32fe9f/111113×2 101113/0c0c0c×1 ffffff/0c0c0c×30 101113/0c0c0c×1
-13: 32fe9f/111113×2 ffffff/111113×1 dde2ea/111113×5 ffffff/111113×38 32fe9f/111113×2 101113/0c0c0c×1 ffffff/0c0c0c×30 101113/0c0c0c×1
+3: 32fe9f/111113×1 dde2ea/111113×42 ffffff/111113×4 32fe9f/111113×1 101113/0c0c0c×1 ffffff/0d1015×1 213243/0d1015×1 ffffff/0d1015×1 ffffff/0c0c0c×1 3b3c3e/0c0c0c×5 ffffff/0c0c0c×1 ffffff/0d1015×1 213243/0d1015×1 ffffff/0d1015×1 ffffff/0c0c0c×2 2a2c2f/0c0c0c×3 ffffff/0c0c0c×1 2a2c2f/0c0c0c×1 ffffff/0c0c0c×1 2a2c2f/0c0c0c×3 ffffff/0c0c0c×6 101113/0c0c0c×1
+4: 32fe9f/111113×1 dde2ea/111113×40 ffffff/111113×6 32fe9f/111113×1 101113/0c0c0c×1 2a2c2f/0c0c0c×7 ffffff/0c0c0c×1 2a2c2f/0c0c0c×2 ffffff/0c0c0c×1 2a2c2f/0c0c0c×6 ffffff/0c0c0c×1 2a2c2f/0c0c0c×3 ffffff/0c0c0c×1 2a2c2f/0c0c0c×3 ffffff/0c0c0c×1 2a2c2f/0c0c0c×2 ffffff/0c0c0c×2 101113/0c0c0c×1
+5: 32fe9f/111113×1 dde2ea/111113×38 ffffff/111113×8 32fe9f/111113×1 101113/0c0c0c×1 2a2c2f/0c0c0c×4 ffffff/0c0c0c×1 2a2c2f/0c0c0c×5 ffffff/0c0c0c×1 2a2c2f/0c0c0c×3 ffffff/0c0c0c×1 2a2c2f/0c0c0c×5 ffffff/0c0c0c×1 2a2c2f/0c0c0c×4 ffffff/0c0c0c×5 101113/0c0c0c×1
+6: 32fe9f/111113×1 dde2ea/111113×42 ffffff/111113×4 32fe9f/111113×1 101113/0c0c0c×1 2a2c2f/0c0c0c×5 ffffff/0c0c0c×1 2a2c2f/0c0c0c×1 ffffff/0c0c0c×1 2a2c2f/0c0c0c×3 ffffff/0c0c0c×1 2a2c2f/0c0c0c×8 ffffff/0c0c0c×10 101113/0c0c0c×1
+7: 32fe9f/111113×1 dde2ea/111113×43 ffffff/111113×3 32fe9f/111113×1 101113/0c0c0c×1 ffffff/0c0c0c×30 101113/0c0c0c×1
+8: 32fe9f/111113×3 f6f8fb/111113×21 32fe9f/111113×24 101113/0c0c0c×1 ffffff/0c0c0c×30 101113/0c0c0c×1
+9: 32fe9f/111113×2 ffffff/111113×44 32fe9f/111113×2 101113/0c0c0c×1 ffffff/0c0c0c×30 101113/0c0c0c×1
+10: 32fe9f/111113×2 ffffff/111113×1 dde2ea/111113×42 ffffff/111113×1 32fe9f/111113×2 101113/0c0c0c×1 ffffff/0c0c0c×30 101113/0c0c0c×1
+11: 32fe9f/111113×2 ffffff/111113×1 dde2ea/111113×39 ffffff/111113×4 32fe9f/111113×2 101113/0c0c0c×1 ffffff/0c0c0c×30 101113/0c0c0c×1
+12: 32fe9f/111113×2 ffffff/111113×1 dde2ea/111113×40 ffffff/111113×3 32fe9f/111113×2 101113/0c0c0c×1 ffffff/0c0c0c×30 101113/0c0c0c×1
+13: 32fe9f/111113×2 ffffff/111113×1 dde2ea/111113×23 ffffff/111113×20 32fe9f/111113×2 101113/0c0c0c×1 ffffff/0c0c0c×30 101113/0c0c0c×1
 14: 32fe9f/111113×2 ffffff/111113×44 32fe9f/111113×2 101113/0c0c0c×1 ffffff/0c0c0c×30 101113/0c0c0c×1
 15: 32fe9f/111113×2 ffffff/111113×1 959dab/111113×42 ffffff/111113×1 32fe9f/111113×2 101113/0c0c0c×1 ffffff/0c0c0c×30 101113/0c0c0c×1
 16: 32fe9f/111113×2 ffffff/111113×44 32fe9f/111113×2 101113/0c0c0c×1 ffffff/0c0c0c×30 101113/0c0c0c×1

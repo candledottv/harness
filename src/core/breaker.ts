@@ -74,8 +74,6 @@ export class TradePace {
     if (row.type === "operation.submitting" && TRADE_KINDS.has(String(row.kind)) && typeof row.opId === "string") {
       if (this.core.delete(row.opId) && !rebuilding) return
       this.stamp(agent, at)
-    } else if (row.type === "paper.call" && row.tool === "candle_trade" && (rebuilding || row.role !== "core")) {
-      this.stamp(agent, at)
     }
   }
 

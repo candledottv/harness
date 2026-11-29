@@ -316,9 +316,9 @@ describe("help, docs and Candle Harness routing", () => {
   test("risk, account and positions stay reads in the Candle Harness, setup stays a held write, and the agent reads the unified payload whole", () => {
     for (const tool of ["candle_perps_risk", "candle_perps_account", "candle_perps_positions"]) {
       expect(TOOL_CLASSES[tool]).toEqual({ class: "read" })
-      for (const mode of ["live", "paper"] as const) expect(classify(tool, { wallet: "wallet-unified" }, mode)).toEqual({ class: "read" })
+      expect(classify(tool, { wallet: "wallet-unified" })).toEqual({ class: "read" })
     }
-    expect(classify("candle_perps_setup", { wallet: "wallet-unified" }, "live").class).toBe("refused")
+    expect(classify("candle_perps_setup", { wallet: "wallet-unified" }).class).toBe("refused")
     expect(rowFor("perps setup")).toMatchObject({ rule: "card", route: "later", identity: "agent" })
     expect(rowFor("perps risk")).toMatchObject({ rule: "mcp", mcpTool: "candle_perps_risk" })
     expect(rowFor("perps account")).toMatchObject({ rule: "mcp", mcpTool: "candle_perps_account" })

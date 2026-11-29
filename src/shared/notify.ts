@@ -6,9 +6,7 @@
 // - Every notice is in Activity's words, with no address and no key: an address shows short, and the
 //   redactor runs over the words. The same words are Quant's headline, sent nowhere until Candle has a route.
 import { isTestName, shownBotName } from "./bot-name"
-import { existsSync } from "node:fs"
-import { short } from "../core/wallet-names"
-import { Redactor } from "./redact"
+import { short } from "./wallet-names"
 import { EVM_ADDRESS_SOURCE, SOLANA_ADDRESS_SOURCE } from "./chains"
 
 export type NotifyMode = "auto" | "native" | "osc" | "bell" | "off"
@@ -74,24 +72,23 @@ export function verbPhrase(parts: readonly { verb: string; token: string }[]): s
   return [...verbs].map(([v, t]) => (v.includes("{}") ? v.replace("{}", t.join(", ")) : `${v} ${t.join(", ")}`)).join(" · ")
 }
 
-/** A bot's trade, for joining a bot's notices into one line: the bot, what it did ("bought", "stopped out of"), the token, paper. */
+/** A bot's trade, for joining a bot's notices into one line: the bot, what it did ("bought", "stopped out of"), and the token. */
 export interface BotPart {
   bot: string
   verb: string
   token: string
-  paper?: boolean
 }
 
 /**
- * A bot's trades that came together, as one line a bot: "conf · bought BONK, WIF · stopped out of MOON", and
- * "(paper)" after a paper bot's name. In the order they came.
+ * A bot's trades that came together, as one line a bot: "conf · bought BONK, WIF · stopped out of MOON".
+ * In the order they came.
  */
 export function botLines(parts: readonly BotPart[]): string[] {
   const bots = new Map<string, BotPart[]>()
   for (const p of parts) bots.set(p.bot, [...(bots.get(p.bot) ?? []), p])
   return [...bots].map(([bot, ps]) => {
-    const phrase = verbPhrase(ps.map((p) => ({ verb: `${p.verb}${p.paper && !ps.every((x) => x.paper) ? " (paper)" : ""}`, token: p.token })))
-    return `${shownBotName(bot)}${ps.every((x) => x.paper) && !isTestName(bot) ? " (paper)" : ""} · ${phrase}`
+    const phrase = verbPhrase(ps.map((p) => ({ verb: p.verb, token: p.token })))
+    return `${shownBotName(bot)} · ${phrase}`
   })
 }
 
@@ -112,11 +109,28 @@ export function cleanNotificationText(s: string): string {
 }
 
 const ADDRESS = new RegExp(`(?<![A-Za-z0-9])(?:${SOLANA_ADDRESS_SOURCE}|${EVM_ADDRESS_SOURCE})(?![A-Za-z0-9])`, "g")
-const redactor = new Redactor()
+const DEFAULT_REDACT_PATTERNS: readonly RegExp[] = [
+  /cndl_(?:live|test)_[A-Za-z0-9_-]+/g,
+  /(?<![A-Za-z0-9_])ch[bd]_[A-Za-z0-9]{12}_[A-Za-z0-9_-]{20,}/g,
+  /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g,
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g,
+]
+let noticeRedact = (s: string): string => {
+  let out = s
+    .replace(/([?&;](?:api[-_]?key|key|dkey|token|access_token|refresh_token|id_token|password|passwd|client_secret|secret)=)[^&\s"'#]+/gi, "$1[redacted]")
+    .replace(/(\bBearer\s+)[A-Za-z0-9._~+/=-]+/gi, "$1[redacted]")
+    .replace(/(\b[a-z][a-z0-9+.-]*:\/\/)[^\s/?#@"'<>]+@/gi, "$1[redacted]@")
+  for (const pat of DEFAULT_REDACT_PATTERNS) out = out.replace(pat, "[redacted]")
+  return out
+}
+
+export function setNoticeRedactor(fn: (s: string) => string): void {
+  noticeRedact = fn
+}
 
 /** A notification's words: keys redacted, every address short ("7xKX…3fQa"), then cleaned. */
 export function noticeText(s: string): string {
-  const shortened = redactor.text(s).replace(ADDRESS, short)
+  const shortened = noticeRedact(s).replace(ADDRESS, short)
   return cleanNotificationText(shortened)
 }
 
@@ -163,7 +177,7 @@ export function osNotifyCommand(platform: "darwin" | "linux", title: string, bod
  * on a machine nobody is looking at. The Docker Sandboxes microVM has no /.dockerenv and no
  * systemd-detect-virt; it sets SANDBOX_VM_ID (from PID 1, so every process inherits it).
  */
-export function isRemote(env: Record<string, string | undefined>, exists: (path: string) => boolean = existsSync): boolean {
+export function isRemote(env: Record<string, string | undefined>, exists: (path: string) => boolean = () => false): boolean {
   if (env.SSH_CONNECTION || env.SSH_TTY) return true
   if (env.SANDBOX_VM_ID) return true
   return exists("/.dockerenv") || exists("/run/.containerenv")

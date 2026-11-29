@@ -50,8 +50,6 @@ test("the view the listing panes draw from: each list keeps its rows on the chos
       readAt: 1,
       wallets: [{ address: SOL_W, chain: "solana" }, { address: HOOD_W, chain: "hood" }],
       readOnly: [],
-      // Paper books carry no chain: each position goes by its token's address.
-      paper: { a: [{ mint: "PepeFake11111111111111111111111111111111111", tokens: 1, buys: 1, sells: 0 }, { mint: "0x00000000000000000000000000000000000E1b02", tokens: 2, buys: 1, sells: 0 }], b: [{ mint: "MoonFake11111111111111111111111111111111111", tokens: 3, buys: 1, sells: 0 }] },
     },
     activity: [{ seq: 1, text: "a", chain: "solana" }, { seq: 2, text: "b", chain: "hood" }, { seq: 3, text: "kill" }],
     feeds: { new: { bucket: "new", at: 1, rows: [{ mint: "s", chain: "solana" }, { mint: "h", chain: "hood" }] } },
@@ -67,9 +65,6 @@ test("the view the listing panes draw from: each list keeps its rows on the chos
   const v = chainScoped(view)
   const ids = (xs: readonly object[] | undefined, k: string) => (xs ?? []).map((x) => (x as Record<string, unknown>)[k])
   expect(ids(v.portfolio?.wallets, "address")).toEqual([HOOD_W])
-  // Paper positions follow the chip too; an agent left with none drops out of the list.
-  expect(Object.keys(v.portfolio?.paper ?? {})).toEqual(["a"])
-  expect(ids(v.portfolio?.paper?.a, "mint")).toEqual(["0x00000000000000000000000000000000000E1b02"])
   expect(ids(v.activity, "seq")).toEqual([2, 3])
   expect(ids(v.feeds?.new?.rows, "mint")).toEqual(["h"])
   expect(ids(v.signals?.rows, "id")).toEqual([2, undefined])

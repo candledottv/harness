@@ -167,7 +167,7 @@ test("candle perps activity, candle_perps_activity and perpsOverviewActivity() m
 
 test("the Candle Harness treats the activity read as a read, and another key's thresholds as the owner's", () => {
   expect(TOOL_CLASSES.candle_perps_activity).toEqual({ class: "read" })
-  for (const mode of ["live", "paper"] as const) expect(classify("candle_perps_activity", {}, mode)).toEqual({ class: "read" })
+  expect(classify("candle_perps_activity", {})).toEqual({ class: "read" })
   expect(rowFor("perps activity")).toMatchObject({ rule: "mcp", route: "cli", identity: "agent", mcpTool: "candle_perps_activity" })
   const activity = resolveCall({ command: "perps", subcommand: "activity", args: ["--wallet", "perps"] }, ctx)
   expect(activity.ok && activity.call.rule).toBe("mcp")

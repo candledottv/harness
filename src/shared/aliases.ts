@@ -9,7 +9,7 @@
 // that expands to more parts than a chain runs. The rest are used; a bad alias never stops the view or the core.
 
 /** The words the input line already means something by: an alias can't take them. */
-export const BUILT_INS: readonly string[] = ["buy", "sell", "swap", "kill", "paper", "live", "resume", "resend", "abandon", "help", "agent", "candle"]
+export const BUILT_INS: readonly string[] = ["buy", "sell", "swap", "kill", "resume", "resend", "abandon", "help", "agent", "candle"]
 /** At most this many parts in a chain, aliases expanded. */
 export const MAX_PARTS = 5
 
@@ -66,12 +66,43 @@ function lineOf(source: string, name: string): number {
   return Math.max(1, table + 1)
 }
 
+/** Reads config.toml's `[aliases]` without importing Node or Bun runtime globals when executing in WebView/browser. */
+function parseAliasesToml(source: string): Record<string, unknown> {
+  const bunToml = (globalThis as { Bun?: { TOML?: { parse(text: string): unknown } } }).Bun?.TOML
+  if (bunToml) {
+    const parsed = bunToml.parse(source)
+    return isRecord(parsed) ? parsed : {}
+  }
+  const aliases: Record<string, string> = {}
+  let inAliases = false
+  for (const rawLine of source.split(/\r?\n/)) {
+    const line = rawLine.trim()
+    if (!line || line.startsWith("#")) continue
+    const sec = /^\[([^\]]+)\]/.exec(line)
+    if (sec) {
+      inAliases = sec[1]!.trim() === "aliases"
+      continue
+    }
+    if (!inAliases) continue
+    const m = /^([A-Za-z0-9_-]+|"[^"]+"|'[^']+')\s*=\s*(.+)$/.exec(line)
+    if (!m) throw new Error("expected key = value in [aliases]")
+    const k = m[1]!.startsWith('"') || m[1]!.startsWith("'") ? m[1]!.slice(1, -1) : m[1]!
+    const rhs = m[2]!.replace(/\s+#.*$/, "").trim()
+    if ((rhs.startsWith('"') && rhs.endsWith('"')) || (rhs.startsWith("'") && rhs.endsWith("'"))) {
+      aliases[k] = rhs.slice(1, -1)
+    } else {
+      throw new Error("alias value must be a quoted string")
+    }
+  }
+  return Object.keys(aliases).length ? { aliases } : {}
+}
+
 /** Reads config.toml's [aliases]. Never throws: every problem is named with its line, and that alias left out. */
-export function parseAliases(source: string | undefined, file = "config.toml"): Aliases {
+export function parseAliases(source: string | undefined, file = "config.toml", parseToml: (text: string) => unknown = parseAliasesToml): Aliases {
   if (source === undefined) return NO_ALIASES
   let raw: unknown
   try {
-    raw = Bun.TOML.parse(source)
+    raw = parseToml(source)
   } catch (error) {
     return { map: new Map(), problems: [`${file} isn't valid TOML (${(error as Error).message}): no aliases are used.`] }
   }

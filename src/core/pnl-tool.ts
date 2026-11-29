@@ -2,9 +2,9 @@
 // status bar shows. The person's P&L window by default, or a `since` the agent passes when the person
 // names one ("since Tuesday"). Each agent's change over the window, the sum over the Candle Harness's agents, the
 // window and where the Candle Harness's samples start, each figure's source, and, kept apart, the swaps Candle's
-// trades read leaves out and paper P&L. Described in the tool only, with no prompt line (no prompt
+// swaps: Candle's trades read leaves them out. Described in the tool only, with no prompt line (no prompt
 // lines for what's set up once). Cut to the 16 KB every core tool's answer fits.
-import type { PaperPnl, PnlBook } from "./pnl"
+import type { PnlBook } from "./pnl"
 import { sinceStart, windowLabel } from "./pnl"
 
 export const PNL_TOOL_NAME = "harness_pnl"
@@ -15,7 +15,7 @@ const SWAPS_LISTED = 10
 export const PNL_TOOL = {
   name: PNL_TOOL_NAME,
   description:
-    "Your P&L in this Candle Harness, from Candle's book for each agent's key: each agent's change over a window, their sum, realised and unrealised, open positions, and paper P&L kept apart. A question with no window (\"how am I doing today?\") uses the person's P&L window setting: leave since out, and name the window the answer gives in your reply (\"over the last 24 hours\"). When the person names one, pass since. Where the Candle Harness's samples start later than the window, say from when.",
+    "Your P&L in this Candle Harness, from Candle's book for each agent's key: each agent's change over a window, their sum, realised and unrealised, and open positions. A question with no window (\"how am I doing today?\") uses the person's P&L window setting: leave since out, and name the window the answer gives in your reply (\"over the last 24 hours\"). When the person names one, pass since. Where the Candle Harness's samples start later than the window, say from when.",
   inputSchema: {
     type: "object" as const,
     properties: {
@@ -38,7 +38,7 @@ const clock = (t: number) => {
 }
 
 /** The answer to a harness_pnl call. */
-export function pnlCall(book: Pick<PnlBook, "figure" | "view">, args: Record<string, unknown>, ctx: { now: () => number; sessionEnd: () => number | undefined; mode: () => string }): Answer {
+export function pnlCall(book: Pick<PnlBook, "figure" | "view">, args: Record<string, unknown>, ctx: { now: () => number; sessionEnd: () => number | undefined }): Answer {
   const since = args.since
   let override: { start: number | null; label: string; mark?: true } | undefined
   if (since !== undefined) {
@@ -77,13 +77,6 @@ export function pnlCall(book: Pick<PnlBook, "figure" | "view">, args: Record<str
         : figure.label === "24h"
           ? "the last 24 hours"
           : figure.label
-  const paper = Object.entries(view.paper).map(([agent, p]: [string, PaperPnl]) => ({
-    agent,
-    totalUsd: usd(p.totalUsd),
-    realizedUsd: usd(p.realizedUsd),
-    unrealizedUsd: usd(p.unrealizedUsd),
-    ...(p.unpriced ? { unpricedPositions: p.unpriced } : {}),
-  }))
   const body: Record<string, unknown> = {
     success: true,
     window: windowWords,
@@ -97,8 +90,6 @@ export function pnlCall(book: Pick<PnlBook, "figure" | "view">, args: Record<str
     ...(view.swaps.length
       ? { swaps: { note: "Filled swaps from the Candle Harness's journal: Candle's book counts them, its trades read doesn't list them. Listed, not added.", rows: view.swaps.slice(0, SWAPS_LISTED).map((s) => ({ at: iso(s.at), agent: s.agent, swap: s.title, valueUsdWhenProposed: usd(s.usd) })) } }
       : {}),
-    ...(paper.length ? { paper: { note: "Paper trades at their quoted prices, valued at today's prices: estimates, never added to the live figures.", agents: paper } } : {}),
-    mode: ctx.mode(),
   }
   let text = JSON.stringify(body)
   while (text.length > ANSWER_BUDGET && agents.some((a) => Array.isArray((a as { openPositions?: unknown[] }).openPositions) && (a as { openPositions: unknown[] }).openPositions.length > 0)) {

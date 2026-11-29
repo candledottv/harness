@@ -15,23 +15,23 @@ export const ENTRY_WORDS: Readonly<Record<EntryPattern, string>> = {
   large_move: "a tracked wallet makes a large buy, sell or transfer of a token",
   dormancy: "a tracked wallet moves a token after weeks or months still",
   deployer: "a token's tracked deployer trades it",
-  intra_book: "a token moves between wallets Hacc tracks together",
+  intra_book: "a token moves between wallets Candle Intelligence tracks together",
   kol_mention: "a KOL posts about a token",
 }
 
 /** The entries a bot can't run, for the card that says so. */
 const OTHER_ENTRY_WORDS: Readonly<Record<Exclude<EntrySource, "pattern">, string>> = {
-  trade_signal: "Hacc gives a trade signal",
+  trade_signal: "Candle Intelligence gives a trade signal",
   conviction: "a token's conviction score passes",
-  manual: "you buy by hand on Hacc's manual desk",
+  manual: "you buy by hand on Candle Intelligence's manual desk",
   levels: "a price level is reached",
   launch_fingerprint: "a launch matches its fingerprint",
   schedule: "its schedule runs",
 }
 
-/** How Hacc's backtest differs from a live run, said beside every backtest figure. */
+/** How Candle Intelligence's backtest differs from a live run, said beside every backtest figure. */
 export const BACKTEST_DIFFERS =
-  "Hacc's backtest buys at its first price after the signal, often a minute or more later, and fills a stop 5% under its level. A live run buys within seconds of the signal and sells at the market, so the two can differ."
+  "Candle Intelligence's backtest buys at its first price after the signal, often a minute or more later, and fills a stop 5% under its level. A live run buys within seconds of the signal and sells at the market, so the two can differ."
 /** The same, short, for a live bot's card under its backtest's figures: the whole of it is in details. */
 export const BACKTEST_DIFFERS_SHORT = "a live run buys sooner and sells at the market, so it can differ"
 
@@ -89,7 +89,7 @@ function filterWords(f: Filters): string[] {
   if (f.groups?.length) bits.push(f.groups.length === 1 ? `from a wallet in ${f.groups[0]}` : `from a wallet in ${orList(f.groups)}`)
   if (f.groups_all?.length) bits.push(f.groups_all.length === 1 ? `from a wallet in ${f.groups_all[0]}` : `from a wallet in each of ${andList(f.groups_all)}`)
   if (f.min_group_wallets !== undefined) bits.push(`with at least ${f.min_group_wallets} of its wallets in the signal`)
-  if (f.wallet_ids?.length) bits.push(f.wallet_ids.length === 1 ? `from Hacc's wallet #${f.wallet_ids[0]}` : `from ${f.wallet_ids.length} of Hacc's wallets (${f.wallet_ids.map((id) => `#${id}`).join(", ")})`)
+  if (f.wallet_ids?.length) bits.push(f.wallet_ids.length === 1 ? `from Candle Intelligence's wallet #${f.wallet_ids[0]}` : `from ${f.wallet_ids.length} of Candle Intelligence's wallets (${f.wallet_ids.map((id) => `#${id}`).join(", ")})`)
   if (f.venues?.length) bits.push(`launched on ${orList(f.venues)}`)
   if (f.exclude_venues?.length) bits.push(`not launched on ${orList(f.exclude_venues)}`)
   if (f.hours_et) bits.push(`from hour ${f.hours_et[0]} to hour ${f.hours_et[1]}, US Eastern time`)
@@ -128,7 +128,7 @@ const holdWords = (h: number) => (h < 1 ? durationWords(Math.round(h * 60) * 60_
 
 /** When it sells: each exit, then "or". A stop at -100% or lower never fires, so it says so. */
 export function exitWords(x: Exit | undefined): string {
-  if (!x) return "Takes no exit: Hacc's manual desk."
+  if (!x) return "Takes no exit: Candle Intelligence's manual desk."
   const bits: string[] = []
   if (x.take_profit_pct !== undefined) bits.push(`at +${pct(x.take_profit_pct)}`)
   if (x.stop_loss_pct !== undefined && x.stop_loss_pct < 100) bits.push(`at -${pct(x.stop_loss_pct)}`)

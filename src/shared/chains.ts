@@ -10,7 +10,7 @@
 //
 // Every other file reads chains through here: a check fails on a written-out chain union, a Solana address
 // pattern or a `0x` test anywhere else.
-import { SHIPPED } from "../version"
+import { SHIPPED } from "./version"
 
 /** A chain's slug, as Candle's registry and every chain parameter name it. */
 export type ChainSlug = "solana" | "hood"

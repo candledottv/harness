@@ -8,9 +8,8 @@
 //     research folder, and the shell is off by default.
 //   - `harness`: minted per engine turn, bound to that turn's agent, kept by the core only as a
 //     SHA-256 hash in `tokens.json` (0600), and revoked when the turn ends.
-//   - `bot`: a code bot's, bound to the bot and its agent, kept as a hash in `tokens.json` and kept across
-//     restarts, since the bot outlives a core. Issuing one for a bot replaces the one before; removing the bot
-//     revokes it. A paper test's token is kept in memory only, never in the file: a test doesn't outlive its core.
+//     bot removed has its token revoked, as has one whose process the core ran and ended (stopped, given up on, or
+//     ended on its own). A dry test's token is kept in memory only, never in the file: a test doesn't outlive its core.
 //     A record whose bot is no longer saved is dropped at start.
 //   - `build`: a Build pane's, bound to the agent the person builds for, kept as a hash, revoked when the
 //     pane closes. Like a harness token, it doesn't outlive the core that minted it.
@@ -112,6 +111,18 @@ export class TokenBook {
     return book
   }
 
+  /** The current single-use view token. */
+  currentViewToken(): string {
+    return this.viewToken
+  }
+
+  /** Optional hook awaited whenever a view token is persisted to disk (e.g. syncing ws.json). */
+  private onViewTokenSaved?: (token: string) => Promise<void>
+
+  setViewTokenSavedHook(hook: (token: string) => Promise<void>): void {
+    this.onViewTokenSaved = hook
+  }
+
   /** Called with each new view token (the first one included) and the token it replaced, for the redactor. */
   onRotate(listener: (token: string, previous?: string) => void): void {
     this.onViewToken.push(listener)
@@ -125,6 +136,7 @@ export class TokenBook {
       await writeFile(temp, `${token}\n`, { mode: 0o600, flag: "wx" })
       await chmod(temp, 0o600)
       await rename(temp, this.paths.viewToken)
+      if (this.onViewTokenSaved) await this.onViewTokenSaved(token)
     } catch (error) {
       await unlink(temp).catch(() => {})
       throw error
@@ -287,7 +299,7 @@ export class TokenBook {
 
   private async persist(all: { harness: HarnessTokenRecord[]; bot: BotTokenRecord[]; build: BuildTokenRecord[] }): Promise<void> {
     const temp = `${this.paths.tokens}.tmp-${b64u(randomBytes(6))}`
-    // A paper test's token lives in memory alone.
+    // A dry test's token lives in memory alone.
     const kept = { ...all, bot: all.bot.filter((r) => !isTestName(r.bot)) }
     await writeFile(temp, `${JSON.stringify({ version: 3, ...kept }, null, 2)}\n`, { mode: 0o600, flag: "wx" })
     await chmod(temp, 0o600)

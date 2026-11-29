@@ -10,9 +10,8 @@
 // one pattern and one chain. A filtered tape is the core's rows that match plus what its read-back from
 // Hacc found, and a filter that still matches nothing says over what span.
 import { newKeyFix } from "../../shared/fix-words"
-import { PATTERNS } from "../../core/hacc-tools"
-import { matchesFilter, type ReadBackView, type SignalFilter, type StreamRow } from "../../core/signal-stream"
-import type { SignalsChoice } from "../../core/view-state"
+import { matchesFilter, PATTERNS, type ReadBackView, type SignalFilter, type StreamRow } from "../../shared/view-topics"
+import type { SignalsChoice } from "../../shared/view-state"
 import { compactNumber, compactUsd, shortAddress, wrap } from "../format"
 import { C, fit, shortDuration } from "../theme"
 import { clock } from "./activity"
@@ -310,22 +309,20 @@ function withPick(r: Record<string, unknown>, segs: Line["segs"], now: number): 
 function stateLines(hacc: HaccTopic | undefined, mine: boolean, width: number): Line[] {
   const say = (text: string, fg: string = C.dim) => wrap(text, Math.max(10, width)).map((t) => line(t, fg))
   if (!hacc) return []
-  if (!hacc.enabled) return say("Hacc's data is off in this Candle Harness's config ([hacc] enabled = false).")
+  if (!hacc.enabled) return say("Candle Intelligence is off in this Candle Harness's config ([hacc] enabled = false).")
   const refused = Object.entries(hacc.agents).filter(([, a]) => a.key === "refused")
   if (refused.length > 0 && refused.length === Object.keys(hacc.agents).length) {
     const [agent, a] = refused[0]!
-    // The core's words are a sentence already (hacc.ts: who, Hacc's reason, and which keys Hacc takes), then
-    // the doctor's own fix, rather than only saying that the doctor knows it.
-    return [...say(a.why ?? `Hacc refused ${agent}'s key.`, C.look), ...say(newKeyFix(agent).replaceAll("`", ""))]
+    return [...say(a.why ?? `Candle Intelligence refused ${agent}'s key.`, C.look), ...say(newKeyFix(agent).replaceAll("`", ""))]
   }
   if (mine) {
     const m = hacc.stream.mine
-    if (m.state === "needs-plan") return say("Your own rules' signals need Pro or Max on Hacc.")
+    if (m.state === "needs-plan") return say("Your own rules' signals need Pro or Max on Candle Intelligence.")
     if (m.state === "failing" || m.state === "no-key") return say(m.words ?? "Your own rules' signals didn't load. The core tries again every 30 s.")
     return []
   }
   const s = hacc.stream
-  if (s.state === "full" || s.state === "no-key") return say(s.words ?? "Hacc's stream isn't open. The core tries again every 30 s.")
+  if (s.state === "full" || s.state === "no-key") return say(s.words ?? "Candle Intelligence's stream isn't open. The core tries again every 30 s.")
   if (s.state === "reconnecting" && s.words) return say(s.words)
   return []
 }
@@ -339,7 +336,7 @@ function filterWords(pick: SignalsPick): string | undefined {
 /** The pane's title: which signals. A filter isn't in it: its chips, which always show once set, say it. */
 export function signalsTitle(pick: SignalsPick | boolean): string {
   const mine = typeof pick === "boolean" ? pick : !!pick.mine
-  return mine ? "Signals · your rules" : "Signals · Hacc's tape"
+  return mine ? "Signals · your rules" : "Signals · Candle Intelligence"
 }
 
 /** The `clear filters` chip's line: its ref is what app.tsx's act runs. */
@@ -347,7 +344,7 @@ export const CLEAR_FILTERS = "clear"
 
 /**
  * A filter that matches nothing says over what span it looked: the core's own rows since the oldest it
- * holds, and Hacc's tape when its read-back answered. With a chip to clear it.
+ * holds, and Candle Intelligence's tape when its read-back answered. With a chip to clear it.
  */
 function emptyFilterLines(held: SignalsHeld | undefined, pick: SignalsPick, width: number): Line[] {
   const what = filterWords(pick)!
@@ -357,12 +354,12 @@ function emptyFilterLines(held: SignalsHeld | undefined, pick: SignalsPick, widt
   // While the read-back is out, the pane says it's looking, not that there are none ("No … signals"
   // showed for the second or two before the rows came).
   const words = !back
-    ? `Reading Hacc's tape back for ${what}…`
+    ? `Reading Candle Intelligence's tape back for ${what}…`
     : back.ok
       ? back.rows === 0
-        ? `No ${what} on Hacc's tape, nor in what the core has heard${since}.`
+        ? `No ${what} on Candle Intelligence's tape, nor in what the core has heard${since}.`
         : `No ${what}${since}.`
-      : `No ${what}${since} in what the core has heard. Hacc's read-back didn't answer (${(back.words ?? "no words").replace(/\.$/, "")}); it's asked again when you pick the filter, at most once a minute.`
+      : `No ${what}${since} in what the core has heard. Candle Intelligence's read-back didn't answer (${(back.words ?? "no words").replace(/\.$/, "")}); it's asked again when you pick the filter, at most once a minute.`
   return [...say(words), line(""), { segs: [chip("clear filters", "signals")], ref: CLEAR_FILTERS }]
 }
 
@@ -377,7 +374,7 @@ export function signalsLines(held: SignalsHeld | undefined, opts: { hacc: HaccTo
   if (rows.length === 0) {
     if (head.length) return head
     if (filter && held) return emptyFilterLines(held, pick, opts.width)
-    return [line(held ? (mine ? "None of your rules has fired yet." : "No signals yet: Hacc's tape shows here as it arrives.") : "Reading Hacc's tape…", C.dim)]
+    return [line(held ? (mine ? "None of your rules has fired yet." : "No signals yet: Candle Intelligence's tape shows here as it arrives.") : "Reading Candle Intelligence's tape…", C.dim)]
   }
   return [...head, ...rows.toReversed().map((r) => signalLine(r, opts.width, opts.now))]
 }

@@ -22,7 +22,6 @@ function ctx(over: Partial<UiContext> = {}): UiContext {
   return {
     cards: [],
     seenAt: {},
-    mode: "live",
     agents: ["momentum", "scout"],
     activeAgent: "momentum",
     commands: { agents: ["momentum", "scout"], knownTokens: new Map([["MOON", MOON], ["SOL", "So11111111111111111111111111111111111111112"]]) },
@@ -60,9 +59,10 @@ describe("the palette's keys", () => {
     expect(run([...type("buy 1"), ctrl("k")]).state).toMatchObject({ overlay: { kind: "palette" }, input: "buy 1" })
   })
 
-  test("? then c opens it at Candle's commands; any other key still closes help", () => {
-    expect(firstCli()).toBeGreaterThan(0)
-    expect(run(open).state.overlay).toEqual({ kind: "palette", query: "", index: firstCli() })
+  test("? then c opens it at Candle's commands (> prefix); any other key still closes help", () => {
+    expect(firstCli()).toBe(-1)
+    expect(run(open).state.overlay).toEqual({ kind: "palette", query: ">", index: 0 })
+    expect(found(">").filter((r) => r.cli).length).toBe(CATALOGUE.length)
     expect(run([key("?"), key("x")]).state.overlay).toBeUndefined()
   })
 
@@ -126,15 +126,18 @@ describe("the palette's keys", () => {
 })
 
 describe("the palette's rows", () => {
-  test("sections in order, then Candle's commands in the CLI's groups", () => {
+  test("sections in order, and Candle's commands under the > prefix in the CLI's groups", () => {
     const sections = [...new Set(found("").map((r) => r.section))]
     expect(sections.slice(0, 14)).toEqual(["Actions", "Tabs", "Layouts", "Panes", "Agents", "Presets", "Model", "Memory", "Triggers", "Build", "P&L", "Journal", "Tokens", "Aliases"])
-    expect(sections.slice(14).every((s) => s.startsWith("candle · "))).toBe(true)
-    expect(found("").filter((r) => r.cli).length).toBe(CATALOGUE.length)
+    expect(found("").filter((r) => r.cli)).toHaveLength(0)
+    expect(found("").some((r) => r.id === "cli:prefix")).toBe(true)
+    const cliSections = [...new Set(found(">").map((r) => r.section))]
+    expect(cliSections.every((s) => s.startsWith("candle · "))).toBe(true)
+    expect(found(">").filter((r) => r.cli).length).toBe(CATALOGUE.length)
   })
 
   test("the Journal's row opens its search line, on the tab on screen or on the Journal's own", () => {
-    expect(found("journal")[0]).toMatchObject({ section: "Journal", label: "search the journal" })
+    expect(found("journal")[0]).toMatchObject({ section: "Journal", label: "search activity & journal" })
     const eight = ctx({ tabs: ["Trade", "Cockpit", "Trending", "Signals", "P&L", "Research", "Journal", "Perps"] })
     const there = run([ctrl("k"), ...type("search the journal"), key("return")], INITIAL_UI, eight)
     expect(there.state.focus).toBe("journal")
@@ -168,7 +171,6 @@ describe("the palette's rows", () => {
     expect(pick("pin the token").effects).toEqual([{ type: "pin", on: true }])
     expect(pick("MOON link").effects).toEqual([{ type: "link", mint: MOON, from: "the palette" }])
     expect(pick("kill switch").effects).toEqual([{ type: "kill" }])
-    expect(pick("paper mode").effects).toEqual([{ type: "mode", mode: "paper" }])
     expect(pick("save this layout").state.overlay).toMatchObject({ kind: "layouts", naming: "" })
     expect(pick("edit this layout").state.overlay).toMatchObject({ kind: "layouts", index: 0 })
   })
@@ -180,7 +182,7 @@ describe("the palette's rows", () => {
   })
 
   test("a row that can't run here says why, and does nothing", () => {
-    for (const query of ["reject the", "re-quote", "stop the agent", "resume buys", "live mode", "nobody has shown"]) {
+    for (const query of ["reject the", "re-quote", "stop the agent", "resume buys", "nobody has shown"]) {
       const r = run([ctrl("k"), ...type(query), key("return")])
       expect(`${query}: ${r.effects.length} ${r.state.message?.text ?? ""}`).toMatch(new RegExp(`^${query}: 0 .+: .+`))
     }

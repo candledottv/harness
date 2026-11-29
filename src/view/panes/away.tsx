@@ -9,7 +9,7 @@
 // - Every section: each row that names a token is a pick, and each address has its ⧉. The note's show all
 //   and the palette's row open it over the frame (AwayOverlay); the Away pane draws the same lines on a layout
 //   of your own. It keeps the last gap's summary until the next one.
-import { type AgentFills, type AwayBot, type AwayCard, type AwayEntry, type AwaySummary, type AwayView, gapLength, type HoldingChange, type OutsideFill } from "../../core/away"
+import { type AgentFills, type AwayBot, type AwayCard, type AwayEntry, type AwaySummary, type AwayView, gapLength, type HoldingChange, type OutsideFill } from "../../shared/view-topics"
 import { askAbout } from "../ask"
 import { amount, shortAddress, wrap } from "../format"
 import { C, fit, money, OVERLAY_Z, signedMoney } from "../theme"
@@ -47,7 +47,6 @@ const agentsOf = (entries: readonly { agent?: string }[]) => [...new Set(entries
 
 const OUTCOME_WORDS: Readonly<Record<AwayCard["outcome"], string>> = {
   filled: "filled",
-  "not-sold": "not sold live (Candle closed a paper position)",
   failed: "failed",
   refused: "refused",
   unknown: "with no answer yet",
@@ -70,8 +69,7 @@ function byOutcome(cards: readonly AwayCard[]): string {
     const without = outcome === "filled" ? these.filter((c) => c.withoutCard).length : 0
     parts.push(`${these.length} ${OUTCOME_WORDS[outcome]}${without ? ` (${without} without a card)` : ""}`)
   }
-  const paper = cards.filter((c) => c.paper).length
-  return `${parts.join(", ")}${paper ? `; ${paper} in paper` : ""}`
+  return parts.join(", ")
 }
 
 /** A fill outside the Candle Harness, in words: "SELL JUP $4.20 on agent-a's key". */
@@ -106,9 +104,7 @@ function pnlWords(s: AwaySummary, now: number): { text: string; tone: Tone } | u
   if (p.state === "reading") return undefined
   if (p.usd === null) return p.words ? { text: `P&L: ${p.words}`, tone: p.state === "failed" ? "bad" : "info" } : undefined
   const window = p.short && p.from !== null ? `since ${when(p.from, now)}` : p.label
-  // The figure is Candle's live books: beside a paper bot's or paper trade's own figure it says so, as the status bar does in paper.
-  const paper = (s.bots ?? []).some((b) => b.mode === "paper") || s.trades.some((t) => t.paper === true || t.mode === "paper")
-  return { text: `${paper ? "live P&L" : "P&L"} ${window} ${signedMoney(p.usd)}`, tone: p.usd > 0 ? "good" : p.usd < 0 ? "bad" : "info" }
+  return { text: `P&L ${window} ${signedMoney(p.usd)}`, tone: p.usd > 0 ? "good" : p.usd < 0 ? "bad" : "info" }
 }
 
 /** When the core wasn't running in the gap, if it wasn't: nothing ran in the Candle Harness then. */
@@ -116,7 +112,7 @@ function downWords(s: AwaySummary, now: number, note = false): string | undefine
   const down = s.coreDown
   if (!down.length) return undefined
   if (s.coreGoneThroughout && note) return "The core wasn't running: nothing ran in the Candle Harness."
-  if (s.coreGoneThroughout) return "The core wasn't running the whole time: nothing ran in the Candle Harness, so what's here is Candle's and Hacc's side."
+  if (s.coreGoneThroughout) return "The core wasn't running the whole time: nothing ran in the Candle Harness, so what's here is Candle and Candle Intelligence's side."
   if (down.length === 1) return `The core wasn't running from ${when(down[0]!.from, now)} to ${whenTo(down[0]!.from, down[0]!.to, now)}: nothing ran in the Candle Harness then.`
   const total = down.reduce((n, d) => n + d.to - d.from, 0)
   return `The core wasn't running ${down.length} times, ${gapLength(total)} in all: nothing ran in the Candle Harness then.`
@@ -160,13 +156,13 @@ export function awayNoteItems(s: AwaySummary, now: number): { text: string; tone
     const one = active.length === 1 ? active[0]! : undefined
     const book = one ? botBook(one) : ""
     const text = one
-      ? `${one.name}${one.mode === "paper" ? " (paper)" : ""}: ${botDid(one)}${book ? ` · ${book}` : ""}${held ? ` · ${held} held or refused` : ""}`
+      ? `${one.name}: ${botDid(one)}${book ? ` · ${book}` : ""}${held ? ` · ${held} held or refused` : ""}`
       : `${plural(active.length, "bot")}: bought ${active.reduce((n, b) => n + b.bought, 0)}, sold ${active.reduce((n, b) => n + b.sold, 0)}${held ? `, ${held} held or refused` : ""}`
     items.push({ text, tone: held ? "warn" : "info" })
   }
   const pnl = pnlWords(s, now)
   if (pnl) items.push(pnl)
-  if (c.signals) items.push({ text: `${c.signals}${s.signals.more ? "+" : ""} of your signals on Hacc`, tone: "info" })
+  if (c.signals) items.push({ text: `${c.signals}${s.signals.more ? "+" : ""} of your signals on Candle Intelligence`, tone: "info" })
   if (c.turns) {
     const one = c.turns === 1 ? s.turns[0] : undefined
     items.push({ text: one ? one.text : `${plural(c.turns, "turn")} ended after you left (${andList(agentsOf(s.turns))})`, tone: "info" })
@@ -176,7 +172,7 @@ export function awayNoteItems(s: AwaySummary, now: number): { text: string; tone
     const one = c.holdings === 1 ? s.holdings.changes[0] : undefined
     items.push({ text: one ? holdingWords(one) : `The wallets changed: ${plural(c.holdings, "holding")} moved`, tone: "info" })
   }
-  if (c.changes) items.push({ text: c.changes === 1 && s.changes[0] ? s.changes[0].text : `${plural(c.changes, "change")} on Hacc and in memory`, tone: "info" })
+  if (c.changes) items.push({ text: c.changes === 1 && s.changes[0] ? s.changes[0].text : `${plural(c.changes, "change")} on Candle Intelligence and in memory`, tone: "info" })
   return items
 }
 
@@ -250,8 +246,7 @@ const heading = (text: string): Line => line(text, C.head)
 /** An entry from the journal, with its time and, where it names a token, the pick and ctrl-t's question. */
 function entryLines(e: AwayEntry, width: number, now: number, extra = ""): Line[] {
   const pick = { id: `away:${e.seqs[0] ?? e.at}`, mint: e.mint ?? "", ...(e.mint ? { ask: askAbout(e.symbol, e.mint, `From while you were away, ${dayWords(e.at, now)} ${isoClock(e.at)}.`) } : {}) }
-  const paper = e.mode === "paper" ? "paper · " : ""
-  const parts = wrap(`${paper}${e.text}${extra}`, Math.max(10, width - 7))
+  const parts = wrap(`${e.text}${extra}`, Math.max(10, width - 7))
   return parts.map((part, i): Line => ({ segs: [{ text: i === 0 ? `${isoClock(e.at)}  ` : "       ", fg: C.dim }, { text: part, fg: i === 0 ? toneFg(e.tone) : C.ink }], pick }))
 }
 
@@ -273,7 +268,7 @@ function botsSection(s: AwaySummary, width: number, now: number): Line[] {
   for (const b of bots) {
     // Its name, then what it did, its P&L over the gap and what's still open, each a line of its own and wrapped: a
     // narrow overlay never cuts its P&L off.
-    out.push({ segs: [{ text: fit(`  ${b.name}`, width), fg: C.hi }, ...(b.mode === "paper" ? [{ text: " · paper", fg: C.dim }] : [])] })
+    out.push({ segs: [{ text: fit(`  ${b.name}`, width), fg: C.hi }] })
     const more = (text: string, fg: string = C.ink) => wrap(text, Math.max(10, width - 4)).map((t) => line(`    ${t}`, fg))
     out.push(...more(botDid(b)))
     if (b.realizedUsd !== undefined) out.push(...more(b.realizedUsd === null ? "P&L over the gap not valued" : `P&L over the gap ${signedMoney(b.realizedUsd)}, from what its exits sold`, b.realizedUsd === null ? C.dim : b.realizedUsd > 0 ? C.good : b.realizedUsd < 0 ? C.bad : C.ink))
@@ -338,12 +333,12 @@ function pnlSection(s: AwaySummary, width: number, now: number): Line[] {
 function signalsSection(s: AwaySummary, width: number, now: number): Line[] {
   const g = s.signals
   const say = (text: string, fg: string = C.dim) => wrap(text, Math.max(10, width - 2)).map((t) => line(`  ${t}`, fg))
-  if (g.state === "reading") return [heading("Your signals on Hacc"), ...say("Reading your rules' and follows' signals from Hacc…"), blank()]
-  if (g.state !== "read") return g.words ? [heading("Your signals on Hacc"), ...say(g.words, g.state === "failed" ? C.bad : C.dim), blank()] : []
+  if (g.state === "reading") return [heading("Your signals on Candle Intelligence"), ...say("Reading your rules' and follows' signals from Candle Intelligence…"), blank()]
+  if (g.state !== "read") return g.words ? [heading("Your signals on Candle Intelligence"), ...say(g.words, g.state === "failed" ? C.bad : C.dim), blank()] : []
   if (!g.count) return []
   const rows = g.newest.map((r) => signalLine(r, width, now))
   const more = g.count - g.newest.length
-  return [heading(`Your signals on Hacc · ${g.count}${g.more ? "+" : ""}`), ...rows, ...(more > 0 ? say(`and ${more}${g.more ? "+" : ""} older: Signals' mine chip shows them`) : []), blank()]
+  return [heading(`Your signals on Candle Intelligence · ${g.count}${g.more ? "+" : ""}`), ...rows, ...(more > 0 ? say(`and ${more}${g.more ? "+" : ""} older: Signals' mine chip shows them`) : []), blank()]
 }
 
 function holdingsSection(s: AwaySummary, width: number, now: number): Line[] {
@@ -379,7 +374,7 @@ export function awayLines(v: AwayView | undefined, opts: { width: number; now: n
     const notRead = [
       ...(s.pnl.state === "failed" && s.pnl.words ? [`P&L: ${s.pnl.words}`] : []),
       ...s.outside.agents.filter((a) => a.state === "failed").map((a) => `${a.agent}'s fills weren't read, so a trade outside the Candle Harness wouldn't show: ${a.words ?? "Candle didn't answer"}`),
-      ...((s.signals.state === "failed" || s.signals.state === "no-key") && s.signals.words ? [`Your signals on Hacc weren't read: ${s.signals.words}`] : []),
+      ...((s.signals.state === "failed" || s.signals.state === "no-key") && s.signals.words ? [`Your signals on Candle Intelligence weren't read: ${s.signals.words}`] : []),
       ...(s.holdings.state === "failed" && s.holdings.words ? [s.holdings.words] : []),
     ]
     return [
@@ -409,7 +404,7 @@ export function awayLines(v: AwayView | undefined, opts: { width: number; now: n
     ...section("Turns that ended", s.counts.turns, s.turns, width, now),
     ...section("Other cards", s.counts.cards, s.cards, width, now),
     ...holdingsSection(s, width, now),
-    ...section("Changes on Hacc and in memory", s.counts.changes, s.changes, width, now),
+    ...section("Changes on Candle Intelligence and in memory", s.counts.changes, s.changes, width, now),
     ...(s.waitingNow ? say(`${plural(s.waitingNow, "card")} waiting for you now, in the agent pane.`, C.look) : []),
   ]
 }

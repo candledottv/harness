@@ -26,8 +26,8 @@
 // context: token names to mints, the action through the input line's own parser (aliases and chains
 // included), and the agent it trades as. Its `expansion` is the line with aliases expanded and names resolved,
 // which means at firing what it meant when saved: it reads again with no names and no aliases.
-import { PATTERNS } from "../core/hacc-tools"
-import { short } from "../core/wallet-names"
+import { PATTERNS } from "./view-topics"
+import { short } from "./wallet-names"
 import { type Command, type CommandContext, parseCommand, tokenOf } from "./commands"
 import { type ChainSlug, EVM_ADDRESS_SOURCE, SOLANA_ADDRESS_SOURCE } from "./chains"
 
@@ -395,7 +395,7 @@ function condition(lead: TriggerLead, t: Token[]): Read<{ when: TriggerWhen; use
 
   // when …
   const first = w(0)
-  if (!first) return no("Say what it waits for: a level, a Hacc pattern, or mine.")
+  if (!first) return no("Say what it waits for: a level, a Candle Intelligence pattern, or mine.")
   const lower = first.toLowerCase()
   if (lower === "mine") {
     if (t[1]?.quoted) {
@@ -438,7 +438,7 @@ function condition(lead: TriggerLead, t: Token[]): Read<{ when: TriggerWhen; use
     return { ok: true, value: { when: { kind: "price", token, op, usd, figure: fig! }, used: 3 } }
   }
   if (second === "<=" || second === ">=" || second === "below" || second === "above") return no(`Use < or >: ${token} < $0.40.`)
-  return no(`A level is ${LEVEL_SHAPES}; a Hacc pattern is one of ${PATTERNS.join(", ")}; or mine, for your personal signals.`)
+  return no(`A level is ${LEVEL_SHAPES}; a Candle Intelligence pattern is one of ${PATTERNS.join(", ")}; or mine, for your personal signals.`)
 }
 
 function tape(pattern: string, t: Token[]): Read<{ when: TriggerWhen; used: number }> {
@@ -467,7 +467,7 @@ function tape(pattern: string, t: Token[]): Read<{ when: TriggerWhen; used: numb
       i += 3
     } else if (key === "group") {
       const g = w(i + 1)
-      if (!g || filters.group !== undefined) return no("A group filter names one Hacc group: group smart_money.")
+      if (!g || filters.group !== undefined) return no("A group filter names one Candle Intelligence group: group smart_money.")
       filters.group = g
       i += 2
     } else if (key === "chain") {
@@ -715,7 +715,7 @@ export function whenWords(w: TriggerWhen): string {
       if (f.minAgeMinutes !== undefined) bits.push(`over ${durationWords(f.minAgeMinutes * 60_000)} old`)
       if (f.group !== undefined) bits.push(`from the group ${f.group}`)
       if (f.chain !== undefined) bits.push(`on ${f.chain === "hood" ? "Hood" : "Solana"}`)
-      return `Hacc's tape shows a ${w.pattern} signal${bits.length ? ` (${bits.join(", ")})` : ""}`
+      return `Candle Intelligence's tape shows a ${w.pattern} signal${bits.length ? ` (${bits.join(", ")})` : ""}`
     }
     case "mine":
       return w.rule !== undefined ? `your rule "${w.rule}" fires` : "one of your personal signals fires"

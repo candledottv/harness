@@ -49,7 +49,6 @@ const status = (over: Partial<StatusView> = {}): StatusView => ({
     { name: "swing", candle: "ready", spentTodayUsd: 3.5, limits: { perTradeUsd: 5, perDayUsd: 20 } },
   ],
   activeAgent: "momentum",
-  mode: "live",
   paused: false,
   exposureUsd: 140,
   pnl: null,
@@ -68,7 +67,7 @@ const card = (cardId: string, title = "BUY 0.1 SOL (≈$15.00) → MOON"): ViewC
   expiresAt: new Date(clock + 60_000).toISOString(),
   side: "buy",
   params: { mint: MOON, side: "buy", amount: "0.1" },
-  display: { title, agent: "momentum", wallet: "WalletFake", mode: "live", expiresAt: new Date(clock + 60_000).toISOString(), mint: MOON, mintLabel: "MOON", price: "MOON $0.63" },
+  display: { title, agent: "momentum", wallet: "WalletFake", expiresAt: new Date(clock + 60_000).toISOString(), mint: MOON, mintLabel: "MOON", price: "MOON $0.63" },
 })
 
 let clock = 1_000_000
@@ -133,11 +132,11 @@ async function attached(over: Partial<StatusView> = {}) {
 test("draws the status bar, the tab bar and the input line from the core's status", async () => {
   await attached()
   const top = frame().split("\n")[0]!
-  for (const s of ["candle", "momentum ▾", "LIVE", "today $12.00 / $50.00", "exposure $140.00", "● 0 cards waiting", "ctrl-x ×2 kill"]) expect(top).toContain(s)
-  expect(frame()).toContain("1 Trade")
+  for (const s of ["candle", "momentum ▾", "today $12.00 / $50.00", "exposure $140.00", "● 0 cards waiting", "ctrl-x ×2 kill"]) expect(top).toContain(s)
+  expect(frame()).toContain("1 Research")
   // The tabs still to come aren't announced.
   expect(frame()).not.toContain("more tabs are coming")
-  expect(frame()).toContain("type a command or ask the agent")
+  expect(frame()).toContain("type a command or ask Quant")
 })
 
 test("a missing P&L or exposure shows —, never 0, and stale prices say how old", async () => {
@@ -180,11 +179,6 @@ test("a config older than the core it attached to says nothing", async () => {
   await start(session, 160, 32, 3_000)
   await input(() => session.push("status", status({ startedAt: 4_000 }), true))
   expect(frame()).not.toContain("config.toml changed")
-})
-
-test("in paper mode the exposure is labelled live, since it's the live wallets'", async () => {
-  await attached({ mode: "paper", exposureUsd: 2 })
-  expect(frame().split("\n")[0]).toContain("live exposure $2.00")
 })
 
 test("before the core answers, the bar says it's connecting", async () => {
@@ -314,7 +308,7 @@ test("too small to draw, Enter approves nothing and typing goes nowhere; the kil
   expect(session.methods()).not.toContain("cards.reject")
   // Back at a size that draws: nothing was typed meanwhile, and an Enter pressed as the window grew approves nothing.
   await input(() => setup!.resize(120, 32))
-  expect(frame()).toContain("type a command or ask")
+  expect(frame()).toContain("type a command")
   clock += 100
   await input(() => setup!.mockInput.pressEnter())
   expect(session.methods()).not.toContain("cards.approve")
@@ -369,50 +363,6 @@ test("a click on the status bar's kill kills at once; paused shows how to resume
   const resume = find(" resume ", 0)
   await input(() => setup!.mockMouse.click(resume.x + 2, 0))
   expect(session.methods()).toContain("resume")
-})
-
-test("switching to live asks once, by click or by typing", async () => {
-  const session = await attached({ mode: "paper" })
-  const at = find("PAPER", 0)
-  await input(() => setup!.mockMouse.click(at.x + 1, 0))
-  expect(frame()).toContain("switch to live?")
-  await input(() => setup!.mockInput.pressKey("y"))
-  expect(session.requests.at(-1)).toEqual({ method: "mode.set", params: { mode: "live" } })
-})
-
-test("the question before live says what a live trade would find missing, with the fix as a chip, and y still switches", async () => {
-  const session = await attached({ mode: "paper", agents: [{ name: "momentum", candle: "ready" }] })
-  // The key was made without the wallet step: it isn't allowed the embedded wallet, and has no other.
-  await input(() => session.push("wallets", { agents: { momentum: { payable: { tee: [], readAt: clock, unreadable: [] }, embeddedWallet: "denied", prefix: "FakeKey1" } }, account: [], boundTo: {} }, true))
-  await input(() => setup!.mockInput.typeText("live"))
-  await input(() => setup!.mockInput.pressEnter())
-  const asked = frame().replace(/[│\s]+/g, " ")
-  expect(asked).toContain("Not ready for a live trade yet:")
-  expect(asked).toContain("momentum can't pay from a wallet yet")
-  expect(asked).toContain("candle keys update FakeKey1 --embedded-wallet allow")
-  expect(asked).toContain("momentum has no limits of its own set here")
-  expect(asked).toContain("y switches to live")
-  // The chip puts the command on the input line, where Enter runs it in the pane; nothing switched.
-  const chip = find(" allow the embedded wallet ")
-  await input(() => setup!.mockMouse.click(chip.x + 2, chip.y))
-  expect(frame()).not.toContain("switch to live?")
-  expect(frame()).toContain("› candle keys update FakeKey1 --embedded-wallet allow")
-  expect(session.methods()).not.toContain("mode.set")
-  // It doesn't block: y switches, as ever.
-  await input(() => setup!.mockInput.pressKey("u", { ctrl: true }))
-  await input(() => setup!.mockInput.typeText("live"))
-  await input(() => setup!.mockInput.pressEnter())
-  await input(() => setup!.mockInput.pressKey("y"))
-  expect(session.requests.at(-1)).toEqual({ method: "mode.set", params: { mode: "live" } })
-})
-
-test("with a wallet allowed and limits set, the question before live adds nothing", async () => {
-  const session = await attached({ mode: "paper" })
-  await input(() => session.push("wallets", { agents: { momentum: { payable: { embedded: { address: "WalletFake", chain: "solana" }, tee: [], readAt: clock, unreadable: [] }, embeddedWallet: "allowed", prefix: "FakeKey1" } }, account: [], boundTo: {} }, true))
-  await input(() => setup!.mockInput.typeText("live"))
-  await input(() => setup!.mockInput.pressEnter())
-  expect(frame()).toContain("switch to live?")
-  expect(frame()).not.toContain("Not ready for a live trade yet")
 })
 
 test("clicking the agent opens the picker; picking one asks the core, and its spend shows", async () => {
@@ -473,7 +423,7 @@ test("a 40×12 terminal shows the too-small message, and a resize mid-render rec
   await input(() => setup!.resize(40, 12))
   expect(frame()).toContain("Too small: 40×12")
   await input(() => setup!.resize(120, 32))
-  expect(frame()).toContain("1 Trade")
+  expect(frame()).toContain("1 Research")
 })
 
 test("ctrl-c twice quits; once on a line with text clears it", async () => {
@@ -491,18 +441,18 @@ test("ctrl-c twice quits; once on a line with text clears it", async () => {
   expect(quit).toBe(true)
 })
 
-test("at 80 columns the bar drops figures, never the agent, the mode or the kill switch", async () => {
+test("at 80 columns the bar drops figures, never the agent or the kill switch", async () => {
   const session = new FakeSession()
   await start(session, 80, 24)
   await input(() => session.push("status", status(), true))
   const top = frame().split("\n")[0]!
-  for (const s of ["momentum ▾", "LIVE", "ctrl-x ×2 kill"]) expect(top).toContain(s)
+  for (const s of ["momentum ▾", "ctrl-x ×2 kill"]) expect(top).toContain(s)
   expect(top).not.toContain("exposure")
 })
 
 test("a click on a tab focuses the tab bar", async () => {
   await attached()
-  const at = find("1 Trade", 1)
+  const at = find("1 Research", 1)
   await input(() => setup!.mockMouse.click(at.x, 1))
   await input(() => setup!.mockInput.pressArrow("down"))
   // Down from the tab bar lands in the body: its border takes the accent (no error, no crash).
@@ -574,13 +524,12 @@ test("a press whose release was lost doesn't turn the next click into a selectio
   // A press on text, a stray move with the button still down, and no release: the terminal lost it.
   await input(() => setup!.mockMouse.pressDown(text.x, text.y))
   await input(() => setup!.mockMouse.moveTo(text.x + 6, text.y))
-  const tab = find("Cockpit", 1)
+  const tab = find("3 Live", 1)
   await input(() => setup!.mockMouse.click(tab.x + 1, tab.y))
   await input(() => setup!.mockMouse.moveTo(0, 20))
   expect(frame()).not.toContain("Selected: ctrl-c or a right-click copies it.")
   expect(setup!.renderer.hasSelection).toBe(false)
-  // The Cockpit, folded to one switched pane at this width.
-  expect(frame()).toContain("◂  token  ▸")
+  expect(frame()).toContain("╭─ Positions")
 })
 
 
@@ -589,12 +538,12 @@ test("a click that carries ctrl, as one straight after a ctrl chord can, still c
   // A plain click on the agent's text, then a click on a tab with ctrl still flagged.
   const text = find("momentum here.")
   await input(() => setup!.mockMouse.click(text.x + 2, text.y))
-  const tab = find("Cockpit", 1)
+  const tab = find("3 Live", 1)
   await input(() => setup!.mockMouse.click(tab.x + 1, tab.y, 0, { modifiers: { ctrl: true } }))
   await input(() => setup!.mockMouse.moveTo(0, 20))
   expect(frame()).not.toContain("Selected:")
   expect(setup!.renderer.hasSelection).toBe(false)
-  expect(frame()).toContain("◂  token  ▸")
+  expect(frame()).toContain("╭─ Positions")
 })
 test("a click on a chip's text selects nothing", async () => {
   await attached()

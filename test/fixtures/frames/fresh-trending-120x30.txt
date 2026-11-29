@@ -1,5 +1,5 @@
- agent-a ▾  PAPER  today $0.00 / $100.00  live exposure $0.00  live P&L 24h —  ● 0 cards waiting         ctrl-x ×2 kill 
- 1 Trade  2 Cockpit  3 Trending  4 Research  5 Bots  6 Build   settings ▾  4 new tabs are ticked off: Sign…  show them  
+ candle  [SOL]|HL  agent-a ▾  today $0.00 / $100.00  exposure $0.00  P&L 24h —                    key ▾  ctrl-x ×2 kill 
+ 1 Research  2 Build  3 Live  4 Trending   settings ▾  6 new tabs are ticked off: Cockpit, Signals, P&L, J…  show them  
                                                                                                                         
 ╭─ New · 4s ago ───────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │  ◂  new  ▸   1/4 · ←/→                                                                                               │
@@ -27,11 +27,11 @@
 │                                                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                                         
-› type a command or ask the agent                                                            ctrl-k palette    ? help   
+› type a command or ask Quant                                                   tab market   ctrl-k palette    ? help   
 
 --- colours ---
-0: 6cb6ff/16263a×11 f6f8fb/2a2f3a×7 ffffff/0e0e10×1 959dab/0e0e10×6 f6f8fb/0e0e10×5 959dab/0e0e10×10 ffffff/0e0e10×2 959dab/0e0e10×14 f6f8fb/0e0e10×5 ffffff/0e0e10×2 959dab/0e0e10×14 ffffff/0e0e10×2 959dab/0e0e10×17 ffffff/0e0e10×8 f2536d/3a1619×16
-1: ffffff/0a0a0a×1 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 6cb6ff/0a0a0a×9 ffffff/0a0a0a×2 f6f8fb/0a0a0a+9×10 ffffff/0a0a0a×2 6cb6ff/0a0a0a×10 ffffff/0a0a0a×2 6cb6ff/0a0a0a×6 ffffff/0a0a0a×2 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×1 f5a524/0a0a0a×33 6cb6ff/16263a×11 ffffff/0a0a0a×1
+0: ffffff/0e0e10×1 32fe9f/0e0e10×6 ffffff/0e0e10×1 6cb6ff/16263a×21 ffffff/0e0e10×1 959dab/0e0e10×6 f6f8fb/0e0e10×5 959dab/0e0e10×10 ffffff/0e0e10×2 959dab/0e0e10×9 f6f8fb/0e0e10×5 ffffff/0e0e10×2 959dab/0e0e10×9 ffffff/0e0e10×19 6cb6ff/16263a×7 f2536d/3a1619×16
+1: ffffff/0a0a0a×1 6cb6ff/0a0a0a×10 ffffff/0a0a0a×2 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 6cb6ff/0a0a0a×6 ffffff/0a0a0a×2 f6f8fb/0a0a0a+9×10 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×1 f5a524/0a0a0a×53 6cb6ff/16263a×11 ffffff/0a0a0a×1
 2: ffffff/0a0a0a×120
 3: 252a33/111113×2 f6f8fb/111113×14 252a33/111113×104
 4: 252a33/111113×1 ffffff/111113×1 6cb6ff/16263a×3 dde2ea/111113×5 6cb6ff/16263a×3 959dab/111113×11 ffffff/111113×95 252a33/111113×1
@@ -59,4 +59,4 @@
 26: 32fe9f/111113×1 ffffff/111113×118 32fe9f/111113×1
 27: 32fe9f/111113×120
 28: 959dab/0a0a0a×1 ffffff/0a0a0a×119
-29: f6f8fb/0e0e10×2 959dab/0e0e10×31 ffffff/0e0e10×59 6cb6ff/16263a×16 959dab/0e0e10×2 6cb6ff/16263a×8 959dab/0e0e10×2
+29: f6f8fb/0e0e10×2 959dab/0e0e10×27 ffffff/0e0e10×51 dde2ea/0e0e10×3 959dab/0e0e10×9 6cb6ff/16263a×16 959dab/0e0e10×2 6cb6ff/16263a×8 959dab/0e0e10×2

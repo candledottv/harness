@@ -8,7 +8,7 @@
 // in its row where the palette is wide enough, and always on the detail line.
 import { usePointer } from "./chip"
 import type { MouseEvent } from "@opentui/core"
-import type { CatalogueEntry } from "../core/cli-catalogue"
+import type { CatalogueEntry } from "../shared/cli-catalogue"
 import { wrap } from "./format"
 import type { PaletteRow } from "./palette-rows"
 import { C, fit, OVERLAY_Z } from "./theme"

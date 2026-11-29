@@ -2,7 +2,7 @@
 // screen: again when its span changes and whenever the `pnl` topic says a book was read, so the chart
 // moves with the figures beside it. Shared by the main view and a popped P&L chart.
 import { useEffect } from "react"
-import type { PnlView } from "../core/pnl"
+import type { PnlView } from "../shared/pnl"
 import type { Session } from "./app"
 import { type PnlSeries, type PnlSpan, SERIES_POINTS, spanFrom } from "./panes/pnl"
 

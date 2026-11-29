@@ -1,4 +1,4 @@
-// harness_history: the asking agent's own past turns, cards and paper trades, with filters
+// harness_history: the asking agent's own past turns and cards, with filters
 // by date, token and words, newest first within the 16 KB budget, and never another agent's rows.
 import { describe, expect, test } from "bun:test"
 import { replayNote } from "./hacc-changes"
@@ -7,14 +7,16 @@ import type { JournalRow } from "./journal"
 
 const MINT = "So11111111111111111111111111111111111111112"
 let seq = 0
-const row = (at: string, type: string, extra: Record<string, unknown>): JournalRow => ({ seq: ++seq, at, type, mode: "live", ...extra }) as unknown as JournalRow
+const row = (at: string, type: string, extra: Record<string, unknown>): JournalRow => ({ seq: ++seq, at, type, ...extra }) as unknown as JournalRow
 
 const rows: JournalRow[] = [
   row("2026-10-20T10:00:00.000Z", "agent.turn", { agent: "momentum", turnId: "t1", user: "what's moving?", reply: "Three tokens on the tape.", tools: ["hacc_signals {} → ok"], outcome: "done", engine: "claude-code" }),
   row("2026-10-20T10:01:00.000Z", "card.created", { agent: "momentum", cardId: "c1", opId: "o1", role: "harness", tool: "candle_trade", title: "Buy 0.1 SOL of MOON", mint: MINT, side: "buy", wallet: "embedded" }),
   row("2026-10-20T10:01:05.000Z", "card.approved", { agent: "momentum", cardId: "c1", opId: "o1" }),
   row("2026-10-20T10:01:09.000Z", "operation.succeeded", { agent: "momentum", opId: "o1" }),
-  row("2026-10-21T09:00:00.000Z", "paper.call", { agent: "momentum", mode: "paper", role: "view", tool: "candle_trade", args: { mint: MINT, side: "sell", percent: 50 }, isError: false, answer: '{"ok":true}' }),
+  row("2026-10-21T09:00:00.000Z", "card.created", { agent: "momentum", cardId: "c3", opId: "o3", role: "view", tool: "candle_trade", title: "Sell 50% of MOON", mint: MINT, side: "sell", wallet: "embedded" }),
+  row("2026-10-21T09:00:01.000Z", "card.approved", { agent: "momentum", cardId: "c3", opId: "o3", how: "inside-limits" }),
+  row("2026-10-21T09:00:05.000Z", "operation.succeeded", { agent: "momentum", opId: "o3" }),
   row("2026-10-21T09:05:00.000Z", "card.created", { agent: "momentum", cardId: "c2", opId: "o2", role: "harness", tool: "candle_swap", title: "Swap 5 USDC for SOL" }),
   row("2026-10-21T09:06:00.000Z", "card.rejected", { agent: "momentum", cardId: "c2", opId: "o2" }),
   row("2026-10-21T11:00:00.000Z", "agent.turn", { agent: "swing", turnId: "t2", user: "swing's private question", reply: "swing's answer", tools: [], outcome: "done" }),
@@ -28,12 +30,12 @@ const call = (args: Record<string, unknown>, agent = "momentum") => {
 }
 
 describe("harness_history", () => {
-  test("the agent's own turns, cards with how they ended, and paper trades, newest first", () => {
+  test("the agent's own turns and cards with how they ended, newest first", () => {
     const items = call({}).items
-    expect(items.map((i) => i.kind)).toEqual(["turn", "card", "paper", "card", "turn"])
+    expect(items.map((i) => i.kind)).toEqual(["turn", "card", "card", "card", "turn"])
     expect(items[0]).toMatchObject({ person: "sell half of MOON", you: "I've proposed the sell.", ended: "cancelled" })
     expect(items[1]).toMatchObject({ title: "Swap 5 USDC for SOL", state: "rejected", by: "you" })
-    expect(items[2]).toMatchObject({ kind: "paper", by: "the person, typed", side: "sell", percent: 50, state: "filled on paper" })
+    expect(items[2]).toMatchObject({ kind: "card", by: "the person, typed", side: "sell", title: "Sell 50% of MOON", state: "succeeded", ran: "without a card, inside its wallet's limits" })
     expect(items[3]).toMatchObject({ title: "Buy 0.1 SOL of MOON", mint: MINT, state: "succeeded" })
     expect(items[4]).toMatchObject({ tools: ["hacc_signals {} → ok"], engine: "claude-code" })
   })
@@ -52,14 +54,14 @@ describe("harness_history", () => {
     }
     expect(call({ date: day("2026-10-20T10:00:00.000Z") }).items.map((i) => i.kind)).toEqual(["card", "turn"])
     expect(call({ date: `${day("2026-10-20T10:00:00.000Z")}..${day("2026-10-21T09:06:00.000Z")}` }).items).toHaveLength(4)
-    expect(call({ token: "moon" }).items.map((i) => i.kind)).toEqual(["turn", "card"])
-    expect(call({ token: MINT }).items.map((i) => i.kind)).toEqual(["paper", "card"])
+    expect(call({ token: "moon" }).items.map((i) => i.kind)).toEqual(["turn", "card", "card"])
+    expect(call({ token: MINT }).items.map((i) => i.kind)).toEqual(["card", "card"])
     expect(call({ text: "TAPE three" }).items).toHaveLength(1)
     expect(call({ text: "nothing like this" })).toMatchObject({ items: [], found: "Nothing matched." })
     const newest = call({ limit: 2 })
     expect(newest.items).toHaveLength(2)
     const older = call({ before: newest.items[1]!.seq as number })
-    expect(older.items.map((i) => i.kind)).toEqual(["paper", "card", "turn"])
+    expect(older.items.map((i) => i.kind)).toEqual(["card", "card", "turn"])
     for (const date of ["yesterday", "2026-10", "2026-10-20..soon", 5]) expect(historyCall(rows, "momentum", { date })).toMatchObject({ ok: false, code: "INVALID_ARGS" })
     expect(historyCall(rows, "momentum", { token: "  " })).toMatchObject({ ok: false, code: "INVALID_ARGS" })
   })
@@ -122,12 +124,14 @@ describe("harness_history since the last session", () => {
       row("2026-11-06T09:00:00.000Z", "card.created", { agent: "momentum", cardId: "b1", opId: "ob1", role: "core", bot: "conf", botAct: "exit", botPosition: "op_1", botReason: "stop_loss", tool: "candle_trade", title: "Sell 100 MOON", mint: MINT, side: "sell" }),
       row("2026-11-06T09:00:00.100Z", "card.approved", { agent: "momentum", cardId: "b1", opId: "ob1", how: "bot-exit" }),
       row("2026-11-06T09:00:04.000Z", "operation.succeeded", { agent: "momentum", opId: "ob1" }),
-      row("2026-11-06T09:10:00.000Z", "paper.call", { agent: "momentum", mode: "paper", role: "core", bot: "conf", botAct: "entry", botSignal: 4, tool: "candle_trade", args: { mint: MINT, side: "buy" }, isError: false }),
+      row("2026-11-06T09:10:00.000Z", "card.created", { agent: "momentum", cardId: "b2", opId: "ob2", role: "core", bot: "conf", botAct: "entry", botSignal: 4, tool: "candle_trade", title: "Buy 100 MOON", mint: MINT, side: "buy" }),
+      row("2026-11-06T09:10:00.100Z", "card.approved", { agent: "momentum", cardId: "b2", opId: "ob2", how: "inside-limits" }),
+      row("2026-11-06T09:10:04.000Z", "operation.succeeded", { agent: "momentum", opId: "ob2" }),
     ]
     const r = historyCall(bot, "momentum", {})
     if (!r.ok) throw new Error(r.message)
-    const [paper, sell] = (r.body as { items: Record<string, unknown>[] }).items
-    expect(paper).toMatchObject({ kind: "paper", by: 'your rules bot "conf", buying on its own', bot: "conf", botTrade: "entry" })
+    const [buy, sell] = (r.body as { items: Record<string, unknown>[] }).items
+    expect(buy).toMatchObject({ kind: "card", by: 'your rules bot "conf", buying on its own', bot: "conf", botTrade: "entry", state: "succeeded", ran: "without a card, inside its wallet's limits" })
     expect(sell).toMatchObject({ kind: "card", by: 'your rules bot "conf", selling on its own', bot: "conf", botTrade: "exit: stop loss", state: "succeeded", ran: "without a card, as its bot's exit" })
   })
 
@@ -178,7 +182,7 @@ describe("replays in harness_history and the next turn's note", () => {
     const note = replayNote(replayRows, "momentum", Date.parse("2026-11-03T13:55:00.000Z"))!
     expect(note).toContain("- Replay 211 failed at 13:44 UTC: hard timeout after 600s.")
     expect(note).toContain("- Replay 212 finished at 13:50 UTC: fail, 173 trades, P&L -$39.80, drawdown 41.3%. Read it with hacc_lab, view replay, id 212.")
-    expect(note).toContain("- Replay 213 is still running on Hacc (started 13:51 UTC).")
+    expect(note).toContain("- Replay 213 is still running on Candle Intelligence (started 13:51 UTC).")
     expect(replayNote(replayRows, "swing", Date.parse("2026-11-03T13:55:00.000Z"))).toBeUndefined()
     // Once a turn has ended after them, they aren't said again; a replay long past Hacc's stop isn't running.
     const after = [...replayRows, row("2026-11-03T14:00:00.000Z", "agent.turn", { agent: "momentum", turnId: "t10", user: "ok", reply: "ok", tools: [], outcome: "done" })]

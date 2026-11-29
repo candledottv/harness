@@ -35,7 +35,7 @@ export const PANE_IDS = [
   // Rules bots: the list, and the picked bot in full.
   "bots",
   "bot",
-  // The Build tab: the person's own coding harness in a terminal, the bots folder beside it, and the paper test running.
+  // The Build tab: the person's own coding harness in a terminal, the bots folder beside it, and the test run.
   "build",
   "build-folder",
   "build-test",

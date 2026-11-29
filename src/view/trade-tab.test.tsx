@@ -25,9 +25,9 @@ class FakeSession implements Session {
   private listeners: ((e: CoreEventParams) => void)[] = []
   private seq = 0
   async request<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
-    // The view saying it was used is counted apart: it carries no change.
-    if (method === "view.active") {
-      this.used++
+    // The view saying it was used or reading initial workspace state is counted apart: it carries no change.
+    if (method === "view.active" || method === "workspace.get") {
+      if (method === "view.active") this.used++
       return {} as T
     }
     this.requests.push({ method, params })
@@ -51,7 +51,6 @@ const status = (over: Partial<StatusView> = {}): StatusView => ({
     { name: "swing", candle: "ready", spentTodayUsd: 0, limits: { perTradeUsd: 10, perDayUsd: 50 } },
   ],
   activeAgent: "momentum",
-  mode: "live",
   paused: false,
   exposureUsd: 140,
   pnl: null,
@@ -69,14 +68,13 @@ const card = (cardId: string, over: Partial<ViewCard> = {}, display: Partial<Vie
   expiresAt: new Date(clock + 60_000).toISOString(),
   side: "buy",
   params: { mint: MOON, side: "buy", amount: "0.1" },
-  display: { title: "BUY 0.1 SOL (≈$15.00) → MOON", agent: "momentum", wallet: W, mode: "live", expiresAt: new Date(clock + 60_000).toISOString(), mint: MOON, mintLabel: "MOON", price: "MOON $0.63", why: "momentum on the 5m", ...display },
+  display: { title: "BUY 0.1 SOL (≈$15.00) → MOON", agent: "momentum", wallet: W, expiresAt: new Date(clock + 60_000).toISOString(), mint: MOON, mintLabel: "MOON", price: "MOON $0.63", why: "momentum on the 5m", ...display },
   ...over,
 })
 const portfolio = (over: Partial<PortfolioView> = {}): PortfolioView => ({
   readAt: clock - 3_000,
   wallets: [{ address: W, chain: "solana" as const, kind: "embedded", agents: ["momentum", "swing"], nativeSymbol: "SOL", native: { amount: 2, usd: 300 }, tokens: [{ mint: MOON, symbol: "MOON", amount: 12345.678901, usd: 7777.78, buyers: ["swing"] }] }],
   readOnly: [],
-  paper: {},
   deposit: W,
   ...over,
 })
@@ -119,6 +117,9 @@ async function attached(over: Partial<StatusView> = {}, width = 140, height = 40
   setup = await testRender(<App session={session} onQuit={() => {}} now={() => clock} tickMs={0} />, { width, height, exitOnCtrlC: false })
   await setup.renderOnce()
   await input(() => session.push("status", status(over), true))
+  await input(() => setup!.mockInput.pressArrow("up"))
+  await input(() => setup!.mockInput.pressKey("3"))
+  await input(() => setup!.mockInput.pressArrow("down"))
   return session
 }
 
@@ -280,13 +281,6 @@ test("ctrl-f, a pane's border label or the agent menu show the active agent only
   all()
 })
 
-test("paper mode: the positions pane shows this Candle Harness's paper books", async () => {
-  const session = await attached({ mode: "paper" })
-  await input(() => session.push("portfolio", portfolio({ paper: { swing: [{ mint: MOON, symbol: "MOON", tokens: 2.38, buys: 1, sells: 0 }] } })))
-  expect(frame()).toContain("Positions · paper")
-  expect(frame()).toContain("paper, at the quoted price")
-})
-
 test("narrow: one side pane, switched with ←/→ or a click on its arrows", async () => {
   const session = await attached({}, 80, 24)
   await input(() => session.push("portfolio", portfolio()))
@@ -355,7 +349,7 @@ for (const [width, height] of [
     const f = frame()
     expect(f).toContain("BUY 0.04 SOL of MOON")
     // Cut to the pane when narrow, never run off it.
-    expect(f).toContain(width >= 100 ? "momentum · pays from tee-one (TEE · TeeF…1111) · live · Moon…1111" : "momentum · tee-one (TEE)")
+    expect(f).toContain(width >= 100 ? "momentum · pays from tee-one (TEE · TeeF…1111) · Moon…1111" : "momentum · tee-one (TEE)")
     // The token's short address ends the line at every width.
     expect(f).toContain("· Moon…1111")
     expect(f).toContain("⏎ approve")

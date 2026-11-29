@@ -44,7 +44,7 @@ async function core(opts: Parameters<typeof startTestCore>[0] = {}) {
   const view = await c.view()
   await view.request("subscribe", { topics: ["bots"] })
   // The plan is read before bots are open.
-  const probe: CodeBotProposal = { name: "probe", run: { agent: "momentum", wallet: "embedded", mode: "paper", folder: FOLDER, command: ["bun", "run", "bot.ts"], perTradeUsd: 2, perDayUsd: 5, maxOpen: 2 } }
+  const probe: CodeBotProposal = { name: "probe", run: { agent: "momentum", wallet: "embedded", folder: FOLDER, command: ["bun", "run", "bot.ts"], perTradeUsd: 2, perDayUsd: 5, maxOpen: 2 } }
   await until(() => {
     try {
       c.core.codeBots.check(probe, "momentum")
@@ -91,7 +91,7 @@ test("only the main view opens one, for an agent with a key", async () => {
   expect(codeOf(await doctor.request("build.open", { agent: "momentum" }))).toBe("OBSERVER")
 })
 
-test("a paper test run: its own token, on paper while the core is live, never in bots.toml or supervised; the pane's close ends it and revokes both tokens", async () => {
+test("a dry test run: its own token, validates without placing orders, never in bots.toml or supervised; the pane's close ends it and revokes both tokens", async () => {
   const { c, view } = await core()
   const { build, tokenId } = await opened(c, view)
   const started = result<{ name: string; token: string; endsAt: string; figures: string }>(await build.request("build.test", { folder: FOLDER, command: ["bun", "run", "bot.ts"], perTradeUsd: 2 }))
@@ -103,9 +103,10 @@ test("a paper test run: its own token, on paper while the core is live, never in
 
   const { client: bot, response } = await c.hello(started.token)
   expect(response.error).toBeUndefined()
-  const bought = result(await bot.request("bot.buy", { request: rid(), mint: MOON, amountUsd: 1.5 }))
-  expect(bought).toMatchObject({ state: "filled", usd: 1.5 })
-  expect(trades(c.p).at(-1)!.args).toMatchObject({ mint: MOON, side: "buy", paper: true })
+  const bought = result<{ state: string; code?: string; usd?: number; words?: string }>(await bot.request("bot.buy", { request: rid(), mint: MOON, amountUsd: 1.5 }))
+  expect(bought).toMatchObject({ state: "refused", code: "DRY_TEST", usd: 1.5 })
+  expect(bought.words).toContain("no orders executed")
+  expect(trades(c.p)).toHaveLength(0)
   // Held to its test's figures, as any code bot is to its card's.
   expect(codeOf(await bot.request("bot.buy", { request: rid(), mint: MOON, amountUsd: 3 }))).toBe("FIGURE_TRADE")
 
@@ -194,7 +195,7 @@ test("a bots folder or code bot folder that is /, the home or above it, or the C
   try {
     for (const folder of ["/", home, dirname(home), c.p.configDir, research, join(research, "quant"), c.p.stateDir, join(link, "bots")]) {
       expect(codeOf(await view.request("build.prefs", { set: { folder } }))).toBe("INVALID_PARAMS")
-      const p: CodeBotProposal = { name: "s3", run: { agent: "momentum", wallet: "embedded", mode: "paper", folder, command: ["bun", "run", "bot.ts"], perTradeUsd: 2, perDayUsd: 5, maxOpen: 2 } }
+      const p: CodeBotProposal = { name: "s3", run: { agent: "momentum", wallet: "embedded", folder, command: ["bun", "run", "bot.ts"], perTradeUsd: 2, perDayUsd: 5, maxOpen: 2 } }
       expect(() => c.core.codeBots.check(p, "momentum")).toThrow(/Candle Harness's own folder|home folder|the whole disk/)
     }
     // A folder of its own inside the home is fine.
@@ -208,7 +209,7 @@ test("a bots folder or code bot folder that is /, the home or above it, or the C
   }
 })
 
-test("stop test: the view whose pane started a paper test ends it; another view can't", async () => {
+test("stop test: the view whose pane started a dry test ends it; another view can't", async () => {
   const { c, view } = await core()
   const { build } = await opened(c, view)
   const started = result<{ name: string }>(await build.request("build.test", { folder: FOLDER, command: ["bun", "run", "bot.ts"] }))
@@ -218,55 +219,28 @@ test("stop test: the view whose pane started a paper test ends it; another view 
   expect(result<{ ended: boolean }>(await view.request("build.endTest", { name: started.name }))).toEqual({ ended: false })
 })
 
-test("a paper test's held exits sell while it runs; what it holds when it ends stays open in its agent's paper book, the test's and no bot's", async () => {
-  let skew = 0
-  const clock = {
-    now: () => Date.now() + skew,
-    schedule: (run: () => void, ms: number) => {
-      const t = setTimeout(run, ms)
-      return () => clearTimeout(t)
-    },
-  }
-  const { c, view } = await core({ triggerClock: clock })
-  const moonAt = (usd: number) => {
-    const file = join(candleConfigDir(c.p.stateDir, "momentum"), "fake-candle.json")
-    const was = existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>) : {}
-    writeFileSync(file, JSON.stringify({ ...was, markets: [{ mint: MOON, symbol: "MOON", priceUsd: usd }] }))
-  }
-  const beat = async () => {
-    skew += 5_000
-    await c.core.watchBeat()
-  }
+test("a dry test validates buys and swaps without opening positions or calling trade execution, and records its end", async () => {
+  const { c, view } = await core()
   const { build } = await opened(c, view)
   const started = result<{ name: string; token: string }>(await build.request("build.test", { folder: FOLDER, command: ["bun", "run", "bot.ts"] }))
-  await until(() => (lastOf<BotsTopic>(view, "bots")?.tests ?? []).some((t) => t.afterEnd.includes("momentum's paper book")))
+  await until(() => (lastOf<BotsTopic>(view, "bots")?.tests ?? []).some((t) => t.name === started.name && t.afterEnd.length > 0))
   const { client: bot } = await c.hello(started.token)
-  moonAt(1)
-  result(await bot.request("bot.buy", { request: rid(), mint: MOON, amountUsd: 1, exits: { stop_loss_pct: 40 } }))
-  await until(() => c.core.botExits.tokens().includes(MOON))
-  moonAt(0.0001)
-  await beat()
-  await until(() => trades(c.p).filter((t) => t.args.side === "sell").length === 1)
-  expect(c.core.journal.rows().find((r) => r.type === "bot.exiting")).toMatchObject({ name: started.name, reason: "stop_loss", botMode: "paper" })
-
-  // A second buy, held when the test ends: left open, said so, and kept apart from any bot's own.
-  moonAt(1)
-  result(await bot.request("bot.buy", { request: rid(), mint: MOON, amountUsd: 1 }))
+  const dryBuy = result(await bot.request("bot.buy", { request: rid(), mint: MOON, amountUsd: 1, exits: { stop_loss_pct: 40 } }))
+  expect(dryBuy).toMatchObject({ state: "refused", code: "DRY_TEST", mint: MOON, usd: 1 })
+  const drySwap = result(await bot.request("bot.swap", { request: rid(), from: "SOL", to: "USDC", amount: "0.1" }))
+  expect(drySwap).toMatchObject({ state: "refused", code: "DRY_TEST" })
+  expect(trades(c.p)).toHaveLength(0)
+  expect(result<{ positions: unknown[] }>(await bot.request("bot.positions", {})).positions).toHaveLength(0)
   const ended = result<{ ended: boolean; said: string }>(await build.request("build.testEnd", { name: started.name }))
-  expect(ended.said).toContain("Its paper position stays open in momentum's paper book: the test's, not counted as any bot's.")
-  expect(trades(c.p).filter((t) => t.args.side === "sell")).toHaveLength(1)
-  await until(() => (lastOf<BotsTopic>(view, "bots")?.testsEnded ?? []).some((t) => t.name === started.name && t.open === 1))
-  const { client: harness } = await c.harness(view)
-  const r = await harness.request("tools.call", { name: "harness_bots", args: { action: "read" } })
-  const read = JSON.parse((r.result as { content: { text: string }[] }).content[0]!.text) as { testsLeftOpen?: { note: string; positions: { test: string; agent: string; token: string }[] } }
-  expect(read.testsLeftOpen?.positions).toEqual([expect.objectContaining({ test: started.name, agent: "momentum", token: "MOON" })])
-  expect(read.testsLeftOpen?.note).toContain("not any bot's")
+  expect(ended.ended).toBe(true)
+  expect(ended.said).toContain('The dry test run "test:momentum" ended')
+  await until(() => (lastOf<BotsTopic>(view, "bots")?.testsEnded ?? []).some((t) => t.name === started.name))
 })
 
 test("a code bot's card waiting for the person is on the bots topic by its folder, and leaves it once pressed", async () => {
   const { c, view } = await core()
   const { build } = await opened(c, view)
-  const proposed = result<{ cardId: string }>(await build.request("bots.proposeCode", { name: "momentum-bot", wallet: "embedded", mode: "paper", folder: FOLDER, command: ["bun", "run", "bot.ts"], perTradeUsd: 2, perDayUsd: 5, maxOpen: 2 }))
+  const proposed = result<{ cardId: string }>(await build.request("bots.proposeCode", { name: "momentum-bot", wallet: "embedded", folder: FOLDER, command: ["bun", "run", "bot.ts"], perTradeUsd: 2, perDayUsd: 5, maxOpen: 2 }))
   await until(() => (lastOf<BotsTopic>(view, "bots")?.codeCards ?? []).some((x) => x.cardId === proposed.cardId && x.folder === FOLDER && x.name === "momentum-bot" && !x.change))
   const card = c.core.cards.get(proposed.cardId)!
   await view.request("cards.approve", { cardId: card.cardId, cardHash: card.cardHash, how: "enter" })
@@ -274,52 +248,7 @@ test("a code bot's card waiting for the person is on the bots topic by its folde
   await until(() => (lastOf<BotsTopic>(view, "bots")?.codeCards ?? []).length === 0 && (lastOf<BotsTopic>(view, "bots")?.code ?? []).some((b) => b.name === "momentum-bot"))
 })
 
-test("a test run that ends with a request Candle never answered says so, and lets it go: the next test's open figure is its own", async () => {
-  const { c, view } = await core()
-  const { build } = await opened(c, view)
-  const scriptFile = join(candleConfigDir(c.p.stateDir, "momentum"), "fake-candle.json")
-  const was = existsSync(scriptFile) ? (JSON.parse(readFileSync(scriptFile, "utf8")) as Record<string, unknown>) : {}
-  writeFileSync(scriptFile, JSON.stringify({ ...was, tools: { candle_trade: "hang" } }))
-  const first = result<{ name: string; token: string }>(await build.request("build.test", { folder: FOLDER, command: ["bun", "run", "bot.ts"], maxOpen: 1 }))
-  const { client: bot } = await c.hello(first.token)
-  const hung = rid()
-  // Candle never answers it: the call is left waiting, as a paper buy did on a Mac.
-  void bot.request("bot.buy", { request: hung, mint: MOON, amountUsd: 1 }).catch(() => {})
-  await until(() => c.core.journal.rows().some((r) => r.type === "bot.request" && r.request === hung))
-  const ended = result<{ said: string }>(await build.request("build.testEnd", { name: first.name }))
-  expect(ended.said).toContain("Its buy of MOON had no answer yet: let go, so it holds nothing open.")
-  expect(c.core.journal.rows().find((r) => r.type === "bot.request_ended" && r.request === hung)).toMatchObject({ outcome: "lost" })
-
-  // The next test of the same folder: its one open slot is free.
-  writeFileSync(scriptFile, JSON.stringify({ ...was, tools: {} }))
-  const second = result<{ token: string }>(await build.request("build.test", { folder: FOLDER, command: ["bun", "run", "bot.ts"], maxOpen: 1 }))
-  const { client: again } = await c.hello(second.token)
-  expect(result(await again.request("bot.buy", { request: rid(), mint: MOON, amountUsd: 1 }))).toMatchObject({ state: "filled" })
-})
-
-test("a new test of a folder counts its figures from its own start: what the last test left open, and spent, isn't this run's", async () => {
-  const { c, view } = await core()
-  const { build } = await opened(c, view)
-  const ask = { folder: FOLDER, command: ["bun", "run", "bot.ts"], maxOpen: 1, perTradeUsd: 1, perDayUsd: 1 }
-  const first = result<{ name: string; token: string }>(await build.request("build.test", ask))
-  const { client: bot } = await c.hello(first.token)
-  expect(result(await bot.request("bot.buy", { request: rid(), mint: MOON, amountUsd: 1 }))).toMatchObject({ state: "filled" })
-  // Within the run, its figures hold as ever.
-  expect(codeOf(await bot.request("bot.buy", { request: rid(), mint: MOON, amountUsd: 1 }))).toBe("FIGURE_DAY")
-  const ended = result<{ said: string }>(await build.request("build.testEnd", { name: first.name }))
-  expect(ended.said).toContain("Its paper position stays open")
-  await Bun.sleep(5)
-
-  const second = result<{ token: string }>(await build.request("build.test", ask))
-  const { client: again } = await c.hello(second.token)
-  // The earlier run's position is still open under the test's name, and still its to sell.
-  expect(result<{ positions: unknown[] }>(await again.request("bot.positions", {})).positions).toHaveLength(1)
-  expect(result(await again.request("bot.buy", { request: rid(), mint: MOON, amountUsd: 1 }))).toMatchObject({ state: "filled" })
-  // And this run's own figures hold from there.
-  expect(codeOf(await again.request("bot.buy", { request: rid(), mint: MOON, amountUsd: 1 }))).toBe("FIGURE_DAY")
-})
-
-test("a paper test's token is never written to the token file, and still connects while the test runs", async () => {
+test("a dry test's token is never written to the token file, and still connects while the test runs", async () => {
   const { c, view } = await core()
   const { build } = await opened(c, view)
   const started = result<{ name: string; token: string }>(await build.request("build.test", { folder: FOLDER, command: ["bun", "run", "bot.ts"] }))
@@ -333,7 +262,7 @@ test("a paper test's token is never written to the token file, and still connect
 test("a Build pane reads the log of its own agent's bots only", async () => {
   const { c, view } = await core()
   const { build } = await opened(c, view)
-  const proposed = result<{ cardId: string }>(await build.request("bots.proposeCode", { name: "grid", wallet: "embedded", mode: "paper", folder: FOLDER, command: ["bun", "run", "bot.ts"], perTradeUsd: 2, perDayUsd: 5, maxOpen: 2 }))
+  const proposed = result<{ cardId: string }>(await build.request("bots.proposeCode", { name: "grid", wallet: "embedded", folder: FOLDER, command: ["bun", "run", "bot.ts"], perTradeUsd: 2, perDayUsd: 5, maxOpen: 2 }))
   const card = c.core.cards.get(proposed.cardId)!
   await view.request("cards.approve", { cardId: card.cardId, cardHash: card.cardHash, how: "enter" })
   await until(() => c.core.operations.get(card.opId)?.state === "succeeded")
@@ -350,7 +279,7 @@ test("a Build pane reads the log of its own agent's bots only", async () => {
 test("a Build pane's commands, each on a connection of its own, are one proposer: five open cards at most, and one for a bot's name", async () => {
   const { c, view } = await core()
   const o = await opened(c, view)
-  const settings = { wallet: "embedded", mode: "paper", folder: FOLDER, command: ["bun", "run", "bot.ts"], perTradeUsd: 2, perDayUsd: 5, maxOpen: 2 }
+  const settings = { wallet: "embedded", folder: FOLDER, command: ["bun", "run", "bot.ts"], perTradeUsd: 2, perDayUsd: 5, maxOpen: 2 }
   const fresh = async () => (await c.hello(o.token)).client
   const open = () => c.core.cards.list().filter((x) => x.state === "awaiting_approval")
   // The same name proposed again with other figures takes the place of its card; the same settings again are that card.

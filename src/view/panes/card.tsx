@@ -1,8 +1,8 @@
 // The card, inline in the agent pane. An open card is its decision in three lines, and `ctrl-o` holds the
 // rest:
 //   1. what was asked, then roughly what comes back, and the expiry;
-//   2. who, the wallet that pays (a TEE wallet by label and short address), and the mode (and who
-//      shares the wallet, on a sell);
+//   2. who, the wallet that pays (a TEE wallet by label and short address), and who
+//      shares the wallet, on a sell;
 //   3. why, on one line;
 // then, for Candle's MCP cards, the dry run's preview on one line and whether it's public; the limits line,
 // only near a limit, any warning to read first, and the actions as chips. Approving is one key press: ⏎
@@ -10,13 +10,12 @@
 // to one line saying what happened; an expired one offers a re-quote and never approves.
 import { ranWithoutCard } from "../../shared/approved-how"
 import { amount, wrap } from "../format"
-import { doneWord, notFollowedFurther, PAPER_CLOSED_WORDS } from "../../core/trade-log"
-import { tookWords } from "../../core/journal-query"
+import { doneWord, notFollowedFurther, tookWords } from "../../shared/view-topics"
 import { paneNext, paneWords, type ViewCard, type ViewOperation } from "../store"
 import { C, fit, money, shortDuration } from "../theme"
 import { chip, type Line, type Seg } from "./lines"
 import { BACKTEST_DIFFERS_SHORT } from "../../shared/definition-words"
-import { short } from "../../core/wallet-names"
+import { short } from "../../shared/wallet-names"
 import { chainName } from "../../shared/chains"
 
 // How a card was approved is shown: an Enter pressed by reflex once approved two cards as they arrived, and
@@ -110,7 +109,7 @@ function botBox(b: NonNullable<ViewCard["display"]["botCard"]>, warning: string 
   if (b.parts) return [...out, ...botParts(b, b.parts, warning, fills, room, row, tight)]
   const asks = b.runs.kind === "asks"
   const edge = asks ? C.look : C.edge
-  const title = b.runs.kind === "paper" ? "on paper" : asks ? "its buys ask you each time" : b.runs.kind === "own" ? "runs on its own" : "how it trades"
+  const title = asks ? "its buys ask you each time" : b.runs.kind === "own" ? "runs on its own" : "how it trades"
   const inner = Math.max(6, room - 4)
   const boxRow = (segs: Seg[]): Line => {
     const used = cells(segs)
@@ -118,7 +117,7 @@ function botBox(b: NonNullable<ViewCard["display"]["botCard"]>, warning: string 
   }
   out.push(row([{ text: "╭─ ", fg: edge }, { text: fit(title, room - 6), fg: asks ? C.look : C.hi }, { text: ` ${"─".repeat(Math.max(0, room - 5 - Math.min(title.length, room - 6)))}╮`, fg: edge }]))
   // The box's title says the kind: the words after it say the rest.
-  const entries = b.runs.entries.replace(/^(On paper|Runs on its own|Its buys ask you each time): /, "")
+  const entries = b.runs.entries.replace(/^(Runs on its own|Its buys ask you each time): /, "")
   out.push(...wrapped(wrap(`${entries[0]!.toUpperCase()}${entries.slice(1)}`, inner), (l) => boxRow([{ text: l, fg: C.ink }])))
   if (b.runs.exits) out.push(...wrapped(wrap(b.runs.exits, inner), (l) => boxRow([{ text: l, fg: C.ink }])))
   out.push(...wrapped(wrap(b.worst, inner), (l) => boxRow([{ text: l, fg: C.dim }])))
@@ -127,7 +126,7 @@ function botBox(b: NonNullable<ViewCard["display"]["botCard"]>, warning: string 
   out.push(row([{ text: `╰${"─".repeat(Math.max(0, room - 2))}╯`, fg: edge }]))
   if (b.from) out.push(...wrapped(wrap(b.from, room), (l) => row([{ text: l, fg: C.dim }])))
   if (b.backtest) out.push(...wrapped(wrap(b.backtest, room), (l) => row([{ text: l, fg: C.dim }])))
-  if (b.mode === "live" && b.differs) out.push(...wrapped(wrap(b.differs, room), (l) => row([{ text: l, fg: C.dim }])))
+  if (b.differs) out.push(...wrapped(wrap(b.differs, room), (l) => row([{ text: l, fg: C.dim }])))
   return out
 }
 
@@ -143,7 +142,7 @@ function botParts(b: NonNullable<ViewCard["display"]["botCard"]>, parts: { buys:
   const out: Line[] = []
   const asks = b.runs.kind === "asks"
   const edge = asks ? C.look : C.edge
-  const title = b.runs.kind === "paper" ? "on paper" : asks ? "its buys ask you each time" : b.runs.kind === "own" ? "runs on its own" : "how it trades"
+  const title = asks ? "its buys ask you each time" : b.runs.kind === "own" ? "runs on its own" : "how it trades"
   const inner = Math.max(6, room - 4)
   const boxRow = (segs: Seg[]): Line => {
     const used = cells(segs)
@@ -173,8 +172,8 @@ function botParts(b: NonNullable<ViewCard["display"]["botCard"]>, parts: { buys:
   if (b.code) return [...out, ...(tight ? [row([{ text: fit(b.code.holds, room), fg: C.dim }])] : wrapped(wrap(b.code.holds, room), (l) => row([{ text: l, fg: C.dim }])))]
   if (tight) return [...out, row([{ text: "backtest".padEnd(10), fg: C.dim }, { text: fit(parts.tested, Math.max(6, room - 10)), fg: C.dim }])]
   out.push(...wrapped(wrap(parts.tested, Math.max(6, room - 10)), (l, i) => row([{ text: (i === 0 ? "backtest" : "").padEnd(10), fg: C.dim }, { text: l, fg: C.dim }])))
-  // A live bot's card says, under its backtest, how a live run differs from it, short; a paper bot's keeps it in details.
-  if (b.mode === "live" && b.differs)
+  // A live bot's card says, under its backtest, how a live run differs from it, short.
+  if (b.differs)
     for (const l of wrapped(wrap(BACKTEST_DIFFERS_SHORT, Math.max(6, room - 10)), (l) => row([{ text: "".padEnd(10), fg: C.dim }, { text: l, fg: C.dim }]))) {
       FIRST_TO_GO.add(l)
       out.push(l)
@@ -209,9 +208,9 @@ function openLines(card: ViewCard, opts: { now: number; focused: boolean; width:
   if (figures && !together) out.push(row([{ text: fit(figures, room), fg: C.dim }]))
   // The who line, kept with the headline when the card folds.
   const whoFrom = out.length
-  // Line 2: who, the wallet that pays, the mode.
+  // Line 2: who, the wallet that pays.
   // Every wallet is said the same way: "pays from embedded" beside a TEE card's "pays from tee-one (TEE · …)".
-  const who = [card.agent, d.paysFrom ?? (d.walletLabel ? `pays from ${d.walletLabel}` : ""), d.modeNote ?? d.mode, card.side === "sell" && d.sharedWith?.length ? `shared with ${d.sharedWith.join(", ")}` : ""].filter(Boolean).join(" · ")
+  const who = [card.agent, d.paysFrom ?? (d.walletLabel ? `pays from ${d.walletLabel}` : ""), d.modeNote, card.side === "sell" && d.sharedWith?.length ? `shared with ${d.sharedWith.join(", ")}` : ""].filter(Boolean).join(" · ")
   // A trade names its token by its short address too, dim, at the end of this line, where it's never cut or folded:
   // a copy of a ticker reads exactly as the token the person knows. The full address is in details.
   const mintShort = card.kind === "trade" && d.mint ? short(d.mint) : undefined
@@ -239,8 +238,6 @@ function openLines(card: ViewCard, opts: { now: number; focused: boolean; width:
       ]),
     )
   }
-  // Real funds under a paper screen (a live bot's trade while the Candle Harness is on paper): said whole, in amber.
-  if (d.modeDiffers) out.push(...wrapped(wrap(d.modeDiffers, room), (t) => row([{ text: t, fg: C.look }])))
   // The same name was read here for another token: which one this is, in amber.
   if (d.otherMint) out.push(...wrapped(wrap(d.otherMint, room), (t) => row([{ text: t, fg: C.look }])))
   // A change to a saved bot says what it changes, on its face: kept with the headline when the card folds.
@@ -392,8 +389,6 @@ function folded(card: ViewCard, op: ViewOperation | undefined, expired: boolean,
         const took = op?.settledAt !== undefined && op.startedAt !== undefined ? ` in ${tookWords(op.settledAt - op.startedAt)}` : ""
         return { mark: { text: "✓", fg: C.good }, state: { text: `${doneWord(card.kind)}${took}`, fg: C.good }, detail: [typeof received === "string" ? received : gets, approved].filter(Boolean).join(" · ") }
       }
-      // Nothing live was sold, whatever Candle's success says: no "filled", and no sell chip.
-      if (state === "succeeded" && (op?.paper || card.operation?.paper)) return { mark: { text: "✕", fg: C.look }, state: { text: PAPER_CLOSED_WORDS, fg: C.look }, detail: approved }
       // A follow, a rule or a stake is done, not filled: "filled" means a position.
       if (state === "succeeded") {
         // The receipt for a trade with no card: how long it took, and a sell chip for a buy.

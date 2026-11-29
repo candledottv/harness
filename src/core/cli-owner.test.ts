@@ -190,7 +190,8 @@ describe("the Candle Harness never changes a key by itself", () => {
     const key = prefixedKey("Newkey12")
     expect(await storeNewAgentKey(p, "scout", key)).toEqual({ ok: true, prefix: "Newkey12" })
     expect(statSync(p.keyFile("scout")).mode & 0o777).toBe(0o600)
-    expect(readFileSync(p.configFile, "utf8")).toContain("[agents.scout.limits]\nperTradeUsd = 10\nperDayUsd = 50\n")
+    expect(readFileSync(p.configFile, "utf8")).toContain("[agents.scout]")
+    expect(readFileSync(p.configFile, "utf8")).not.toContain("[agents.scout.limits]")
     const before = { key: readFileSync(p.keyFile("scout"), "utf8"), config: readFileSync(p.configFile, "utf8") }
     expect(await storeNewAgentKey(p, "scout", prefixedKey("Other123"))).toMatchObject({ ok: false, prefix: "Other123" })
     writeFileSync(p.keyFile("loose"), `${prefixedKey("Loose123")}\n`, { mode: 0o600 })
@@ -224,12 +225,12 @@ describe("through a running core", () => {
   const HOOD_TEE = "0x00000000000000000000000000000000000b0B01"
   const LP_PREFIX = "Lpkey123"
 
-  async function setup(script: Record<string, unknown> = {}, opts: { mode?: "paper" | "live" } = {}) {
+  async function setup(script: Record<string, unknown> = {}) {
     const cliDir = mkdtempSync(join(tmpdir(), "chrn-owner-cli-"))
     writeFileSync(join(cliDir, "fake-cli.json"), JSON.stringify({ vault: { passphrase: "pw" }, authKeyPrefix: "Ownerkey", tee: { wallets: [tee] }, ...script }))
     const t = await startTestCore(
       { env: { ...process.env, CANDLE_CONFIG_DIR: cliDir } },
-      { keys: { momentum: prefixedKey("Momentum"), swing: prefixedKey("Swingkey") }, candle: { momentum: { teeWallets: [tee] }, swing: {} }, config: { mode: opts.mode ?? "live" } },
+      { keys: { momentum: prefixedKey("Momentum"), swing: prefixedKey("Swingkey") }, candle: { momentum: { teeWallets: [tee] }, swing: {} } },
     )
     cores.push(t)
     const view = await t.view()
@@ -292,13 +293,13 @@ describe("through a running core", () => {
     expect((await openPane(s.t, s.view, plain)).redeemed.renews).toBeUndefined()
   }, 30_000)
 
-  test("typed, an owner row opens the pane at once, approved as typed; in paper mode the card says it's real", async () => {
-    const s = await setup({}, { mode: "paper" })
+  test("typed, an owner row opens the pane at once, approved as typed", async () => {
+    const s = await setup()
     const r = (await s.view.request("cli.run", { argv: ["tee", "rebind", TEE, "--to-key", "Swingkey"] })).result as { ticket: string; ticketId: string; card: Card }
     expect(r.ticket).toStartWith("chp_")
     const card = s.t.core.cards.get(r.card.cardId)!
     expect(card.approvedHow).toBe("typed")
-    expect(card.display.paneNotes).toEqual(["momentum's TEE wallet tee-one will move to swing (Swingkey); momentum keeps its key. The funds don't move.", "Real, whatever the mode: owner steps act on your account."])
+    expect(card.display.paneNotes).toEqual(["momentum's TEE wallet tee-one will move to swing (Swingkey); momentum keeps its key. The funds don't move."])
   }, 30_000)
 
   // A vault is optional: a row that only takes the factor runs without it when there's no vault (no-vault.test.ts).
@@ -437,7 +438,7 @@ describe("through a running core", () => {
     const hoodTee = { id: "teeH", address: HOOD_TEE, label: "momentum-hood", chain: "hood" as const, boundKeyPrefix: "Momentum" }
     const cliDir = mkdtempSync(join(tmpdir(), "chrn-owner-cli-"))
     writeFileSync(join(cliDir, "fake-cli.json"), JSON.stringify({ vault: { passphrase: "pw" }, authKeyPrefix: "Ownerkey", tee: { wallets: [tee] } }))
-    const t = await startTestCore({ env: { ...process.env, CANDLE_CONFIG_DIR: cliDir } }, { keys: { momentum: prefixedKey("Momentum") }, candle: { momentum: { teeWallets: [tee, hoodTee] } }, config: { mode: "live" } })
+    const t = await startTestCore({ env: { ...process.env, CANDLE_CONFIG_DIR: cliDir } }, { keys: { momentum: prefixedKey("Momentum") }, candle: { momentum: { teeWallets: [tee, hoodTee] } } })
     cores.push(t)
     const view = await t.view()
     await until(() => t.core.wallets.teeOnKey("Momentum").length === 2)
@@ -459,7 +460,7 @@ describe("through a running core", () => {
   test("a Hood promote typed without a label, from a key the vault list hasn't named, offers ETH to the wallet it made: the key's wallets as they were at the press, not after a read while the pane ran", async () => {
     const cliDir = mkdtempSync(join(tmpdir(), "chrn-owner-cli-"))
     writeFileSync(join(cliDir, "fake-cli.json"), JSON.stringify({ vault: { passphrase: "pw" }, authKeyPrefix: "Ownerkey", tee: { wallets: [tee] } }))
-    const t = await startTestCore({ env: { ...process.env, CANDLE_CONFIG_DIR: cliDir }, promoteReadAgainMs: 10 }, { keys: { momentum: prefixedKey("Momentum") }, candle: { momentum: { teeWallets: [tee] } }, config: { mode: "live" } })
+    const t = await startTestCore({ env: { ...process.env, CANDLE_CONFIG_DIR: cliDir }, promoteReadAgainMs: 10 }, { keys: { momentum: prefixedKey("Momentum") }, candle: { momentum: { teeWallets: [tee] } } })
     cores.push(t)
     const view = await t.view()
     await until(() => t.core.wallets.teeOnKey("Momentum").length === 1)
@@ -478,14 +479,14 @@ describe("through a running core", () => {
   }, 30_000)
 
   test("the Hood chip shows only where it can make one: on Pro or Max, for an agent with a key and no Hood TEE wallet", async () => {
-    const free = await startTestCore({}, { keys: { momentum: prefixedKey("Momentum") }, candle: { momentum: { tier: "free" } }, config: { mode: "live" } })
+    const free = await startTestCore({}, { keys: { momentum: prefixedKey("Momentum") }, candle: { momentum: { tier: "free" } } })
     cores.push(free)
     const view = await free.view()
     await view.request("subscribe", { topics: ["wallets"] })
     await until(() => view.events.some((e) => e.topic === "wallets"))
     await Bun.sleep(50)
     expect((view.events.filter((e) => e.topic === "wallets").at(-1)!.data as { hoodWallet?: unknown }).hoodWallet).toBeUndefined()
-    const hood = await startTestCore({}, { keys: { momentum: prefixedKey("Momentum") }, candle: { momentum: { tier: "max", teeWallets: [{ id: "teeH", address: HOOD_TEE, label: "momentum-hood", chain: "hood", boundKeyPrefix: "Momentum" }] } }, config: { mode: "live" } })
+    const hood = await startTestCore({}, { keys: { momentum: prefixedKey("Momentum") }, candle: { momentum: { tier: "max", teeWallets: [{ id: "teeH", address: HOOD_TEE, label: "momentum-hood", chain: "hood", boundKeyPrefix: "Momentum" }] } } })
     cores.push(hood)
     await until(() => hood.core.wallets.teeOnKey("Momentum").length > 0)
     const hv = await hood.view()

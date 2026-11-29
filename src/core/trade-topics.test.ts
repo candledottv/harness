@@ -138,7 +138,7 @@ test("market: a Hood token's Hacc check, with every agent's key refused by Hacc,
     await until(() => latest<TokenView>(view, "market")?.followed?.mint === HTOK2 && latest<TokenView>(view, "market")?.hacc?.words?.includes("didn't load") === true, 10_000)
     const words = latest<TokenView>(view, "market")!.hacc!.words
     expect(words).not.toContain("Pro or Max")
-    expect(words).toContain("Hacc refused every agent's key")
+    expect(words).toContain("Candle Intelligence refused every agent's key")
   } finally {
     hacc.stop()
   }
@@ -198,7 +198,7 @@ test("market: with Hacc off, the chart is the core's own samples, and says why",
   const { client } = await c.harness(view)
   await client.request("tools.call", { name: "candle_token_forensics", args: { chain: "solana", mint: MOON } })
   await until(() => latest<TokenView>(view, "market")?.historyRead != null)
-  expect(latest<TokenView>(view, "market")!.historyRead).toMatchObject({ source: "samples", words: "Hacc is off in this Candle Harness's config ([hacc] enabled = false)." })
+  expect(latest<TokenView>(view, "market")!.historyRead).toMatchObject({ source: "samples", words: "Candle Intelligence is off in this Candle Harness's config ([hacc] enabled = false)." })
   expect(latest<TokenView>(view, "market")!.samples).toHaveLength(1)
 })
 
@@ -210,17 +210,6 @@ test("activity: the snapshot, then a line for each user-facing row, the user's t
   const line = view.events.find((e) => e.topic === "activity" && (e.data as { kind?: string }).kind === "line")!.data as { entry: { text: string; agent: string } }
   expect(line.entry.text).toStartWith("you proposed BUY 0.01 SOL")
   expect(line.entry.agent).toBe("momentum")
-})
-
-test("a buy typed in paper mode runs as a paper trade, and lands in that agent's paper book", async () => {
-  const { view } = await attached()
-  await view.request("mode.set", { mode: "paper" })
-  const r = await view.request("cards.propose", { tool: "candle_trade", args: { mint: MOON, side: "buy", amount: "0.01" }, typed: true, agent: "swing" })
-  expect(r.error).toBeUndefined()
-  expect((r.result as { paper?: { isError?: boolean } }).paper?.isError).not.toBe(true)
-  await until(() => (latest<PortfolioView>(view, "portfolio")?.paper.swing?.length ?? 0) > 0)
-  expect(latest<PortfolioView>(view, "portfolio")!.paper.swing![0]).toMatchObject({ mint: MOON, buys: 1 })
-  expect(latest<PortfolioView>(view, "portfolio")!.paper.momentum).toBeUndefined()
 })
 
 test("portfolio: a TEE wallet shows once, with the agent whose key it's bound to; that agent alone can pay from it", async () => {

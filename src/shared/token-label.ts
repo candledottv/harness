@@ -4,7 +4,7 @@
 // can be told apart. It's rare by design: a name in plain Latin, or one wholly in another script that isn't
 // made of Latin look-alikes ("Привет", "柴犬"), shows as it is.
 
-import { short } from "../core/wallet-names"
+import { short } from "./wallet-names"
 
 /** Cyrillic and Greek letters drawn like a Latin one. */
 const LOOKALIKES = new Set([..."АВСЕНІЈКМОРЅТХУаеіјорсѕхуһԁԛԝҮүӏԌԍӀ", ..."ΑΒΕΖΗΙΚΜΝΟΡΤΥΧοαινυ"])

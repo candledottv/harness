@@ -13,7 +13,7 @@ const USAGE = `Usage: candle-harness cards [--json] [--wait] [--all] [<card id>]
   Lists the cards the Candle Harness holds, newest last, and how each ended. It only reads: a card is
   approved by a press in the Candle Harness, never from here.
   --wait   wait until no card is waiting for a press or still running (or, with a card id, until that one ended)
-  --json   one JSON object on stdout: { cards: [{ cardId, opId, kind, agent, mode, title, state, ended, … }] }
+  --json   one JSON object on stdout: { cards: [{ cardId, opId, kind, agent, title, state, ended, … }] }
   --all    every card the core holds, rather than the newest 20 and any still open
   Exit codes: 0 listed; 1 the core went away; 2 usage; 3 no core running; 4 refused.
 `
@@ -27,7 +27,6 @@ export interface CardRow {
   opId: string
   kind: string
   agent: string
-  mode?: string
   title: string
   state: CardStanding
   /** How it ended, or what it waits on, in words. */
@@ -60,7 +59,7 @@ export function cardRow(card: Record<string, unknown>): CardRow {
   let ended: string
   if (op) {
     const s = String(op.state ?? "")
-    if (s === "succeeded") [state, ended] = ["done", op.paper === true ? "done: Candle closed the key's paper position, nothing live was sold" : "done"]
+    if (s === "succeeded") [state, ended] = ["done", "done"]
     else if (s === "failed") [state, ended] = ["failed", `failed${code ? `: ${code}` : ""}`]
     else if (s === "refused") [state, ended] = ["refused", `refused${code ? `: ${code}` : ""}`]
     else if (s === "unknown") [state, ended] = ["unknown", "Candle hasn't confirmed it: it's read back in the Candle Harness, and isn't proof that nothing moved"]
@@ -77,7 +76,6 @@ export function cardRow(card: Record<string, unknown>): CardRow {
     opId: String(card.opId ?? ""),
     kind: String(card.kind ?? ""),
     agent: String(card.agent ?? ""),
-    ...(str(card.mode) ? { mode: String(card.mode) } : {}),
     title: str(display?.headline) ?? str(display?.title) ?? String(card.tool ?? "a card"),
     state,
     ended: approved && state !== "waiting" ? `${ended} · approved ${HOW[approved] ?? approved}` : ended,

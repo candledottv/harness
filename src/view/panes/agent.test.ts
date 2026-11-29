@@ -4,7 +4,7 @@ import { expect, test } from "bun:test"
 import { C } from "../theme"
 import type { KillReport } from "../../core/kill"
 import type { Exchange } from "../store"
-import { addressLines, conversationLines, greetingLines, highlightedCard, killReportLines, operationTitle, paperFiringLines, replyRows, resendsUnderId, resentWords, setUpLines, unansweredLines, waitingWords, withPrompt } from "./agent"
+import { addressLines, conversationLines, greetingLines, highlightedCard, killReportLines, operationTitle, replyRows, resendsUnderId, resentWords, setUpLines, unansweredLines, waitingWords, withPrompt } from "./agent"
 import { textOf } from "./lines"
 import { activityLines } from "./activity"
 import { sequencedFailure } from "../../core/reconcile"
@@ -117,12 +117,6 @@ test("a lost swap whose read-back waits for a resume says so in flight", () => {
   expect(texts(killReportLines(report({ inFlight: [{ ...r.inFlight[0]!, held: undefined }] }), {}, NOW, 200))).not.toContain("waits until you resume")
 })
 
-test("a live sell Candle closed as paper isn't called filled in flight", () => {
-  const t = texts(killReportLines(report(), { "op-c3": { opId: "op-c3", cardId: "c3", agent: "momentum", state: "succeeded", paper: true } }, NOW, 200))
-  expect(t).not.toContain(": filled")
-  expect(t).toContain("not sold live")
-})
-
 test("with no portfolio read, where you stand is —", () => {
   const t = texts(killReportLines(report({ standing: { portfolioAgeMs: null, wallets: [], pnl: null, spentToday: [] } }), {}, NOW, 200))
   expect(t).toContain("standing    — (no portfolio read yet) · P&L —")
@@ -134,12 +128,11 @@ test("the agent speaks first: what it can do, and three things to try", () => {
   expect(lines.filter((l) => l.startsWith("  · "))).toHaveLength(3)
 })
 
-test("after setup, live says a card per trade only when the wallet asks every time; paper says how to go live", () => {
-  const modeLine = (s: Parameters<typeof setUpLines>[0]) => setUpLines(s, 200).map(textOf).find((l) => l.trimStart().startsWith("mode"))?.replace(/\s+/g, " ").trim()
-  expect(modeLine({ agent: "momentum", wallet: "main, asking every time", asksEveryTime: true, mode: "live" })).toBe("mode live: real funds, a card per trade")
-  expect(modeLine({ agent: "momentum", wallet: "main, trading inside $5.00 a trade and $25.00 a day without a card", asksEveryTime: false, mode: "live" })).toBe("mode live: real funds")
-  expect(modeLine({ agent: "momentum", mode: "live" })).toBe("mode live: real funds")
-  expect(modeLine({ agent: "momentum", asksEveryTime: true, mode: "paper" })).toBe("mode paper; go live from the status bar")
+test("after setup, execution says a card per trade only when the wallet asks every time", () => {
+  const modeLine = (s: Parameters<typeof setUpLines>[0]) => setUpLines(s, 200).map(textOf).find((l) => l.trimStart().startsWith("execution"))?.replace(/\s+/g, " ").trim()
+  expect(modeLine({ agent: "momentum", wallet: "main, asking every time", asksEveryTime: true })).toBe("execution live: real funds, a card per trade")
+  expect(modeLine({ agent: "momentum", wallet: "main, trading inside $5.00 a trade and $25.00 a day without a card", asksEveryTime: false })).toBe("execution live: real funds")
+  expect(modeLine({ agent: "momentum" })).toBeUndefined()
 })
 
 test("a conversation: you, the tools in a quiet line, the reply wrapped, and addresses with their source", () => {
@@ -262,7 +255,6 @@ test("what a re-send came to says the same id only where there is one, as its ch
   expect(resentWords({ ...post, kind: "claim", tool: "candle_claim_fees", params: {} }, { state: "unknown" })).toContain("may have run twice")
   const sell = { ...post, kind: "trade", tool: "candle_trade", params: { side: "sell" } }
   expect(resentWords(sell, { state: "succeeded" })).toBe("Re-sent under the same id: filled.")
-  expect(resentWords(sell, { state: "succeeded", paper: true })).toContain("not sold live")
 })
 
 test("while a re-send is out, the pane says so and offers no second one", () => {
@@ -458,7 +450,7 @@ test("a kill report too tall for its slot names every trigger the pause holds in
 })
 
 test("the kill report names each bot whose entries the pause holds, and what its exits still guard", () => {
-  const botsHeld = [{ name: "conf", agent: "momentum", mode: "live" as const, open: ["MOON"], words: "its entries are held until you resume; its exits still sell, guarding its MOON position" }]
+  const botsHeld = [{ name: "conf", agent: "momentum", open: ["MOON"], words: "its entries are held until you resume; its exits still sell, guarding its MOON position" }]
   expect(texts(killReportLines(report({ botsHeld }), {}, NOW, 200))).toContain('held        bot "conf": its entries are held; its exits still sell, guarding its MOON position')
   // Too tall for its slot: every bot in one line, by name, with how many positions their exits guard.
   const many = ["conf", "fast", "slow"].map((name) => ({ ...botsHeld[0]!, name }))
@@ -468,10 +460,10 @@ test("the kill report names each bot whose entries the pause holds, and what its
 })
 
 test("in two rows, as the short pane at 80×24 gives it, the kill report still says what the pause holds", () => {
-  const botsHeld = [{ name: "jup-paper", agent: "momentum", mode: "paper" as const, open: ["JUP"], words: "its entries are held until you resume; its exits still sell, guarding its JUP position" }]
+  const botsHeld = [{ name: "jup-bot", agent: "momentum", open: ["JUP"], words: "its entries are held until you resume; its exits still sell, guarding its JUP position" }]
   const lines = texts(killReportLines(report({ botsHeld }), {}, NOW, 76, 2)).split("\n")
   expect(lines).toHaveLength(2)
-  expect(lines[0]).toContain('KILL SWITCH ON · held bot "jup-paper"; its 1 open position still sells')
+  expect(lines[0]).toContain('KILL SWITCH ON · held bot "jup-bot"; its 1 open position still sells')
   expect(lines[1]).toStartWith("resume")
 })
 
@@ -487,14 +479,6 @@ test("once a trigger's expired card is run again, its run it now chip goes, in A
   const chipOf = (lines: ReturnType<typeof activityLines>) => lines.flatMap((l) => l.segs).find((x) => x.act === "runNow")
   expect(chipOf(activityLines([entry], 80, NOW, [], new Set(["c7"])))).toBeDefined()
   expect(chipOf(activityLines([entry], 80, NOW, [], new Set()))).toBeUndefined()
-})
-
-test("a trigger's paper trade, which makes no card, is a firing line in the agent pane: ⚡ and its name, then what it saw and did", () => {
-  const e = { seq: 1, at: new Date(NOW).toISOString(), agent: "momentum", text: "x", tone: "info" as const, firing: { name: "JUP stop", said: "JUP was $0.2617, under $0.264 → paper sell JUP: ≈3.82 JUP for ≈0.0104 SOL at the quoted price", paper: true as const } }
-  const lines = paperFiringLines(e, 60)
-  expect(lines[0]!.segs[0]).toMatchObject({ text: "⚡ JUP stop", fg: C.head })
-  expect(lines.map(textOf).join(" ").replace(/\s+/g, " ")).toBe("⚡ JUP stop JUP was $0.2617, under $0.264 → paper sell JUP: ≈3.82 JUP for ≈0.0104 SOL at the quoted price")
-  for (const l of lines) expect(textOf(l).length + (textOf(l).includes("⚡") ? 1 : 0)).toBeLessThanOrEqual(60)
 })
 
 test("a pause that couldn't be saved says so in amber, whole; a saved one says nothing of it", () => {

@@ -2,7 +2,6 @@
 // No read key or vault, one MCP child per agent. Every call is
 // classified (classify.ts) before anything runs:
 //   - a read goes straight to the agent's own MCP child, and its answer is relayed as it is;
-//   - a paper trade runs at once with `paper: true` and no card, journalled as `paper.call`;
 //   - a card-class call becomes a card and answers APPROVAL_REQUIRED at once, never executing, unless
 //     it's a trade its wallet runs without a card, when it answers with the operation;
 //   - a refused call answers with its reason, and transfers are never listed.
@@ -13,12 +12,11 @@ import { canonicalJson } from "../shared/canonical-json"
 import { PANE_IDS } from "../shared/panes"
 import { invalidParams } from "../shared/rpc"
 import { cleanData } from "../shared/terminal-text"
-import { BASE_ASSETS, type BaseAsset, isBaseAsset, notATradeToken } from "./assets"
+import { notATradeToken } from "./assets"
 import type { ToolOutcome } from "./candle-mcp"
 import type { CliCardRequest } from "./cli-cards"
 import type { PaneRequest } from "./pane-plan"
-import { type CardKind, classify, CORE_CARD_TOOLS, type IdKey, type Mode, normaliseForMode, TOOL_CLASSES } from "./classify"
-import { type Fill, readFill } from "./fill"
+import { type CardKind, classify, CORE_CARD_TOOLS, type IdKey, normaliseTradeArgs, TOOL_CLASSES } from "./classify"
 import { cutToBudget, HACC_TOOL_NAMES, PATTERNS } from "./hacc-tools"
 import { HISTORY_TOOL_NAME } from "./history-tool"
 import { JOURNAL_KINDS } from "./journal-query"
@@ -28,8 +26,6 @@ import { TRIGGERS_TOOL_NAME, type TriggerSpec, type TriggersOutcome } from "./tr
 import { BOTS_TOOL_NAME, type BotSpec, type BotsOutcome } from "./bots-tool"
 import type { Journal } from "./journal"
 import { RESEARCH_TOOL_NAMES } from "./research-tools"
-import { PAPER_CLOSED_WORDS } from "./trade-log"
-import { type SizingDeps, sizeInUsd } from "./sizing"
 import { type ChainSlug, maybeChain } from "../shared/chains"
 
 export interface ToolResult {
@@ -57,19 +53,17 @@ export interface FaceClient {
   bot?: BotOrigin
 }
 
-/** A trigger's firing, carried on each card, row and paper trade it causes. */
+/** A trigger's firing, carried on each card and row it causes. */
 export interface TriggerOrigin {
   name: string
   /** The firing, by its `trigger.fired` row's id. */
   fireId: string
   /** Which part of its line: 0 for a single trade. */
   part: number
-  /** The trigger's own mode, approved on its card: its trades go as paper or live whatever the Candle Harness's mode is. */
-  mode?: Mode
 }
 
 /**
- * A bot's trade, carried on the card and the paper trade it causes, so its own book (bot-book.ts) finds its fills in
+ * A bot's trade, carried on the card it causes, so its own book (bot-book.ts) finds its fills in
  * the journal. Only the core sets it (bot-trades.ts `botClient`).
  */
 export interface BotOrigin {
@@ -88,23 +82,13 @@ export interface BotOrigin {
   reason?: string
   /** An exit's tokens the wallet no longer held, raw: sold outside the bot. */
   outside?: string
-  /** The bot's own mode, approved on its card: its trades go as paper or live whatever the Candle Harness's mode is. */
-  mode?: Mode
   /** The slippage bound the bot was approved with, where it has one: inside the wallet's figures its trades run at it with no card. */
   slippageBps?: number
   /** A code bot's sell of part of a position: the position stays open with what's left. */
   partial?: true
-  /** What a code bot's sell sells of its position, raw, where it sells by amount: a paper fill doesn't say. */
+  /** What a code bot's sell sells of its position, raw, where it sells by amount. */
   sellsRaw?: string
 }
-
-/**
- * The mode a call goes in: a bot's or a trigger's own, set on its card, for the core's own client proposing its
- * trade; the Candle Harness's for everything else. Only the core sets a client's bot or trigger, so no harness or
- * view can pick a mode this way.
- */
-export const modeFor = (client: Pick<FaceClient, "role" | "bot"> & { trigger?: Pick<TriggerOrigin, "mode"> }, harnessMode: Mode): Mode =>
-  client.role === "core" ? (client.bot?.mode ?? client.trigger?.mode ?? harnessMode) : harnessMode
 
 /** A bot's trade on the rows it causes. */
 export const botFields = (b: BotOrigin | undefined): Record<string, unknown> =>
@@ -134,12 +118,6 @@ export const sourceOf = (client: Pick<FaceClient, "role" | "trigger" | "bot">): 
  */
 export const triggerFields = (t: TriggerOrigin | undefined): Record<string, unknown> => (t ? { trigger: t.name, fireId: t.fireId, part: t.part } : {})
 
-/** A harness's row in a turn a trigger woke: that trigger's name, as `woken`. */
-const wokenField = (client: FaceClient, wokenBy: ((tokenId: string) => string | undefined) | undefined): Record<string, unknown> => {
-  const name = client.role === "harness" && client.tokenId ? wokenBy?.(client.tokenId) : undefined
-  return name ? { woken: name } : {}
-}
-
 export type CardState = "awaiting_approval" | "approved" | "rejected" | "withdrawn" | "expired"
 export type OperationState = "submitting" | "pending" | "succeeded" | "failed" | "refused" | "unknown" | "abandoned"
 
@@ -158,16 +136,13 @@ export interface CardView {
   state: CardState
   expiresAt: string
   /**
-   * `paper`: a live sell Candle answered by closing the key's paper position, the live wallet holding none.
    * `partial`: a swap whose first leg landed, with its hash, and whose second failed.
    */
-  operation?: { state: OperationState; result?: unknown; error?: unknown; paper?: boolean; partial?: { leg1: string } }
+  operation?: { state: OperationState; result?: unknown; error?: unknown; partial?: { leg1: string } }
   /** It ran without a card, inside its wallet's limits, in words. */
   withoutCard?: string
   /** A trade on a wallet that trades inside limits that is a card all the same, and why. */
   cardBecause?: string
-  /** Paper or live, as the card was made: said in its answer, so the agent knows which it asked for. */
-  mode?: Mode
 }
 
 export interface CardDesk {
@@ -220,41 +195,6 @@ const refusal = (code: string, message: string, extra: Record<string, unknown> =
 /** Said to a call of a turn that was stopped, wherever it's caught. */
 export const TURN_ENDED_WORDS = "This turn was stopped, so nothing more of it runs. Nothing was sent."
 
-const PAPER_NOTE = { type: "text" as const, text: JSON.stringify({ mode: "paper", note: "Paper trade: nothing was broadcast and no funds moved." }) }
-const paperNote = (usd: string) => ({ type: "text" as const, text: JSON.stringify({ mode: "paper", valueUsd: usd, note: `Paper trade: nothing was broadcast and no funds moved. The pair asset's side is worth about $${usd} at its current price; say it in dollars.` }) })
-
-/**
- * A paper fill's pair-asset side in dollars, from Candle's answer (a buy spends `amountRaw`, a sell gets
- * `expectedOutRaw`, both in `quoteAsset`) and the asset's current price; undefined where any of it is missing.
- */
-export async function paperDollars(agent: string, text: string | undefined, pricing: { asset(agent: string, asset: BaseAsset): Promise<{ usd: number } | undefined> }): Promise<string | undefined> {
-  let api: Record<string, unknown> | undefined
-  try {
-    const parsed = JSON.parse(text ?? "") as { api?: Record<string, unknown> }
-    api = parsed.api
-  } catch {
-    return undefined
-  }
-  if (!api || api.paper !== true) return undefined
-  const asset = typeof api.quoteAsset === "string" ? api.quoteAsset.toUpperCase() : undefined
-  if (!isBaseAsset(asset)) return undefined
-  const raw = api.side === "buy" ? api.amountRaw : api.side === "sell" ? api.expectedOutRaw : undefined
-  if (typeof raw !== "string" || !/^\d+$/.test(raw)) return undefined
-  const point = await pricing.asset(agent, asset).catch(() => undefined)
-  if (!point || !Number.isFinite(point.usd) || point.usd <= 0) return undefined
-  const usd = (Number(raw) / 10 ** BASE_ASSETS[asset].decimals) * point.usd
-  return usd >= 0.01 ? usd.toFixed(2) : usd.toPrecision(2)
-}
-
-/** A paper trade's fill from Candle's answer text, or undefined where it doesn't read. */
-function paperFill(text: string | undefined): Fill | undefined {
-  try {
-    return readFill({ wallet: "paper", result: JSON.parse(text ?? ""), paper: true })
-  } catch {
-    return undefined
-  }
-}
-
 // One rule wherever a waiting card is spoken of: no turn sees the press, so the turn ends on the proposal.
 // An agent told to "read the outcome" reads it again and again inside the turn, and nothing changes there.
 const NEXT_PENDING = (kind: string, idKey: string) =>
@@ -265,7 +205,7 @@ const NEXT_UNKNOWN = "Don't propose this again; the user is resolving it in the 
 /** The answer for a card and its operation, in whatever state they are. */
 export function cardAnswer(card: CardView): ToolResult {
   // How it was approved, when the core ran it without a card: the person didn't press anything.
-  const ids = { cardId: card.cardId, [card.idKey]: card.opId, opId: card.opId, kind: card.kind, agent: card.agent, ...(card.mode ? { mode: card.mode } : {}), ...(card.withoutCard ? { approved: card.withoutCard } : {}) }
+  const ids = { cardId: card.cardId, [card.idKey]: card.opId, opId: card.opId, kind: card.kind, agent: card.agent, ...(card.withoutCard ? { approved: card.withoutCard } : {}) }
   // Candle's own result and error carry text anyone can write (a token's name): cleaned as drawn text is.
   const op = card.operation ? { ...card.operation, result: cleanData(card.operation.result), error: cleanData(card.operation.error) as NonNullable<CardView["operation"]>["error"] } : undefined
   if (op === undefined) {
@@ -283,7 +223,6 @@ export function cardAnswer(card: CardView): ToolResult {
     }
     return text({ success: false, error: { code: `CARD_${card.state.toUpperCase()}`, message: `The card was ${card.state}.` }, ...ids, state: card.state, next: NEXT_FINAL })
   }
-  if (op.state === "succeeded" && op.paper) return text({ success: true, ...ids, state: op.state, paperClosed: true, note: `Nothing live was sold: ${PAPER_CLOSED_WORDS}. The live tokens, if any are held elsewhere, are still held.`, result: op.result ?? null })
   if (op.state === "succeeded") return text({ success: true, ...ids, state: op.state, result: op.result ?? null })
   if (op.state === "submitting" || op.state === "pending") {
     return text({ success: false, error: { code: "OPERATION_PENDING", message: "Approved and running." }, ...ids, state: op.state, next: `It settles in seconds. Read it once more with candle_get_operation (kind: ${card.kind}); if it's still running then, say so and end your turn.` })
@@ -395,7 +334,7 @@ const REASON_PROPERTY = { type: "string", description: "Why, in a sentence or tw
 const WALLET_PROPERTY = {
   type: "string",
   description:
-    'Which wallet pays: "embedded" (the account\'s embedded wallet), or a TEE wallet bound to your key, by its label or address, on the token\'s chain. Left out, your default for that chain applies. A TEE wallet\'s trade runs through the user\'s candle CLI on the same one-press card. Live only: TEE wallets have no paper form.',
+    'Which wallet pays: "embedded" (the account\'s embedded wallet), or a TEE wallet bound to your key, by its label or address, on the token\'s chain. Left out, your default for that chain applies. A TEE wallet\'s trade runs through the user\'s candle CLI on the same one-press card.',
 }
 
 const AMOUNT_USD_PROPERTY = {
@@ -422,7 +361,7 @@ export function withReason<T extends { name: string; inputSchema: { type: "objec
     properties.reason ??= REASON_PROPERTY
     if (tool.name === "candle_trade") properties.amountUsd ??= AMOUNT_USD_PROPERTY
     if (tool.name === "candle_trade" || tool.name === "candle_swap") properties.wallet ??= WALLET_PROPERTY
-    // What the Candle Harness sets or refuses itself is never offered: the mode decides paper, and a card is the quote.
+    // What the Candle Harness refuses itself is never offered: all trades are live, and a card is the quote.
     for (const dropped of NOT_OFFERED[tool.name] ?? []) delete properties[dropped]
     const said = (tool as { description?: unknown }).description
     const note = HARNESS_NOTES[tool.name]
@@ -430,7 +369,7 @@ export function withReason<T extends { name: string; inputSchema: { type: "objec
   })
 }
 
-/** Arguments of Candle's the agent isn't offered here: the Candle Harness's mode decides paper, and it never builds a trade to spend later. */
+/** Arguments of Candle's the agent isn't offered here: all trades are live, and a card is the quote. */
 const NOT_OFFERED: Readonly<Record<string, readonly string[]>> = { candle_trade: ["paper", "deferExecution"] }
 
 /**
@@ -440,7 +379,7 @@ const NOT_OFFERED: Readonly<Record<string, readonly string[]>> = { candle_trade:
  */
 const HARNESS_NOTES: Readonly<Record<string, string>> = {
   candle_trade:
-    'In the Candle Harness, where this differs from the above: a live trade answers APPROVAL_REQUIRED with a card for the user to approve (or runs at once where the paying wallet trades inside its limits, and says so), so read its outcome with candle_get_operation. The wallet that pays is the agent\'s default, or the one `wallet` names, which may be a TEE wallet. A sell names `percent` (1 to 100) or `amount`: leaving both out is refused, never the whole position. Paper or live is the Candle Harness\'s mode, set by the user: there is no `paper` argument, and don\'t suggest a paper rehearsal unless the user asks for one.',
+    'In the Candle Harness, where this differs from the above: a trade answers APPROVAL_REQUIRED with a card for the user to approve (or runs at once where the paying wallet trades inside its limits, and says so), so read its outcome with candle_get_operation. The wallet that pays is the agent\'s default, or the one `wallet` names, which may be a TEE wallet. A sell names `percent` (1 to 100) or `amount`: leaving both out is refused, never the whole position. Every trade is live: there is no `paper` mode.',
   candle_swap:
     'In the Candle Harness, where this differs from the above: a swap answers APPROVAL_REQUIRED with a card for the user to approve (or runs at once where the paying wallet trades inside its limits, and says so), so read its outcome with candle_get_operation (kind: swap) rather than sending it again. The wallet that pays is the agent\'s default, or the one `wallet` names, which may be a TEE wallet. A pair spanning both chains (a bridge) is refused here: use candle_bridge, from any wallet.',
 }
@@ -560,7 +499,7 @@ export const VIEW_TOOL = {
   // Rarely used (set up once and forgotten), so it's said here and in the harness-view skill, never in the prompt.
   description:
     'Changes what the person\'s Candle Harness shows (tabs, layouts, pinned token panes, Signals\' filters, the Journal\'s search, the theme), only when they ask; it touches nothing but the screen. ' +
-    'The tabs: Trade and Cockpit (you and the token), Trending (Candle\'s New, Graduated, On Fire and Final Stretch lists), Signals (Hacc\'s tape, filtered), P&L, Research (one token in depth), Journal (everything recorded, searched) and Perps; "read" gives theirs. ' +
+    'Default tabs are Research, Build, and Live (optional tabs include Cockpit, Trending, Signals, P&L, Journal, Perps, Bots); "read" gives theirs. ' +
     'Before building a layout or making a theme, read the harness-view skill with skill_read, then "read" the screen. ' +
     'Switching to a tab (or the tab with a pane: "tab" with pane "final-stretch"), layout or theme that exists, pins, "signals" and "journal" happen at once; prefer switching to a tab that already shows what they ask for. ' +
     'When they ask to see something a tab shows ("show me final stretch", "my P&L", "the journal"), switch to it, then answer in a line or two rather than repeat the list. ' +
@@ -578,8 +517,8 @@ export const VIEW_TOOL = {
       root: { type: "array", description: "\"build\": the tree, as layouts.toml writes one: [\"row\", [\"column\", 62, \"feed 40\", \"token 60\"], \"agent 38\"]. Each pane once." },
       name: { type: "string", description: "\"build\": the name the layout is kept as, if kept. \"add_tab\" and \"rename_tab\": the tab's new name (1 to 20 characters). \"theme\" and \"make_theme\": the theme's name." },
       mint: { type: "string", description: "\"pin\": the token to pin; left out, the token the tab's token pane shows." },
-      mine: { type: "boolean", description: "\"signals\": true for the person's own rules' signals, false for Hacc's tape." },
-      pattern: { type: "string", enum: [...PATTERNS, "all"], description: "\"signals\": only this pattern on Hacc's tape (kol_mention: a KOL posting about a token, with a buy); \"all\" clears it." },
+      mine: { type: "boolean", description: "\"signals\": true for the person's own rules' signals, false for Candle Intelligence's tape." },
+      pattern: { type: "string", enum: [...PATTERNS, "all"], description: "\"signals\": only this pattern on Candle Intelligence's tape (kol_mention: a KOL posting about a token, with a buy); \"all\" clears it." },
       chain: { type: "string", enum: ["solana", "hood", "all", "both"], description: "\"chain\": the chain every pane shows, or \"all\" (wallets on two chains). \"signals\" (one chain): only its tokens; \"both\" clears it." },
       paused: { type: "boolean", description: "\"signals\": true holds the tape where it is, false resumes at the newest." },
       search: { type: "string", description: "\"journal\": the words a row must all hold, such as \"JUP sell\" or an agent's name; \"\" shows everything." },
@@ -606,16 +545,8 @@ export class ToolFace {
       schemaOf?: (agent: string, tool: string) => { properties?: Record<string, unknown> } | undefined
       cards: CardDesk
       journal: Journal
-      mode: () => Mode
-      /** For a paper buy sized in dollars: converted here, since paper trades never become cards. */
-      sizing?: SizingDeps
-      /** The trigger that woke the agent's turn a harness token was minted for, if one did: a paper trade in it says so. */
-      wokenBy?: (tokenId: string) => string | undefined
-      /**
-       * Where the turn a harness token was minted for stands: stopped or over, and the mode it began in. Undefined
-       * for a harness with no turn (one registered on its own), which is never held to either.
-       */
-      turn?: (tokenId: string) => { ended: boolean; mode?: Mode } | undefined
+      /** Where the turn a harness token was minted for stands: stopped or over. */
+      turn?: (tokenId: string) => { ended: boolean } | undefined
       /** candle_cli, answered by the core rather than Candle's MCP server. */
       cli?: { call(client: FaceClient, args: Record<string, unknown>, reason?: string): Promise<ToolResult> }
       /** Whether a wallet word names the account's embedded wallet for this agent ("embedded", or its own name). */
@@ -634,7 +565,7 @@ export class ToolFace {
       run?: (client: FaceClient, args: Record<string, unknown>) => Promise<{ ok: true; body: Record<string, unknown> } | { ok: false; code: string; message: string }>
       /** The skills the client's agent has: its preset's, and the person's own. */
       skills?: (client: FaceClient) => readonly Skill[]
-      /** harness_history: the client's agent's own past turns, cards and paper trades. */
+      /** harness_history: the client's agent's own past turns, cards and replays. */
       history?: (client: FaceClient, args: Record<string, unknown>) => { ok: true; body: Record<string, unknown> } | { ok: false; code: string; message: string }
       /** harness_pnl: the P&L window's figure, the status bar's, for every engine. */
       pnl?: (client: FaceClient, args: Record<string, unknown>) => { ok: true; body: Record<string, unknown> } | { ok: false; code: string; message: string }
@@ -739,33 +670,17 @@ export class ToolFace {
 
   private async refuseEnded(client: FaceClient, tool: string): Promise<ToolResult> {
     const message = TURN_ENDED_WORDS
-    await this.deps.journal.append({ type: "tool.refused", mode: this.deps.mode(), agent: client.agent, clientId: client.clientId, role: client.role, ...wokenField(client, this.deps.wokenBy), tool, code: "TURN_ENDED", message })
+    await this.deps.journal.append({ type: "tool.refused", agent: client.agent, clientId: client.clientId, role: client.role, tool, code: "TURN_ENDED", message })
     return refusal("TURN_ENDED", message)
   }
 
-  /**
-   * The turn began on paper, and was told so, and the Candle Harness is live now: what it asks for next would be
-   * real where it expects paper. Refused, with why, so the agent says so and the person decides. The other way
-   * round needs nothing: the trade is a paper one, and its answer says so.
-   */
-  private wentLive(client: FaceClient): boolean {
-    return client.role === "harness" && client.tokenId !== undefined && this.deps.turn?.(client.tokenId)?.mode === "paper" && this.deps.mode() === "live"
-  }
-
-  private async refuseWentLive(client: FaceClient, tool: string): Promise<ToolResult> {
-    const message = "The person switched the Candle Harness from paper to live during this turn, which began on paper. Nothing was sent. Say that the mode changed, and ask before doing this for real."
-    await this.deps.journal.append({ type: "tool.refused", mode: this.deps.mode(), agent: client.agent, clientId: client.clientId, role: client.role, ...wokenField(client, this.deps.wokenBy), tool, code: "MODE_CHANGED", message })
-    return refusal("MODE_CHANGED", message)
-  }
-
   private async answer(client: FaceClient, name: string, given: Record<string, unknown>, reason?: string): Promise<ToolResult> {
-    const mode = modeFor(client, this.deps.mode())
     const child = () => this.deps.pool.for(client.agent)
     let args = numbersFromText(given, this.deps.schemaOf?.(client.agent, name))
-    const verdict = classify(name, args, mode)
+    const verdict = classify(name, args)
 
     if (verdict.class === "refused") {
-      await this.deps.journal.append({ type: "tool.refused", mode, agent: client.agent, clientId: client.clientId, role: client.role, tool: name, code: verdict.code, message: verdict.reason })
+      await this.deps.journal.append({ type: "tool.refused", agent: client.agent, clientId: client.clientId, role: client.role, tool: name, code: verdict.code, message: verdict.reason })
       return refusal(verdict.code, verdict.reason)
     }
 
@@ -788,58 +703,6 @@ export class ToolFace {
     }
     if (verdict.class === "read") return relay(await child().call(name, args))
 
-    if (verdict.class === "paper") {
-      // A paper trade is the key's own paper book, with no wallet behind it; naming a TEE wallet asks for one.
-      const { wallet, ...unwalleted } = args
-      const embedded = typeof wallet === "string" && (wallet.trim().toLowerCase() === "embedded" || this.deps.isEmbedded?.(client.agent, wallet) === true)
-      // A paper trade refused before Candle trades it leaves a row, with whose it was, as every refusal does: with no
-      // `paper.call` row, nothing else would record it (a bot's request waited on one for good).
-      const refusedHere = async (code: string, message: string, said = message): Promise<ToolResult> => {
-        await this.deps.journal.append({ type: "tool.refused", mode, agent: client.agent, clientId: client.clientId, role: client.role, ...triggerFields(client.trigger), ...botFields(client.bot), ...wokenField(client, this.deps.wokenBy), tool: name, code, message })
-        return refusal(code, said)
-      }
-      if (wallet !== undefined && !embedded) return refusedHere("NO_PAPER_TEE", "TEE wallets have no paper form.", "TEE wallets have no paper form; switch to live to trade from one. Nothing was sent.")
-      args = unwalleted
-      // What trades spend isn't a trade's token on paper either: the paper book would hold a position no live trade can make.
-      const spent = name === "candle_trade" ? notATradeToken(args.mint, maybeChain(args.chain)?.slug) : undefined
-      if (spent !== undefined) return refusedHere("BASE_ASSET", spent)
-      let paperArgs = args
-      if (name === "candle_trade" && args.amountUsd !== undefined) {
-        if (!this.deps.sizing) return refusedHere("METHOD_NOT_AVAILABLE", "amountUsd isn't in this build of the core.")
-        const sized = await sizeInUsd(client.agent, args, this.deps.sizing)
-        if (!sized.ok) return refusedHere(sized.code, sized.message)
-        paperArgs = sized.args
-      }
-      const sent = normaliseForMode(name, paperArgs, "paper")
-      const outcome = await child().call(name, sent)
-      const result = relay(outcome)
-      const answer = result.content[0]?.text
-      // What it filled, with its pair asset's price now, so a bot's paper book is rebuilt from this row alone.
-      const fill = name === "candle_trade" && !result.isError ? paperFill(answer) : undefined
-      const assetPoint = fill && this.deps.sizing && isBaseAsset(fill.asset) ? await this.deps.sizing.pricing.asset(client.agent, fill.asset).catch(() => undefined) : undefined
-      const assetUsd = assetPoint && Number.isFinite(assetPoint.usd) && assetPoint.usd > 0 ? assetPoint.usd : undefined
-      await this.deps.journal.append({
-        type: "paper.call",
-        mode: "paper",
-        agent: client.agent,
-        clientId: client.clientId,
-        role: client.role,
-        ...triggerFields(client.trigger),
-        ...botFields(client.bot),
-        ...wokenField(client, this.deps.wokenBy),
-        tool: name,
-        args: sent,
-        ...(typeof wallet === "string" ? { walletNamed: wallet } : {}),
-        isError: result.isError === true,
-        answer: answer?.slice(0, 2000) ?? null,
-        ...(fill ? { fill: assetUsd !== undefined ? { ...fill, assetUsd } : fill } : {}),
-      })
-      if (result.isError) return result
-      // Every quote carries dollars: a paper fill is Candle's own answer, in the pair asset alone.
-      const usd = name === "candle_trade" && this.deps.sizing ? await paperDollars(client.agent, answer, this.deps.sizing.pricing) : undefined
-      return { ...result, content: [...result.content, usd ? paperNote(usd) : PAPER_NOTE] }
-    }
-
     // A write naming an id the core holds is a read of that card, answered before anything that
     // could refuse a new card.
     const heldId = verdict.idKey === "coreOpId" ? undefined : args[verdict.idKey]
@@ -847,21 +710,19 @@ export class ToolFace {
     if (held !== undefined) {
       // Another agent's card is never its to read: the id is refused, as one held for a different request is.
       if (!ownCard(client, held)) {
-        await this.deps.journal.append({ type: "tool.refused", mode, agent: client.agent, clientId: client.clientId, tool: name, code: "OP_ID_CONFLICT" })
+        await this.deps.journal.append({ type: "tool.refused", agent: client.agent, clientId: client.clientId, tool: name, code: "OP_ID_CONFLICT" })
         return refusal("OP_ID_CONFLICT", "That operation id is held for a different request. Never reuse an id for new parameters.", { opId: heldId })
       }
       const without = (a: Record<string, unknown>) => {
-        const { [verdict.idKey]: _id, paper: _paper, dryRun: _dryRun, ...rest } = a
+        const { [verdict.idKey]: _id, dryRun: _dryRun, ...rest } = a
         return rest
       }
       if (held.tool !== name || canonicalJson(without(held.asked)) !== canonicalJson(without(args))) {
-        await this.deps.journal.append({ type: "tool.refused", mode, agent: client.agent, clientId: client.clientId, tool: name, code: "OP_ID_CONFLICT" })
+        await this.deps.journal.append({ type: "tool.refused", agent: client.agent, clientId: client.clientId, tool: name, code: "OP_ID_CONFLICT" })
         return refusal("OP_ID_CONFLICT", "That operation id is held for a different request. Never reuse an id for new parameters.", { opId: heldId })
       }
       return cardAnswer(held)
     }
-
-    if (this.wentLive(client)) return this.refuseWentLive(client, name)
 
     try {
       const card = await this.deps.cards.propose({
@@ -869,7 +730,7 @@ export class ToolFace {
         agent: client.agent,
         tool: name,
         args,
-        params: normaliseForMode(name, args, mode),
+        params: normaliseTradeArgs(name, args),
         kind: verdict.kind,
         idKey: verdict.idKey,
         ...(reason !== undefined ? { reason } : {}),
@@ -904,15 +765,13 @@ export class ToolFace {
     } catch (error) {
       const e = error as { code?: unknown; message?: unknown }
       if (typeof e.code !== "string") throw error
-      await this.deps.journal.append({ type: "tool.refused", mode: this.deps.mode(), agent: client.agent, clientId: client.clientId, role: client.role, tool: LIMITS_TOOL_NAME, code: e.code, message: String(e.message) })
+      await this.deps.journal.append({ type: "tool.refused", agent: client.agent, clientId: client.clientId, role: client.role, tool: LIMITS_TOOL_NAME, code: e.code, message: String(e.message) })
       return refusal(e.code, String(e.message))
     }
   }
 
   /** harness_triggers: an answer, a card answered as every card is, or a refusal, journalled. */
   private async triggers(client: FaceClient, args: Record<string, unknown>, reason?: string): Promise<ToolResult> {
-    // A trigger takes the mode it's proposed in, for good: one asked for in a turn told "paper" isn't made a live one.
-    if (args.action === "propose" && this.wentLive(client)) return this.refuseWentLive(client, TRIGGERS_TOOL_NAME)
     const out = await this.deps.triggers!.call(client, args, reason)
     if ("card" in out) {
       const card = this.deps.cards.held(out.card)
@@ -925,7 +784,7 @@ export class ToolFace {
       return text({ ...body, trigger: { line: d.triggerCard.line, words: d.triggerCard.words, runs: d.triggerCard.runs }, ...(d.warning ? { warning: d.warning } : {}), tell: "Tell the person how it will run, in a line, as the card says it: on its own, or asking them each time (and, for one that asks, the wallet of its own it suggests)." })
     }
     if (out.ok) return text(out.body)
-    await this.deps.journal.append({ type: "tool.refused", mode: this.deps.mode(), agent: client.agent, clientId: client.clientId, role: client.role, tool: TRIGGERS_TOOL_NAME, code: out.code, message: out.message })
+    await this.deps.journal.append({ type: "tool.refused", agent: client.agent, clientId: client.clientId, role: client.role, tool: TRIGGERS_TOOL_NAME, code: out.code, message: out.message })
     return refusal(out.code, out.message)
   }
 
@@ -940,14 +799,14 @@ export class ToolFace {
       if (!d?.botCard || card.state !== "awaiting_approval") return answer
       const b = d.botCard
       const body = JSON.parse(answer.content[0]!.text) as Record<string, unknown>
-      const bot = b.flatten ? { name: b.name, flatten: b.flatten } : { name: b.name, words: b.words, mode: b.mode, runs: [b.runs.entries, b.runs.exits].filter(Boolean).join(" "), worst: b.worst, ...(b.backtest ? { backtest: b.backtest } : {}), ...(b.from ? { from: b.from } : {}) }
+      const bot = b.flatten ? { name: b.name, flatten: b.flatten } : { name: b.name, words: b.words, runs: [b.runs.entries, b.runs.exits].filter(Boolean).join(" "), worst: b.worst, ...(b.backtest ? { backtest: b.backtest } : {}), ...(b.from ? { from: b.from } : {}) }
       const tell = b.flatten
         ? "Tell the person the card sells every open position of the bot once they press it, and that the bot stays as it is."
-        : "Tell the person, in a line or two, as the card says it: paper or live, how its buys and its exits run, and its worst case. Where a warning suggests a wallet of its own, offer it."
+        : "Tell the person, in a line or two, as the card says it: how its buys and its exits run, and its worst case. Where a warning suggests a wallet of its own, offer it."
       return text({ ...body, bot, ...(d.warning ? { warning: d.warning } : {}), ...("note" in out && out.note ? { note: out.note } : {}), tell })
     }
     if (out.ok) return text(out.body)
-    await this.deps.journal.append({ type: "tool.refused", mode: this.deps.mode(), agent: client.agent, clientId: client.clientId, role: client.role, tool: BOTS_TOOL_NAME, code: out.code, message: out.message })
+    await this.deps.journal.append({ type: "tool.refused", agent: client.agent, clientId: client.clientId, role: client.role, tool: BOTS_TOOL_NAME, code: out.code, message: out.message })
     return refusal(out.code, out.message)
   }
 

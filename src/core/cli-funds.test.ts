@@ -102,7 +102,7 @@ describe("the table", () => {
     const transfer = CLI_ROWS.find((r) => r.path === "transfer")!
     expect(transfer.held).toContain("Withdraw key")
     for (const tool of ["candle_transfer", "candle_sweep"]) {
-      const c = classify(tool, {}, "live")
+      const c = classify(tool, {})
       expect(c).toMatchObject({ class: "refused", code: "TRANSFER_USER_ONLY" })
       expect((c as { reason: string }).reason).toContain("Withdraw key")
       expect((c as { reason: string }).reason).toContain("vault transfer")

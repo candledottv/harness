@@ -23,7 +23,7 @@ const MARKETS = [
 ]
 
 async function setup() {
-  const c = await startTestCore({ env: process.env }, { candle: { momentum: { markets: MARKETS } }, config: { mode: "live" } })
+  const c = await startTestCore({ env: process.env }, { candle: { momentum: { markets: MARKETS } } })
   cores.push(c)
   const view = await c.view()
   const { client: harness } = await c.harness(view)

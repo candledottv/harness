@@ -100,7 +100,7 @@ const PAGE = 200
 const TEXT_MAX = 500
 
 export const FULL_WORDS = (hacc: string) =>
-  `Hacc's stream is full (Hacc: "${hacc}"): it allows 8 open at once, and the web app and other apps count. The core tries again every 30 s; Hacc's reads still answer.`
+  `Candle Intelligence's stream is full (${hacc}): it allows 8 open at once, and the web app and other apps count. The core tries again every 30 s; Candle Intelligence reads still answer.`
 
 export interface SignalFilter {
   pattern?: string[]
@@ -423,8 +423,8 @@ export class SignalStream {
       this.setState(
         "no-key",
         refused
-          ? `Hacc's stream needs a live key Hacc takes; ${this.deps.hacc.keyRefused(refused.agent)}`
-          : "Hacc's stream needs an agent with a live production key (cndl_live_); none is configured.",
+          ? `Candle Intelligence's stream needs a live key it accepts; ${this.deps.hacc.keyRefused(refused.agent)}`
+          : "Candle Intelligence's stream needs an agent with a live production key (cndl_live_); none is configured.",
       )
       this.startChecks()
       this.retryTimer = setTimeout(() => this.connect(), this.t.holdMs)
@@ -435,7 +435,7 @@ export class SignalStream {
     const url = new URL("/v1/signals/stream", this.deps.host)
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:"
     if (this.deps.quality) url.searchParams.set("quality", this.deps.quality)
-    this.setState(this.heard ? "filling" : "opening", this.heard ? "Reopening Hacc's stream; what came in meanwhile is read back first." : undefined)
+    this.setState(this.heard ? "filling" : "opening", this.heard ? "Reopening Candle Intelligence's stream; what came in meanwhile is read back first." : undefined)
     const ws = this.deps.openSocket ? this.deps.openSocket(url.toString(), pick.key) : openBunSocket(url.toString(), pick.key)
     this.ws = ws
     this.startChecks()
@@ -473,7 +473,7 @@ export class SignalStream {
       this.ws = undefined
       this.held = undefined
       if (this.stopped) return
-      if (opened) this.dropped(`Hacc's stream dropped (${e.code}${e.reason ? ` ${terminalText(e.reason).slice(0, 80)}` : ""}).`)
+      if (opened) this.dropped(`Candle Intelligence's stream dropped (${e.code}${e.reason ? ` ${terminalText(e.reason).slice(0, 80)}` : ""}).`)
       else void this.refusedOpen(url.toString(), pick)
     }
   }
@@ -482,7 +482,7 @@ export class SignalStream {
     return this.deps.agents().find((a) => a.key.startsWith("cndl_live_") && !this.deps.hacc.keyRefused(a.agent))
   }
 
-  /** A socket that never opened: ask Hacc why, over plain HTTP, since the WebSocket hides the answer. */
+  /** A socket that never opened: ask Candle Intelligence why, over plain HTTP, since the WebSocket hides the answer. */
   private async refusedOpen(url: string, pick: { agent: string; key: string }): Promise<void> {
     const why = await (this.deps.probe ?? probeUpgrade)(url, pick.key).catch((e) => ({ status: undefined, words: String(e) }))
     if (this.stopped || this.ws) return
@@ -498,7 +498,7 @@ export class SignalStream {
       this.connect() // the next agent with a live key, or "no-key"
       return
     }
-    this.dropped(`Hacc's stream didn't open (${why.status ? `HTTP ${why.status}: ` : ""}${terminalText(why.words).slice(0, 200)}).`)
+    this.dropped(`Candle Intelligence's stream didn't open (${why.status ? `HTTP ${why.status}: ` : ""}${terminalText(why.words).slice(0, 200)}).`)
   }
 
   private hold(state: StreamState, words: string): void {
@@ -607,7 +607,7 @@ export class SignalStream {
       this.ws = undefined
       this.held = undefined
       ws.close(4000, "silent")
-      this.dropped(`Hacc's stream went silent for ${Math.round(this.t.silenceMs / 1000)} s.`)
+      this.dropped(`Candle Intelligence's stream went silent for ${Math.round(this.t.silenceMs / 1000)} s.`)
     }
   }
 
@@ -672,7 +672,7 @@ export class SignalStream {
     }
     let wait = this.t.minePollMs
     const pick = this.pickAgent()
-    if (!pick) this.setMine("no-key", "Personal signals need an agent with a live key Hacc takes.")
+    if (!pick) this.setMine("no-key", "Personal signals need an agent with a live key Candle Intelligence takes.")
     else {
       const answer = await this.deps.hacc.get(pick.agent, "/v1/me/signals", { limit: this.mineCursor ? PAGE : 50, after: this.mineCursor })
       if (this.stopped) return
@@ -747,7 +747,7 @@ export async function probeUpgrade(wsUrl: string, key: string): Promise<{ status
       })
     })
     req.on("timeout", () => req.destroy(new Error("no answer in 5 s")))
-    req.on("error", (e) => done({ words: `Hacc couldn't be reached: ${e.message}` }))
+    req.on("error", (e) => done({ words: `Candle Intelligence couldn't be reached: ${e.message}` }))
     req.end()
   })
 }

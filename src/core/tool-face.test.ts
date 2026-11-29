@@ -8,11 +8,9 @@ import { SHIM_INSTRUCTIONS } from "../mcp/shim"
 import { Redactor } from "../shared/redact"
 import sourceContracts from "../../test/fixtures/candle-source-contracts.json"
 import toolFixture from "../../test/fixtures/candle-tools.json"
-import { BASE_ASSETS } from "./assets"
 import { toOutcome, type ToolOutcome } from "./candle-mcp"
-import type { Mode } from "./classify"
 import { Journal } from "./journal"
-import { CANDLE_ANSWER_BUDGET, type CardDesk, type CardView, cardAnswer, candleFits, type FaceClient, numbersFromText, offeredTools, paperDollars, ToolFace, withReason, withScreenNotes } from "./tool-face"
+import { CANDLE_ANSWER_BUDGET, type CardDesk, type CardView, cardAnswer, candleFits, type FaceClient, numbersFromText, offeredTools, ToolFace, withReason, withScreenNotes } from "./tool-face"
 
 const MOON = "MoonFake11111111111111111111111111111111111"
 const HARNESS: FaceClient = { clientId: "h1", role: "harness", agent: "momentum" }
@@ -27,7 +25,7 @@ function parse(result: { content: { text: string }[]; isError?: boolean }) {
   return { body: JSON.parse(result.content[0]!.text), isError: result.isError === true, extra: result.content.slice(1).map((c) => JSON.parse(c.text)) }
 }
 
-async function setup(opts: { mode?: Mode; answers?: Record<string, ToolOutcome>; sizing?: ConstructorParameters<typeof ToolFace>[0]["sizing"]; turns?: Map<string, { ended: boolean; mode?: Mode }>; pricing?: Promise<void>; oldLaunchServer?: boolean } = {}) {
+async function setup(opts: { answers?: Record<string, ToolOutcome>; turns?: Map<string, { ended: boolean }>; pricing?: Promise<void>; oldLaunchServer?: boolean } = {}) {
   // With turns to tell apart, the wallet trades inside limits: every trade card runs at once.
   const inside = opts.turns !== undefined
   const dir = await mkdtemp(join(tmpdir(), "chrn-face-"))
@@ -81,9 +79,8 @@ async function setup(opts: { mode?: Mode; answers?: Record<string, ToolOutcome>;
       if (card) card.state = "withdrawn"
     },
   }
-  let mode: Mode = opts.mode ?? "live"
-  const face = new ToolFace({ pool, cards: desk, journal, mode: () => mode, schemaOf: (_agent, name) => opts.oldLaunchServer ? { properties: {} } : toolFixture.tools.find((t) => t.name === name)?.inputSchema, ...(opts.sizing ? { sizing: opts.sizing } : {}), ...(opts.turns ? { turn: (tokenId: string) => opts.turns!.get(tokenId) } : {}) })
-  return { face, desk, sent, cards, proposed, journal, ran, withdrawn, setMode: (m: Mode) => (mode = m) }
+  const face = new ToolFace({ pool, cards: desk, journal, schemaOf: (_agent, name) => opts.oldLaunchServer ? { properties: {} } : toolFixture.tools.find((t) => t.name === name)?.inputSchema, ...(opts.turns ? { turn: (tokenId: string) => opts.turns!.get(tokenId) } : {}) })
+  return { face, desk, sent, cards, proposed, journal, ran, withdrawn }
 }
 
 describe("reads", () => {
@@ -113,19 +110,17 @@ describe("reads", () => {
 })
 
 describe("current MCP contracts", () => {
-  test("launch checks relay MCP/SDK admission outcomes without making a spend card, in either mode", async () => {
+  test("launch checks relay MCP/SDK admission outcomes without making a spend card", async () => {
     for (const row of sourceContracts.rows.filter((r) => r.surface === "mcp" && r.id.startsWith("mcp-launch"))) {
       const outcome = row.outcome as { body: Record<string, unknown>; isError: boolean }
       const body = outcome.body
-      for (const mode of ["paper", "live"] as const) {
-        const s = await setup({ mode, answers: { candle_launch_token: toOutcome({ content: [{ type: "text", text: JSON.stringify(body) }], isError: outcome.isError }) } })
-        const r = parse(await s.face.call(HARNESS, "candle_launch_token", row.args!))
-        expect(r.body).toEqual(body)
-        expect(r.isError).toBe(outcome.isError)
-        expect(s.sent).toEqual([{ agent: HARNESS.agent, name: "candle_launch_token", args: row.args! }])
-        expect(s.cards).toEqual([])
-        expect(s.journal.rows().filter((r) => r.type === "card.created")).toEqual([])
-      }
+      const s = await setup({ answers: { candle_launch_token: toOutcome({ content: [{ type: "text", text: JSON.stringify(body) }], isError: outcome.isError }) } })
+      const r = parse(await s.face.call(HARNESS, "candle_launch_token", row.args!))
+      expect(r.body).toEqual(body)
+      expect(r.isError).toBe(outcome.isError)
+      expect(s.sent).toEqual([{ agent: HARNESS.agent, name: "candle_launch_token", args: row.args! }])
+      expect(s.cards).toEqual([])
+      expect(s.journal.rows().filter((r) => r.type === "card.created")).toEqual([])
     }
   })
 
@@ -252,110 +247,17 @@ describe("what Candle's text can hide", () => {
   })
 })
 
-describe("paper", () => {
-  test("a paper fill's pair-asset side is said in dollars, from Candle's answer and the asset's price", async () => {
-    const answer = (side: "buy" | "sell") => JSON.stringify({ api: { paper: true, side, quoteAsset: "sol", amountRaw: side === "buy" ? "10000000" : "4150609", expectedOutRaw: side === "buy" ? "2380952" : "10980000" } })
-    const pricing = { asset: async (_agent: string, asset: string) => (asset === "SOL" ? { usd: 150 } : undefined) }
-    // A buy spends 0.01 SOL; a sell gets 0.01098 SOL, which a reply had left unconverted.
-    expect(await paperDollars("momentum", answer("buy"), pricing)).toBe("1.50")
-    expect(await paperDollars("momentum", answer("sell"), pricing)).toBe("1.65")
-    // No price, or not a paper answer: nothing said.
-    expect(await paperDollars("momentum", answer("buy"), { asset: async () => undefined })).toBeUndefined()
-    expect(await paperDollars("momentum", "not json", pricing)).toBeUndefined()
-  })
-
-  test("a paper trade runs at once with paper: true, needs no card, and is journalled as paper", async () => {
-    const s = await setup({ mode: "paper" })
-    const out = parse(await s.face.call(HARNESS, "candle_trade", { mint: MOON, side: "buy", amount: "0.1", paper: "1" }))
-    expect(out.isError).toBe(false)
-    expect(out.extra).toEqual([{ mode: "paper", note: "Paper trade: nothing was broadcast and no funds moved." }])
-    expect(s.sent).toEqual([{ agent: "momentum", name: "candle_trade", args: { mint: MOON, side: "buy", amount: "0.1", paper: true } }])
-    expect(s.proposed).toEqual([])
-    expect(s.journal.rows().at(-1)).toMatchObject({ type: "paper.call", mode: "paper", agent: "momentum", tool: "candle_trade", isError: false })
-  })
-
-  test("a paper buy sized in dollars is converted before it's sent, and Candle never sees amountUsd", async () => {
-    const sizing = {
-      markets: { resolve: async (_a: string, mint: string) => ({ ok: true as const, market: { chain: "solana" as const, mint, candleLaunched: false } }) },
-      pricing: { asset: async (_agent: string, asset: string) => (asset === "SOL" ? { usd: 200, at: 0, source: "test" } : undefined) },
-      spendAsset: () => "SOL" as const,
-    }
-    const s = await setup({ mode: "paper", sizing })
-    await s.face.call(HARNESS, "candle_trade", { mint: MOON, side: "buy", amountUsd: "10" })
-    expect(s.sent[0]!.args).toEqual({ mint: MOON, side: "buy", amount: "0.05", quoteAsset: "sol", paper: true })
-    // A bad one is refused, and nothing is sent.
-    const bad = parse(await s.face.call(HARNESS, "candle_trade", { mint: MOON, side: "sell", amountUsd: "10" }))
-    expect(bad).toMatchObject({ isError: true, body: { error: { code: "INVALID_TRADE" } } })
-    expect(s.sent).toHaveLength(1)
-  })
-
-  test("whatever the agent sends in paper mode, Candle gets boolean true", async () => {
-    for (const paper of ["true", 1, "1", true, false, undefined]) {
-      const s = await setup({ mode: "paper" })
-      await s.face.call(HARNESS, "candle_trade", { mint: MOON, side: "buy", amount: "0.1", ...(paper === undefined ? {} : { paper }) })
-      expect(s.sent[0]!.args.paper).toBe(true)
-    }
-  })
-
-  test("a paper trade naming a TEE wallet is refused: TEE wallets have no paper form", async () => {
-    const s = await setup({ mode: "paper" })
-    const out = parse(await s.face.call(HARNESS, "candle_trade", { mint: MOON, side: "buy", amount: "0.1", wallet: "tee-one" }))
-    expect(out.isError).toBe(true)
-    expect(out.body).toMatchObject({ error: { code: "NO_PAPER_TEE" } })
-    expect(s.sent).toEqual([])
-    // "embedded" names no wallet a paper trade could use: it runs as the key's paper trade, and Candle never sees wallet.
-    await s.face.call(HARNESS, "candle_trade", { mint: MOON, side: "buy", amount: "0.1", wallet: "embedded" })
-    expect(s.sent[0]!.args).toEqual({ mint: MOON, side: "buy", amount: "0.1", paper: true })
-  })
-
-  test("what trades spend is refused as a paper trade's token too, in the live refusal's words, whoever asks; CNDL still trades", async () => {
-    const SOL = BASE_ASSETS.SOL.priceKey!
-    const USDC = BASE_ASSETS.USDC.priceKey!
-    const s = await setup({ mode: "paper" })
-    // The agent, a trigger's firing and a paper bot under a live screen all end at the same check.
-    const trigger: FaceClient = { clientId: "core", role: "core", agent: "momentum", trigger: { name: "stop", fireId: "f1", mode: "paper" } as never }
-    const live = await setup({ mode: "live" })
-    const bot: FaceClient = { clientId: "core", role: "core", agent: "momentum", bot: { name: "conf", act: "entry", mode: "paper" } as never }
-    for (const [face, client] of [[s.face, HARNESS], [s.face, trigger], [live.face, bot]] as const) {
-      for (const [mint, name] of [[SOL, "SOL"], [USDC, "USDC"], ["hood:native", "ETH"]] as const) {
-        const out = parse(await face.call(client, "candle_trade", { mint, side: "sell", percent: 100 }))
-        expect(out.isError).toBe(true)
-        expect(out.body.error.code).toBe("BASE_ASSET")
-        expect(out.body.error.message).toBe(`${name} is what trades spend, not a token to buy or sell: convert it with a swap (candle_swap). Nothing was sent.`)
-      }
-      expect((parse(await face.call(client, "candle_trade", { mint: SOL, side: "buy", amount: "1" }))).body.error.code).toBe("BASE_ASSET")
-      // Hood's USDG and WETH by address, in any case.
-      for (const mint of ["0x5fc5360d0400a0fd4f2af552add042d716f1d168", "0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73"]) {
-        expect((parse(await face.call(client, "candle_trade", { mint, side: "buy", amount: "1" }))).body.error.code).toBe("BASE_ASSET")
-      }
-    }
-    expect(s.sent).toEqual([])
-    expect(live.sent).toEqual([])
-    // Each refusal leaves its row, as every paper refusal does.
-    expect(s.journal.rows().filter((r) => r.type === "tool.refused" && r.code === "BASE_ASSET")).toHaveLength(12)
-    await s.face.call(HARNESS, "candle_trade", { mint: BASE_ASSETS.CNDL.priceKey!, side: "buy", amount: "0.1" })
-    expect(s.sent).toHaveLength(1)
-  })
-
-  test("a swap in paper mode is refused with the reason, and nothing is sent", async () => {
-    const s = await setup({ mode: "paper" })
-    const out = parse(await s.face.call(HARNESS, "candle_swap", { from: "SOL", to: "USDC", amount: "1" }))
-    expect(out).toMatchObject({ body: { error: { code: "NO_PAPER_SWAPS" } }, isError: true })
-    expect(s.sent).toEqual([])
-  })
-})
-
-describe("a turn that was stopped, or whose mode changed under it", () => {
+describe("a turn that was stopped", () => {
   const BUY = { mint: MOON, side: "buy", amount: "0.1" }
   const IN_TURN: FaceClient = { ...HARNESS, tokenId: "tok" }
 
   test("a call still being priced when its turn is stopped doesn't trade: the card is taken back and nothing runs", async () => {
     let release = () => {}
-    const turns = new Map([["tok", { ended: false, mode: "live" as Mode }]])
+    const turns = new Map([["tok", { ended: false }]])
     const s = await setup({ turns, pricing: new Promise<void>((resolve) => (release = resolve)) })
     const call = s.face.call(IN_TURN, "candle_trade", BUY)
     // The person's stop lands while the market read is out.
-    turns.set("tok", { ended: true, mode: "live" })
+    turns.set("tok", { ended: true })
     release()
     const out = parse(await call)
     expect(out).toMatchObject({ body: { error: { code: "TURN_ENDED" } }, isError: true })
@@ -365,7 +267,7 @@ describe("a turn that was stopped, or whose mode changed under it", () => {
   })
 
   test("a call that arrives after the stop is refused before anything is read or proposed, whatever the tool", async () => {
-    const s = await setup({ turns: new Map([["tok", { ended: true, mode: "live" as Mode }]]) })
+    const s = await setup({ turns: new Map([["tok", { ended: true }]]) })
     expect(parse(await s.face.call(IN_TURN, "candle_trade", BUY)).body.error.code).toBe("TURN_ENDED")
     expect(parse(await s.face.call(IN_TURN, "candle_get_market", { chain: "solana", mint: MOON })).body.error.code).toBe("TURN_ENDED")
     expect(s.proposed).toEqual([])
@@ -373,7 +275,7 @@ describe("a turn that was stopped, or whose mode changed under it", () => {
   })
 
   test("a running turn's trade runs as ever, and a harness with no turn is never taken for a stopped one", async () => {
-    const s = await setup({ turns: new Map([["tok", { ended: false, mode: "live" as Mode }]]) })
+    const s = await setup({ turns: new Map([["tok", { ended: false }]]) })
     expect(parse(await s.face.call(IN_TURN, "candle_trade", BUY)).body).toMatchObject({ approved: "inside-limits" })
     // Registered on its own: its token names no turn, and it has none at all.
     expect(parse(await s.face.call({ ...HARNESS, tokenId: "no-turn" }, "candle_trade", BUY)).body).toMatchObject({ approved: "inside-limits" })
@@ -381,64 +283,17 @@ describe("a turn that was stopped, or whose mode changed under it", () => {
     expect(s.ran).toEqual(["card-1", "card-2", "card-3"])
     expect(s.withdrawn).toEqual([])
   })
-
-  test("a turn told paper, with the Candle Harness switched to live under it: its trade is refused, not run for real", async () => {
-    const s = await setup({ mode: "paper", turns: new Map([["tok", { ended: false, mode: "paper" as Mode }]]) })
-    expect(parse(await s.face.call(IN_TURN, "candle_trade", BUY)).extra[0]).toMatchObject({ mode: "paper" })
-    s.setMode("live")
-    const out = parse(await s.face.call(IN_TURN, "candle_trade", BUY))
-    expect(out).toMatchObject({ body: { error: { code: "MODE_CHANGED" } }, isError: true })
-    expect(out.body.error.message).toContain("from paper to live during this turn")
-    expect(s.proposed).toEqual([])
-    expect(s.ran).toEqual([])
-    expect(s.journal.rows().at(-1)).toMatchObject({ type: "tool.refused", code: "MODE_CHANGED", tool: "candle_trade" })
-    // Its reads still answer, and the next turn, begun live, trades live.
-    expect(parse(await s.face.call(IN_TURN, "candle_get_market", { chain: "solana", mint: MOON })).isError).toBe(false)
-    expect(parse(await s.face.call({ ...HARNESS, tokenId: "no-turn" }, "candle_trade", BUY)).body).toMatchObject({ approved: "inside-limits" })
-  })
-
-  test("a turn begun live with the Candle Harness switched to paper trades on paper, and its answer says so", async () => {
-    const s = await setup({ turns: new Map([["tok", { ended: false, mode: "live" as Mode }]]) })
-    s.setMode("paper")
-    expect(parse(await s.face.call(IN_TURN, "candle_trade", BUY)).extra[0]).toMatchObject({ mode: "paper" })
-  })
-
-  test("a trigger proposed in such a turn is refused too: it would be a live trigger for good; reading triggers still answers", async () => {
-    const s = await setup({ turns: new Map([["tok", { ended: false, mode: "paper" as Mode }]]) })
-    const asked: unknown[] = []
-    const face = new ToolFace({
-      pool: { for: () => ({ call: async () => ({ kind: "ok", result: {} }) }) },
-      cards: s.desk,
-      journal: s.journal,
-      mode: () => "live",
-      turn: () => ({ ended: false, mode: "paper" }),
-      triggers: {
-        call: async (_client, args) => {
-          asked.push(args.action)
-          return { ok: true, body: { success: true } }
-        },
-      },
-    })
-    expect(parse(await face.call(IN_TURN, "harness_triggers", { action: "propose", line: "when pnl < -$20 notify" })).body.error.code).toBe("MODE_CHANGED")
-    expect(parse(await face.call(IN_TURN, "harness_triggers", { action: "read" })).isError).toBe(false)
-    expect(asked).toEqual(["read"])
-  })
-
-  test("a card's answer says the mode it was made in", () => {
-    const card: CardView = { cardId: "c", opId: "o", idKey: "clientTradeId", kind: "trade", tool: "candle_trade", asked: {}, agent: "momentum", state: "awaiting_approval", expiresAt: "2026-10-26T12:01:00.000Z", mode: "live" }
-    expect(parse(cardAnswer(card)).body.mode).toBe("live")
-  })
 })
 
 describe("cards", () => {
-  test("a live trade proposes a card and answers APPROVAL_REQUIRED at once, sending nothing", async () => {
+  test("a trade proposes a card and answers APPROVAL_REQUIRED at once, sending nothing", async () => {
     const s = await setup()
     const out = parse(await s.face.call(HARNESS, "candle_trade", { mint: MOON, side: "buy", amount: "0.1", paper: false }, "momentum up 40%"))
     expect(out.body).toMatchObject({ error: { code: "APPROVAL_REQUIRED" }, cardId: "card-1", clientTradeId: "op-1", state: "awaiting_approval" })
     expect(out.body.next).toContain("candle_get_operation")
     expect(s.sent).toEqual([])
     expect(s.proposed[0]).toMatchObject({ agent: "momentum", tool: "candle_trade", kind: "trade", idKey: "clientTradeId", reason: "momentum up 40%" })
-    // Live mode never sends `paper`.
+    // Live-only never sends `paper`.
     expect(s.proposed[0]!.params).toEqual({ mint: MOON, side: "buy", amount: "0.1" })
   })
 
@@ -446,7 +301,7 @@ describe("cards", () => {
     const s = await setup()
     const waiting = String(parse(await s.face.call(HARNESS, "candle_trade", { mint: MOON, side: "buy", amount: "0.1" })).body.next)
     const skill = (name: string) => readFileSync(join(import.meta.dir, "../../skills-harness", name, "SKILL.md"), "utf8")
-    const prompt = traderPrompt({ agent: "momentum", mode: "live", researchDir: "/research", stepCap: 30 })
+    const prompt = traderPrompt({ agent: "momentum", researchDir: "/research", stepCap: 30 })
     const texts = { waiting, shim: SHIM_INSTRUCTIONS, triggers: skill("harness-triggers"), bots: skill("harness-bots"), prompt }
     for (const [where, words] of Object.entries(texts)) {
       expect([where, /read (the outcome|its state|how it ended) with/i.test(words)]).toEqual([where, false])
@@ -460,7 +315,7 @@ describe("cards", () => {
   test("a live trade the agent marks as paper is refused, not carded", async () => {
     const s = await setup()
     const out = parse(await s.face.call(HARNESS, "candle_trade", { mint: MOON, side: "buy", amount: "0.1", paper: "true" }))
-    expect(out).toMatchObject({ body: { error: { code: "PAPER_IN_LIVE_MODE" } }, isError: true })
+    expect(out).toMatchObject({ body: { error: { code: "PAPER_REMOVED" } }, isError: true })
     expect(s.proposed).toEqual([])
   })
 
@@ -596,16 +451,6 @@ describe("refusals", () => {
     expect(s.journal.rows().filter((r) => r.type === "tool.refused").map((r) => r.code)).toEqual(["TRANSFER_USER_ONLY", "TRANSFER_USER_ONLY"])
   })
 
-  test("in paper mode a launch, a stake, a claim or a post is refused: none has a paper form", async () => {
-    const s = await setup({ mode: "paper" })
-    for (const name of ["candle_launch_token", "candle_stake", "candle_claim_fees", "candle_create_post"]) {
-      const out = parse(await s.face.call(HARNESS, name, { reason: "x" }))
-      expect(`${name}: ${out.body.error.code}`).toBe(`${name}: NO_PAPER_FORM`)
-    }
-    expect(s.sent).toEqual([])
-    expect(s.proposed).toEqual([])
-  })
-
   test("bad arguments are refused before anything runs", async () => {
     const s = await setup()
     expect(() => s.face.call(HARNESS, "", {})).toThrow()
@@ -646,9 +491,6 @@ describe("the agent's reason", () => {
     const swap = withReason([{ name: "candle_swap", inputSchema: { type: "object" as const, properties: {} } }])
     expect(swap[0]!.inputSchema.properties).toHaveProperty("wallet")
 
-    const s = await setup({ mode: "paper" })
-    await s.face.call(HARNESS, "candle_trade", { mint: MOON, side: "buy", amount: "0.1", reason: "paper test" })
-    expect(s.sent[0]!.args).not.toHaveProperty("reason")
     const live = await setup()
     await live.face.call(HARNESS, "candle_trade", { mint: MOON, side: "buy", amount: "0.1", reason: "breakout" })
     expect(live.proposed[0]).toMatchObject({ reason: "breakout" })
@@ -679,13 +521,6 @@ describe("cardAnswer", () => {
     expect(answer({ state: "unknown" })).toMatchObject({ error: { code: "OUTCOME_UNKNOWN" } })
     expect(answer(undefined, "rejected")).toMatchObject({ error: { code: "CARD_REJECTED" } })
     expect(answer(undefined, "expired")).toMatchObject({ error: { code: "CARD_EXPIRED" } })
-  })
-
-  test("a live sell Candle closed as the key's paper position tells the agent nothing live was sold", () => {
-    const body = JSON.parse(cardAnswer({ ...base, operation: { state: "succeeded", paper: true, result: { api: { paper: true } } } }).content[0]!.text)
-    expect(body).toMatchObject({ state: "succeeded", paperClosed: true })
-    expect(body.note).toContain("Nothing live was sold")
-    expect(JSON.parse(cardAnswer({ ...base, operation: { state: "succeeded" } }).content[0]!.text).paperClosed).toBeUndefined()
   })
 })
 

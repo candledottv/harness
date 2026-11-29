@@ -14,8 +14,7 @@
 # signature scripts/pin-cli.ts verified with cosign; the candle's own `candle verify` run here after them
 # can't vouch for itself, since it's the file being checked.
 #
-# Never uses sudo, and never edits your shell's files: when the folder isn't on PATH it prints the line
-# to add. Writes only the install folder and a temporary folder it removes.
+# Writes the install folder, temporary folder it removes, and (when confirmed or --add-path) your shell rc.
 set -euo pipefail
 
 # The one identity a release is signed as: this repository's release workflow on the release's own tag.
@@ -51,8 +50,7 @@ cli_pin() {
 }
 # END CLI PINS
 CLI_VERSION="${CLI_TAG#cli-v}"
-# npm and signed native binaries are separate release channels. Never offer an older bootstrap
-# as the required CLI, or invent native checksums from an npm package.
+# Always prefer signed native CLI binaries; CLI_TAG stays at or above CLI_MIN_VERSION.
 CLI_MIN_VERSION='0.13.28'
 CLI_MIN_TAG="cli-v${CLI_MIN_VERSION}"
 
@@ -61,6 +59,7 @@ FROM_DIR=""
 BIN_DIR=""
 ASSUME_YES=0
 SKIP_CLI=0
+ADD_PATH=0
 
 usage() {
   cat <<EOF
@@ -70,6 +69,7 @@ Candle Harness installer
   --bin-dir <dir>   Where to put candle-harness (default: beside candle, else ~/.local/bin)
   --yes             Install or update the Candle CLI without asking, if it's missing or too old
   --no-cli          Don't offer to install or update the Candle CLI
+  --add-path        Append the install folder to your shell profile if it is not on PATH
 EOF
 }
 
@@ -101,6 +101,7 @@ while [ $# -gt 0 ]; do
     --bin-dir=*) BIN_DIR="${1#*=}"; shift ;;
     --yes) ASSUME_YES=1; shift ;;
     --no-cli) SKIP_CLI=1; shift ;;
+    --add-path) ADD_PATH=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "install.sh: unknown option $1" >&2; usage >&2; exit 2 ;;
   esac
@@ -192,15 +193,32 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Answers come from the terminal, since stdin is this script when it's piped from curl.
+tty_line=0
+# Returns 0 when an interactive terminal (or unread test answer) is available for prompts.
+has_tty() {
+  if [ -n "${CANDLE_HARNESS_INSTALL_TTY:-}" ]; then
+    [ -r "${CANDLE_HARNESS_INSTALL_TTY}" ] || return 1
+    [ -f "${CANDLE_HARNESS_INSTALL_TTY}" ] && [ -z "$(sed -n "$((tty_line + 1))p" "${CANDLE_HARNESS_INSTALL_TTY}")" ] && return 1
+    return 0
+  fi
+  { exec 3</dev/tty; } 2>/dev/null || return 1
+  exec 3<&-
+  return 0
+}
 # CANDLE_HARNESS_INSTALL_TTY moves where they're read from, for the installer's own tests.
 ask() {
   if [ "$ASSUME_YES" -eq 1 ]; then echo "$1 yes (--yes)"; return 0; fi
   local answer=""
-  { exec 3<"${CANDLE_HARNESS_INSTALL_TTY:-/dev/tty}"; } 2>/dev/null || { echo "$1 No: there's no terminal to answer on (run this again with --yes to say yes)."; return 1; }
-  printf '%s [y/N] ' "$1"
-  IFS= read -r answer <&3 || answer=""
-  exec 3<&-
+  if [ -n "${CANDLE_HARNESS_INSTALL_TTY:-}" ] && [ -f "${CANDLE_HARNESS_INSTALL_TTY}" ]; then
+    tty_line=$((tty_line + 1))
+    printf '%s [y/N] ' "$1"
+    answer="$(sed -n "${tty_line}p" "${CANDLE_HARNESS_INSTALL_TTY}")"
+  else
+    { exec 3<"${CANDLE_HARNESS_INSTALL_TTY:-/dev/tty}"; } 2>/dev/null || { echo "$1 No: there's no terminal to answer on (run this again with --yes to say yes)."; return 1; }
+    printf '%s [y/N] ' "$1"
+    IFS= read -r answer <&3 || answer=""
+    exec 3<&-
+  fi
   case "$answer" in y|Y|yes|Yes|YES) return 0 ;; *) return 1 ;; esac
 }
 
@@ -315,14 +333,11 @@ cli_note=""
 if [ -z "$candle_path" ]; then
   echo "The Candle CLI isn't installed, and the Candle Harness needs it (${CLI_MIN_VERSION})."
   if [ "$SKIP_CLI" -eq 0 ]; then
-    if ! at_least "$CLI_VERSION" "$CLI_MIN_VERSION"; then
-      echo "The signed CLI ${CLI_VERSION} can verify this download, but cannot run this Harness. Runtime requires ${CLI_MIN_VERSION}: npm install -g @candledottv/cli@${CLI_MIN_VERSION}."
-    fi
     echo "This can install Candle's CLI ${CLI_VERSION} into ${BIN_DIR}, from Candle's release on GitHub, checked against the SHA-256s this installer carries for it."
     if at_least "$CLI_VERSION" "$CLI_MIN_VERSION"; then
       if ask "Install the Candle CLI now?"; then install_cli; fi
     else
-      if ask "Install the signed CLI signature verifier now?"; then install_cli; fi
+      echo "This installer pins Candle CLI ${CLI_VERSION}, below required ${CLI_MIN_VERSION}. Download a newer installer release from https://github.com/${REPOSITORY}/releases."
     fi
   fi
   if [ -z "$candle_path" ] || ! at_least "$candle_version" "$CLI_MIN_VERSION"; then
@@ -330,18 +345,22 @@ if [ -z "$candle_path" ]; then
     if at_least "$CLI_VERSION" "$CLI_MIN_VERSION"; then
       cli_note="Install the Candle CLI before running the Candle Harness: run this installer again with --yes, which installs Candle's CLI ${CLI_VERSION}, checked against the SHA-256s it carries."
     else
-      cli_note="The signed CLI bootstrap is ${CLI_VERSION}, below required ${CLI_MIN_VERSION}. Install the published npm CLI first: npm install -g @candledottv/cli@${CLI_MIN_VERSION}, then run this installer again."
+      cli_note="This installer pins Candle CLI ${CLI_VERSION}, below required ${CLI_MIN_VERSION}. Download a newer installer release before running the Candle Harness."
     fi
   fi
 elif [ -z "$candle_version" ] || ! at_least "$candle_version" "$CLI_MIN_VERSION"; then
   echo "Your Candle CLI (${candle_path}) is ${candle_version:-an unknown version}; the Candle Harness needs ${CLI_MIN_VERSION}."
-  if [ "$SKIP_CLI" -eq 0 ] && ask "Run candle update --to ${CLI_MIN_TAG} now?"; then
-    # The CLI's own updater, signed and checked by the CLI itself; for Homebrew or npm it says what to run.
-    "$candle_path" update --to "$CLI_MIN_TAG" </dev/null || true
-    candle_version="$(version_of "$candle_path")"
+  if [ "$SKIP_CLI" -eq 0 ]; then
+    if [ "$candle_native" -eq 1 ] && ask "Run candle update --to ${CLI_MIN_TAG} now?"; then
+      "$candle_path" update --to "$CLI_MIN_TAG" </dev/null || true
+      candle_version="$(version_of "$candle_path")"
+    fi
+    if { [ -z "$candle_version" ] || ! at_least "$candle_version" "$CLI_MIN_VERSION"; } && at_least "$CLI_VERSION" "$CLI_MIN_VERSION"; then
+      if ask "Install the signed Candle CLI ${CLI_VERSION} directly to ${BIN_DIR}?"; then install_cli; fi
+    fi
   fi
   if [ -z "$candle_version" ] || ! at_least "$candle_version" "$CLI_MIN_VERSION"; then
-    cli_note="Update the Candle CLI to ${CLI_MIN_VERSION} before running the Candle Harness: npm install -g @candledottv/cli@${CLI_MIN_VERSION}"
+    cli_note="Update the Candle CLI to ${CLI_VERSION} before running the Candle Harness: run this installer again with --yes."
   fi
 else
   echo "The Candle CLI ${candle_version} is already installed, at ${candle_path}."
@@ -399,7 +418,7 @@ fi
 if [ -z "$verified_by" ]; then
   if [ "$UNSIGNED_OK" != "1" ]; then
     if [ -z "$candle_path" ]; then why="The Candle CLI wasn't installed"; else why="The Candle CLI here is ${candle_version:-an unknown version}, older than ${CLI_MIN_VERSION}"; fi
-    fail "${why}, and nothing else here can check ${asset}'s signature, so nothing was installed. The Candle CLI ${CLI_MIN_VERSION} checks it: install @candledottv/cli@${CLI_MIN_VERSION} first, then run this again"
+    fail "${why}, and nothing else here can check ${asset}'s signature, so nothing was installed. Run this installer with --yes to install Candle's signed CLI ${CLI_VERSION}, or install cosign"
   fi
   echo "Warning: ${asset}'s signature wasn't checked (CANDLE_HARNESS_INSTALL_UNSIGNED_FOR_TESTING=1, for testing only); its checksum matched."
 fi
@@ -457,8 +476,7 @@ if [ -n "$other_tui" ] && [ "$other_tui" != "$BIN_DIR/candle-tui" ]; then
   echo "Note: another candle-tui comes first on PATH, at ${other_tui}, so candle tui opens that one, not Candle Harness. Remove it, or put ${BIN_DIR} ahead of it."
 fi
 
-# 8. PATH: the one line to add, for this shell. Nothing is edited. The line has one `$` only: copied out of
-# a page that renders text, `$HOME…$PATH` read as maths lost both and emptied the shell's PATH.
+# 8. PATH: offer to add BIN_DIR to the shell profile (~/.zshrc, ~/.bashrc, or ~/.profile), else print the single line.
 case ":$PATH:" in
   *":$BIN_DIR:"*) ;;
   *)
@@ -471,12 +489,45 @@ case ":$PATH:" in
     case "$shown_dir" in
       *[!A-Za-z0-9._/~-]*) case "$shown_dir" in "~/"*) shown_dir="~/\"${shown_dir#"~/"}\"" ;; *) shown_dir="\"${shown_dir}\"" ;; esac ;;
     esac
-    echo "${BIN_DIR} isn't on your PATH. Add it with:"
+    rc_file=""
+    rc_shown=""
+    rc_line=""
     case "${SHELL:-}" in
-      */zsh) echo "  echo 'path=(${shown_dir} \$path)' >> ~/.zshrc && source ~/.zshrc" ;;
-      */fish) echo "  fish_add_path ${BIN_DIR}" ;;
-      *) echo "  echo 'export PATH=${shown_dir}:\$PATH' >> ~/.bashrc && source ~/.bashrc" ;;
+      */zsh)
+        rc_file="${ZDOTDIR:-$HOME}/.zshrc"
+        rc_shown="~/.zshrc"
+        rc_line="path=(${shown_dir} \$path)"
+        ;;
+      */bash)
+        rc_file="$HOME/.bashrc"
+        rc_shown="~/.bashrc"
+        rc_line="export PATH=${shown_dir}:\$PATH"
+        ;;
+      */fish) ;;
+      *)
+        rc_file="$HOME/.profile"
+        rc_shown="~/.profile"
+        rc_line="export PATH=${shown_dir}:\$PATH"
+        ;;
     esac
+    path_exported=0
+    if [ -n "$rc_file" ] && { [ "$ADD_PATH" -eq 1 ] || { [ "$ASSUME_YES" -eq 0 ] && has_tty && ask "Add ${shown_dir} to your PATH in ${rc_shown}?"; }; }; then
+      mkdir -p "$(dirname "$rc_file")"
+      if [ ! -f "$rc_file" ] || ! grep -qsF "$rc_line" "$rc_file"; then
+        printf '\n%s\n' "$rc_line" >> "$rc_file"
+      fi
+      path_exported=1
+      echo "Added ${shown_dir} to PATH in ${rc_shown}. Run \`source ${rc_shown}\` or open a new shell."
+    fi
+    if [ "$path_exported" -eq 0 ]; then
+      echo "${BIN_DIR} isn't on your PATH. Add it with:"
+      case "${SHELL:-}" in
+        */zsh) echo "  echo 'path=(${shown_dir} \$path)' >> ~/.zshrc && source ~/.zshrc" ;;
+        */fish) echo "  fish_add_path ${BIN_DIR}" ;;
+        */bash) echo "  echo 'export PATH=${shown_dir}:\$PATH' >> ~/.bashrc && source ~/.bashrc" ;;
+        *) echo "  echo 'export PATH=${shown_dir}:\$PATH' >> ~/.profile && source ~/.profile" ;;
+      esac
+    fi
     ;;
 esac
 

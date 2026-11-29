@@ -11,7 +11,7 @@ const NEW = "NewMint55555555555555555555555555555555555"
 test("a card, the portfolio, the token pane and Candle's lists each name their tokens, as the view's store reads them", () => {
   const names = new TokenNames()
   names.learnFrom("cards", { cardId: "c1", display: { mintLabel: "MOON", mint: MOON } })
-  names.learnFrom("portfolio", { wallets: [{ tokens: [{ symbol: "ore", mint: ORE }] }], paper: { "agent-a": [{ symbol: "JUP", mint: JUP }] } })
+  names.learnFrom("portfolio", { wallets: [{ tokens: [{ symbol: "ore", mint: ORE }, { symbol: "JUP", mint: JUP }] }] })
   names.learnFrom("market", { followed: { symbol: "$NEW", mint: NEW }, trending: { rows: [] }, pinned: [] })
   expect(names.known()).toEqual(new Map([["MOON", MOON], ["ORE", ORE], ["JUP", JUP], ["NEW", NEW]]))
 

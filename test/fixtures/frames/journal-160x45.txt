@@ -1,26 +1,26 @@
- candle  agent-a ▾  LIVE  today $12.00 / $100.00  exposure $412.50  P&L 24h +$3.40  ● 1 card waiting                                             ctrl-x ×2 kill 
- 1 Trade  2 Cockpit  3 Research  4 Journal  5 Bots  6 Build   settings ▾                4 new tabs are ticked off: Trending, Signals, P&L and Perps  show them  
+ candle  [SOL · Hood] | Hyperliquid  agent-a ▾  today $12.00 / $100.00  exposure $412.50  P&L 24h +$3.40  ● 1 card waiting       key & safety ▾  ctrl-x ×2 kill 
+ 1 Research  2 Build  3 Live  4 Journal   settings ▾                     6 new tabs are ticked off: Cockpit, Trending, Signals, P&L, Perps and Bots  show them  
                                                                                                                                                                 
 ╭─ Journal · 50+ rows ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │  search  ↑ or a click to search everything recorded: words, a token, an agent                                                                                │
-│  ✓ trades   ✓ cards   ✓ kill switch   ✓ Hacc   ✓ memory   ✓ agents   ✓ bots   ✓ view   core                                                                  │
+│  ✓ trades   ✓ cards   ✓ kill switch   ✓ Candle Intelligence   ✓ memory   ✓ agents   ✓ bots   ✓ view   core                                                   │
 │ ── today ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────  │
 │ 07:16  agent-a proposed BUY 0.1 SOL (≈$15.00) → JUPF from embedded · approved by Enter · no answer: being read back                                          │
 │ 07:15  you ran candle keys list                                                                                                                              │
 │ 07:15  agent-a now on Codex · gpt-5.5                                                                                                                        │
-│ 07:15  agent-a followed a wallet, Smart Money 3 on Hacc                                                                                                      │
+│ 07:15  agent-a followed a wallet, Smart Money 3 on Candle Intelligence                                                                                       │
 │ 07:15  resumed: buys allowed again                                                                                                                           │
 │ 07:14  kill switch on: buys paused                                                                                                                           │
 │ 07:13  agent-a proposed BUY 0.05 SOL (≈$7.50) → JUPF from embedded · withdrawn (kill switch)                                                                 │
 │ 07:13  agent-b proposed BUY 0.2 SOL (≈$30.00) → MOON from embedded · rejected after 9.0 s                                                                    │
 │ 07:12  refused agent-b's trade: Over agent-b's per-trade limit of $10: this is $40.00.                                                                       │
 │ 07:12  agent-a proposed SELL 50% JUPF (≈$7.40) from tee-one · approved by a click · filled in 8.1 s                                                          │
-│ 07:11  paper · paper buy MOON by agent-b: ≈1,240 MOON at the quoted price                                                                                    │
 │ 07:11  you picked MOON (feed, by a click)                                                                                                                    │
 │ 07:11  agent-a proposed BUY 0.1 SOL (≈$15.00) → JUPF from embedded · approved by Enter · filled in 4.3 s                                                     │
 │ 07:11  you asked agent-a: "how's JUPF looking? anything worth a small buy?" · answered in 8.2 s · 2 tool calls                                               │
 │ 04:15  you ran candle keys list                                                                                                                              │
 │ 04:15  agent-a now on Codex · gpt-5.5                                                                                                                        │
+│ 04:15  agent-a followed a wallet, Smart Money 3 on Candle Intelligence                                                                                       │
 ╰─ ⇱ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                                                                                 
 ╭─ Token · JUPF · follows the agent ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────── pin ──╮
@@ -38,36 +38,36 @@
 │                                                                                                                                                              │
 │ 1 card waiting · ⏎ approves the highlighted one                                                                                                              │
 │ ▌ BUY 0.1 SOL of JUPF                                                                                                                                   50s  │
-│ ▌ agent-a · pays from embedded · live · JupF…1111                                                                                                            │
+│ ▌ agent-a · pays from embedded · JupF…1111                                                                                                                   │
 │ ▌  ⏎ approve    ctrl-n reject    ctrl-o details                                                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                                                                                 
-› type a command or ask the agent                                                                                        ⏎ approve   ctrl-k palette    ? help   
+› type a command or ask Quant                                                                                ⏎ approve  tab market   ctrl-k palette    ? help   
 
 --- colours ---
-0: ffffff/0e0e10×1 f6f8fb/0e0e10×6 ffffff/0e0e10×1 6cb6ff/16263a×11 0a0a0a/32d583×6 ffffff/0e0e10×1 959dab/0e0e10×6 f6f8fb/0e0e10×6 959dab/0e0e10×10 ffffff/0e0e10×2 959dab/0e0e10×9 f6f8fb/0e0e10×7 ffffff/0e0e10×2 959dab/0e0e10×8 32d583/0e0e10×6 ffffff/0e0e10×2 f5a524/0e0e10×16 ffffff/0e0e10×44 f2536d/3a1619×16
-1: ffffff/0a0a0a×1 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 6cb6ff/0a0a0a×9 ffffff/0a0a0a×2 6cb6ff/0a0a0a×10 ffffff/0a0a0a×2 f6f8fb/0a0a0a+9×9 ffffff/0a0a0a×2 6cb6ff/0a0a0a×6 ffffff/0a0a0a×2 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×15 f5a524/0a0a0a×60 6cb6ff/16263a×11 ffffff/0a0a0a×1
+0: ffffff/0e0e10×1 32fe9f/0e0e10×6 ffffff/0e0e10×1 6cb6ff/16263a×39 ffffff/0e0e10×1 959dab/0e0e10×6 f6f8fb/0e0e10×6 959dab/0e0e10×10 ffffff/0e0e10×2 959dab/0e0e10×9 f6f8fb/0e0e10×7 ffffff/0e0e10×2 959dab/0e0e10×8 32d583/0e0e10×6 ffffff/0e0e10×2 f5a524/0e0e10×16 ffffff/0e0e10×6 6cb6ff/16263a×16 f2536d/3a1619×16
+1: ffffff/0a0a0a×1 6cb6ff/0a0a0a×10 ffffff/0a0a0a×2 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 6cb6ff/0a0a0a×6 ffffff/0a0a0a×2 f6f8fb/0a0a0a+9×9 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×20 f5a524/0a0a0a×75 6cb6ff/16263a×11 ffffff/0a0a0a×1
 2: ffffff/0a0a0a×160
 3: 252a33/111113×2 f6f8fb/111113×20 252a33/111113×138
 4: 252a33/111113×1 ffffff/111113×1 6cb6ff/16263a×8 dde2ea/111113×1 959dab/111113×68 ffffff/111113×80 252a33/111113×1
-5: 252a33/111113×1 ffffff/111113×1 6cb6ff/16263a×10 dde2ea/111113×1 6cb6ff/16263a×9 dde2ea/111113×1 6cb6ff/16263a×15 dde2ea/111113×1 6cb6ff/16263a×8 dde2ea/111113×1 6cb6ff/16263a×10 dde2ea/111113×1 6cb6ff/16263a×10 dde2ea/111113×1 6cb6ff/16263a×8 dde2ea/111113×1 6cb6ff/16263a×8 dde2ea/111113×1 6cb6ff/16263a×6 ffffff/111113×65 252a33/111113×1
+5: 252a33/111113×1 ffffff/111113×1 6cb6ff/16263a×10 dde2ea/111113×1 6cb6ff/16263a×9 dde2ea/111113×1 6cb6ff/16263a×15 dde2ea/111113×1 6cb6ff/16263a×23 dde2ea/111113×1 6cb6ff/16263a×10 dde2ea/111113×1 6cb6ff/16263a×10 dde2ea/111113×1 6cb6ff/16263a×8 dde2ea/111113×1 6cb6ff/16263a×8 dde2ea/111113×1 6cb6ff/16263a×6 ffffff/111113×50 252a33/111113×1
 6: 252a33/111113×1 ffffff/111113×1 959dab/111113×155 ffffff/111113×2 252a33/111113×1
 7: 252a33/111113×1 ffffff/111113×1 959dab/111113×7 f5a524/111113×7 dde2ea/111113×101 ffffff/111113×42 252a33/111113×1
 8: 252a33/111113×1 ffffff/111113×1 959dab/111113×7 dde2ea/111113×24 ffffff/111113×126 252a33/111113×1
 9: 252a33/111113×1 ffffff/111113×1 959dab/111113×7 dde2ea/111113×30 ffffff/111113×120 252a33/111113×1
-10: 252a33/111113×1 ffffff/111113×1 959dab/111113×7 dde2ea/111113×48 ffffff/111113×102 252a33/111113×1
+10: 252a33/111113×1 ffffff/111113×1 959dab/111113×7 dde2ea/111113×63 ffffff/111113×87 252a33/111113×1
 11: 252a33/111113×1 ffffff/111113×1 959dab/111113×7 32d583/111113×8 dde2ea/111113×19 ffffff/111113×123 252a33/111113×1
 12: 252a33/111113×1 ffffff/111113×1 959dab/111113×7 f2536d/111113×4 dde2ea/111113×23 ffffff/111113×123 252a33/111113×1
 13: 252a33/111113×1 ffffff/111113×1 959dab/111113×7 f5a524/111113×7 dde2ea/111113×78 ffffff/111113×65 252a33/111113×1
 14: 252a33/111113×1 ffffff/111113×1 959dab/111113×7 dde2ea/111113×82 ffffff/111113×68 252a33/111113×1
 15: 252a33/111113×1 ffffff/111113×1 959dab/111113×7 f2536d/111113×7 dde2ea/111113×72 ffffff/111113×71 252a33/111113×1
 16: 252a33/111113×1 ffffff/111113×1 959dab/111113×7 32d583/111113×7 dde2ea/111113×85 ffffff/111113×58 252a33/111113×1
-17: 252a33/111113×1 ffffff/111113×1 959dab/111113×15 dde2ea/111113×58 ffffff/111113×84 252a33/111113×1
-18: 252a33/111113×1 ffffff/111113×1 959dab/111113×7 dde2ea/111113×34 ffffff/111113×116 252a33/111113×1
-19: 252a33/111113×1 ffffff/111113×1 959dab/111113×7 32d583/111113×7 dde2ea/111113×90 ffffff/111113×53 252a33/111113×1
-20: 252a33/111113×1 ffffff/111113×1 959dab/111113×7 dde2ea/111113×103 ffffff/111113×47 252a33/111113×1
-21: 252a33/111113×1 ffffff/111113×1 959dab/111113×7 dde2ea/111113×24 ffffff/111113×126 252a33/111113×1
-22: 252a33/111113×1 ffffff/111113×1 959dab/111113×7 dde2ea/111113×30 ffffff/111113×120 252a33/111113×1
+17: 252a33/111113×1 ffffff/111113×1 959dab/111113×7 dde2ea/111113×34 ffffff/111113×116 252a33/111113×1
+18: 252a33/111113×1 ffffff/111113×1 959dab/111113×7 32d583/111113×7 dde2ea/111113×90 ffffff/111113×53 252a33/111113×1
+19: 252a33/111113×1 ffffff/111113×1 959dab/111113×7 dde2ea/111113×103 ffffff/111113×47 252a33/111113×1
+20: 252a33/111113×1 ffffff/111113×1 959dab/111113×7 dde2ea/111113×24 ffffff/111113×126 252a33/111113×1
+21: 252a33/111113×1 ffffff/111113×1 959dab/111113×7 dde2ea/111113×30 ffffff/111113×120 252a33/111113×1
+22: 252a33/111113×1 ffffff/111113×1 959dab/111113×7 dde2ea/111113×63 ffffff/111113×87 252a33/111113×1
 23: 252a33/111113×2 6cb6ff/16263a×3 252a33/111113×155
 24: ffffff/0a0a0a×160
 25: 252a33/111113×2 f6f8fb/111113×34 252a33/111113×116 6cb6ff/16263a×5 252a33/111113×3
@@ -85,8 +85,8 @@
 37: 32fe9f/111113×1 ffffff/111113×158 32fe9f/111113×1
 38: 32fe9f/111113×1 ffffff/111113×1 959dab/111113×47 ffffff/111113×110 32fe9f/111113×1
 39: 32fe9f/111113×1 ffffff/111113×1 f5a524/111113×2 f6f8fb/111113×19 dde2ea/111113×131 f5a524/111113×3 ffffff/111113×2 32fe9f/111113×1
-40: 32fe9f/111113×1 ffffff/111113×1 f5a524/111113×2 959dab/111113×47 ffffff/111113×108 32fe9f/111113×1
+40: 32fe9f/111113×1 ffffff/111113×1 f5a524/111113×2 959dab/111113×40 ffffff/111113×115 32fe9f/111113×1
 41: 32fe9f/111113×1 ffffff/111113×1 f5a524/111113×2 0a0a0a/6cb6ff×11 dde2ea/111113×2 6cb6ff/16263a×15 dde2ea/111113×2 6cb6ff/16263a×16 ffffff/111113×109 32fe9f/111113×1
 42: 32fe9f/111113×160
 43: 959dab/0a0a0a×1 ffffff/0a0a0a×159
-44: f6f8fb/0e0e10×2 959dab/0e0e10×31 ffffff/0e0e10×88 dde2ea/0e0e10×1 959dab/0e0e10×10 6cb6ff/16263a×16 959dab/0e0e10×2 6cb6ff/16263a×8 959dab/0e0e10×2
+44: f6f8fb/0e0e10×2 959dab/0e0e10×27 ffffff/0e0e10×80 dde2ea/0e0e10×1 959dab/0e0e10×10 dde2ea/0e0e10×3 959dab/0e0e10×9 6cb6ff/16263a×16 959dab/0e0e10×2 6cb6ff/16263a×8 959dab/0e0e10×2

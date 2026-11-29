@@ -20,7 +20,6 @@ import { randomUUID } from "node:crypto"
 import { canonicalJson } from "../shared/canonical-json"
 import { refused } from "../shared/rpc"
 import { terminalText } from "../shared/terminal-text"
-import type { Mode } from "./classify"
 import type { Mapped, Operation } from "./execute"
 import type { HaccAnswer, HaccClient } from "./hacc"
 import { dataAnswer, pageList, REPLAY_PAGES, type ToolAnswer } from "./hacc-tools"
@@ -99,7 +98,6 @@ export interface HaccChangeDeps {
   hacc: Pick<HaccClient, "get" | "send">
   cards: Pick<CardDesk, "propose">
   journal: Journal
-  mode(): Mode
   now(): number
   plan(agent: string): HaccPlan | undefined
   onPlanRefused?(agent: string): void
@@ -237,8 +235,8 @@ export class HaccChanges {
     const body: Json = version ? { definition: args.definition } : { name: name(args.name, 80), definition: args.definition }
     const got = await this.deps.hacc.send(agent, "POST", route, body)
     if (got.kind === "refused") {
-      if (got.code === "HACC_LIMIT") return this.refusedAnswer(agent, got, `Hacc allows ${CAPS.savesPerDay} saves a day; this Candle Harness has made ${this.today(["save_strategy", "save_version"])} today, and other apps on the account count too.`)
-      if (got.code === "HACC_BAD_REQUEST") return this.refusedAnswer(agent, got, "Hacc names the definition's first problem as path: message. Fix that one and save again.")
+      if (got.code === "HACC_LIMIT") return this.refusedAnswer(agent, got, `Candle Intelligence allows ${CAPS.savesPerDay} saves a day; this Candle Harness has made ${this.today(["save_strategy", "save_version"])} today, and other apps on the account count too.`)
+      if (got.code === "HACC_BAD_REQUEST") return this.refusedAnswer(agent, got, "Candle Intelligence names the definition's first problem as path: message. Fix that one and save again.")
       return this.refusedAnswer(agent, got)
     }
     const strategy = record(record(got.body)?.strategy) ?? {}
@@ -249,7 +247,7 @@ export class HaccChanges {
     return dataAnswer(tool, view, {
       strategy: { id: strategy.id, name: strategy.name, version: strategy.version, status: strategy.status, parent_version: strategy.parent_version },
       changeId,
-      words: `Saved ${label} as a draft (id ${String(strategy.id)}). Hacc backtests it over the last 14 days later, often within minutes but not always, and marks it backtested. Don't wait for it in this turn: tell the person, and read it when they ask with view strategy, id ${String(strategy.id)}. The person can undo it from Activity, which retires it. ${used} of Hacc's ${CAPS.savesPerDay} saves a day from this Candle Harness today; other apps on the account count too.`,
+      words: `Saved ${label} as a draft (id ${String(strategy.id)}). Candle Intelligence backtests it over the last 14 days later, often within minutes but not always, and marks it backtested. Don't wait for it in this turn: tell the person, and read it when they ask with view strategy, id ${String(strategy.id)}. The person can undo it from Activity, which retires it. ${used} of Candle Intelligence's ${CAPS.savesPerDay} saves a day from this Candle Harness today; other apps on the account count too.`,
     })
   }
 
@@ -285,7 +283,7 @@ export class HaccChanges {
     const rules = await this.deps.hacc.get(agent, "/v1/me/rules")
     if (rules.kind === "refused") return this.refusedAnswer(agent, rules)
     const count = list(record(rules.body)?.rules).length
-    if (count >= CAPS.rules) return fail("HACC_LIMIT", `Hacc allows ${CAPS.rules} alert rules, and this account has ${count}. None can be removed on Hacc, so no more can be added.`, { quota: CAPS.rules, used: count })
+    if (count >= CAPS.rules) return fail("HACC_LIMIT", `Candle Intelligence allows ${CAPS.rules} alert rules, and this account has ${count}. None can be removed on Candle Intelligence, so no more can be added.`, { quota: CAPS.rules, used: count })
     let on = ""
     if (args.wallet_id !== undefined) {
       const follows = await this.deps.hacc.get(agent, "/v1/me/follows")
@@ -297,7 +295,7 @@ export class HaccChanges {
     const ruleName = name(args.name, 80)
     const body: Json = { name: ruleName, pattern, ...(args.wallet_id !== undefined ? { wallet_id: Number(args.wallet_id) } : {}), params }
     const title = `Add rule '${ruleName}' (${pattern}, ${ruleTerms(pattern, params)})${on}`
-    return this.card(client, tool, args, { method: "POST", route: "/v1/me/rules", body, view: "add_rule" }, title, `Can't be removed on Hacc · ${count} of ${CAPS.rules} used, so this makes ${count + 1}.`)
+    return this.card(client, tool, args, { method: "POST", route: "/v1/me/rules", body, view: "add_rule" }, title, `Can't be removed on Candle Intelligence · ${count} of ${CAPS.rules} used, so this makes ${count + 1}.`)
   }
 
   private async deleteGroup(client: FaceClient, tool: string, args: Json): Promise<ToolAnswer> {
@@ -328,7 +326,7 @@ export class HaccChanges {
     if (read.kind === "refused") return this.refusedAnswer(client.agent, read)
     const strategy = record(record(read.body)?.strategy) ?? {}
     if (strategy.status === "retired") return fail("HACC_ALREADY", `Strategy ${id} is already retired; nothing to do.`)
-    return this.card(client, tool, args, { method: "PATCH", route: `/v1/strategies/${id}`, body: { status: "retired" }, view: "retire" }, `Retire strategy '${name(strategy.name)}' v${String(strategy.version ?? "?")}`, "Hacc keeps a retired strategy and its results; it deletes none.")
+    return this.card(client, tool, args, { method: "PATCH", route: `/v1/strategies/${id}`, body: { status: "retired" }, view: "retire" }, `Retire strategy '${name(strategy.name)}' v${String(strategy.version ?? "?")}`, "Candle Intelligence keeps a retired strategy and its results; it deletes none.")
   }
 
   private async card(client: FaceClient, tool: string, args: Json, params: HaccCardParams, title: string, warning?: string): Promise<ToolAnswer> {
@@ -353,7 +351,7 @@ export class HaccChanges {
             text: JSON.stringify({
               success: false,
               source: "hacc",
-              error: { code: "APPROVAL_REQUIRED", message: "A card awaits the person's approval. This isn't a refusal and isn't a failure; nothing was sent to Hacc." },
+              error: { code: "APPROVAL_REQUIRED", message: "A card awaits the person's approval. This isn't a refusal and isn't a failure; nothing was sent to Candle Intelligence." },
               cardId: card.cardId,
               coreOpId: card.opId,
               kind: "hacc",
@@ -416,10 +414,10 @@ export class HaccChanges {
     } else return undefined
     if (landed) {
       await this.undoneByCard(p.method, p.route)
-      return { state: "succeeded", result: { done: true, readBack: "Read back from Hacc: it happened." } }
+      return { state: "succeeded", result: { done: true, readBack: "Read back from Candle Intelligence: it happened." } }
     }
     if (this.deps.now() - op.startedAt < NOT_LANDED_AFTER_MS) return undefined
-    return { state: "failed", error: { code: "HACC_NOT_CHANGED", message: "Read back from Hacc: it didn't happen, so nothing changed. Ask again if it's still wanted.", retryable: false } }
+    return { state: "failed", error: { code: "HACC_NOT_CHANGED", message: "Read back from Candle Intelligence: it didn't happen, so nothing changed. Ask again if it's still wanted.", retryable: false } }
   }
 
   // -------------------------------------------------------------------------------------------------------
@@ -432,7 +430,7 @@ export class HaccChanges {
     const undo = change.undo
     if (undo.guard === "emptyGroup") {
       const groups = await this.ownGroups(change.agent)
-      if (!groups.ok) throw refused("HACC_NO_ANSWER", "Hacc's groups couldn't be read, so nothing was undone. Try again in a moment.")
+      if (!groups.ok) throw refused("HACC_NO_ANSWER", "Candle Intelligence's groups couldn't be read, so nothing was undone. Try again in a moment.")
       const group = groups.list.find((g) => `/v1/me/groups/${Number(g.id)}` === undo.route)
       const n = list(group?.wallets).length
       if (group && n > 0) throw refused("GROUP_NOT_EMPTY", `'${name(group.name)}' has ${n} wallet${n === 1 ? "" : "s"} now, so undo would take them too. Ask the agent to delete it: that's a card.`)
@@ -441,8 +439,8 @@ export class HaccChanges {
     // Already gone counts as undone: Hacc's state is what the undo asked for.
     if (got.kind === "refused" && got.code !== "HACC_NOT_FOUND") throw refused(got.code, `${got.message} Nothing was undone.`)
     change.undone = true
-    await this.deps.journal.append({ type: "hacc.change", mode: this.deps.mode(), agent: change.agent, by: "you", byClient: by, undoOf: change.changeId, words: undo.words })
-    return { undone: true, text: `Undone on Hacc: ${undo.words}.` }
+    await this.deps.journal.append({ type: "hacc.change", agent: change.agent, by: "you", byClient: by, undoOf: change.changeId, words: undo.words })
+    return { undone: true, text: `Undone on Candle Intelligence: ${undo.words}.` }
   }
 
   // -------------------------------------------------------------------------------------------------------
@@ -452,13 +450,13 @@ export class HaccChanges {
     const body: Json = { definition: args.definition, from: args.from, to: args.to }
     if (typeof args.asset_ids === "string") {
       const ids = args.asset_ids.split(",").map((s) => s.trim()).filter(Boolean)
-      if (ids.length > 50 || ids.some((s) => !/^\d{1,15}$/.test(s))) return fail("INVALID_ARGS", "asset_ids is up to 50 Hacc asset ids, comma-separated.")
+      if (ids.length > 50 || ids.some((s) => !/^\d{1,15}$/.test(s))) return fail("INVALID_ARGS", "asset_ids is up to 50 Candle Intelligence asset ids, comma-separated.")
       body.asset_ids = ids.map(Number)
     }
     const got = await this.deps.hacc.send(agent, "POST", "/v1/strategy-lab/replay", body)
     if (got.kind === "refused") {
       if (got.code === "HACC_BUSY" && got.jobId !== undefined)
-        return this.refusedAnswer(agent, got, `Hacc runs one replay at a time per key, and job ${got.jobId} is running: read it with view replay (id ${got.jobId}), or stop it with view cancel_replay.`)
+        return this.refusedAnswer(agent, got, `Candle Intelligence runs one replay at a time per key, and job ${got.jobId} is running: read it with view replay (id ${got.jobId}), or stop it with view cancel_replay.`)
       if (got.code === "HACC_LIMIT")
         return this.refusedAnswer(agent, got, `${CAPS.replaysPerDay} replays a day: ${got.used ?? this.today(["run_replay"])} used${got.used === undefined ? " from this Candle Harness (other apps count too)" : ""}.`)
       return this.refusedAnswer(agent, got)
@@ -478,7 +476,7 @@ export class HaccChanges {
       if (job.status === "done" || job.status === "failed") {
         await this.replayEnded(agent, jobId, job)
         const paged = pageList(job, REPLAY_PAGES, {})
-        return dataAnswer(tool, "run_replay", { ...paged.data, quota: `${used} of Hacc's ${CAPS.replaysPerDay} replays a day from this Candle Harness today` }, {
+        return dataAnswer(tool, "run_replay", { ...paged.data, quota: `${used} of Candle Intelligence's ${CAPS.replaysPerDay} replays a day from this Candle Harness today` }, {
           rows: [paged.field],
           leftOut: "A replay is a model of the past: recorded prices, and no competition for the entry. A pass isn't proof it will pay live.",
           more: (kept) => `The totals cover every trade. For the rest of the trades, read view replay, id ${jobId}, offset ${kept}.`,
@@ -489,8 +487,8 @@ export class HaccChanges {
     return dataAnswer(tool, "run_replay", {
       job_id: jobId,
       status: "running",
-      words: `Still running after ${Math.round(waitMs / 1000)} s. Don't wait for it in this turn: end the turn and tell the person it's running. The core keeps polling, tells them in Activity when it ends, and tells you next turn; read it then with view replay, id ${jobId}. Hacc can stop a long window early with a timeout.`,
-      quota: `${used} of Hacc's ${CAPS.replaysPerDay} replays a day from this Candle Harness today`,
+      words: `Still running after ${Math.round(waitMs / 1000)} s. Don't wait for it in this turn: end the turn and tell the person it's running. The core keeps polling, tells them in Activity when it ends, and tells you next turn; read it then with view replay, id ${jobId}. Candle Intelligence can stop a long window early with a timeout.`,
+      quota: `${used} of Candle Intelligence's ${CAPS.replaysPerDay} replays a day from this Candle Harness today`,
     })
   }
 
@@ -499,7 +497,7 @@ export class HaccChanges {
     const got = await this.deps.hacc.send(agent, "POST", `/v1/strategy-lab/replay/${id}/cancel`)
     if (got.kind === "refused") return this.refusedAnswer(agent, got)
     await this.journalChange(agent, tool, "cancel_replay", `stopped replay ${id}`, undefined, { jobId: id })
-    return dataAnswer(tool, "cancel_replay", { ...(record(got.body) ?? {}), words: `Stopped replay ${id}. Hacc counts it as failed, error "cancelled".` })
+    return dataAnswer(tool, "cancel_replay", { ...(record(got.body) ?? {}), words: `Stopped replay ${id}. Candle Intelligence counts it as failed, error "cancelled".` })
   }
 
   /** Polls a replay the call stopped waiting for, until it ends or Hacc's 10-minute stop has passed. */
@@ -528,7 +526,6 @@ export class HaccChanges {
     const r = record(job.result) ?? {}
     await this.deps.journal.append({
       type: "hacc.replay",
-      mode: this.deps.mode(),
       agent,
       jobId,
       status: String(job.status),
@@ -551,14 +548,14 @@ export class HaccChanges {
     for (const change of this.changes.values()) {
       if (change.undone || change.undo?.method !== method || change.undo.route !== route) continue
       change.undone = true
-      await this.deps.journal.append({ type: "hacc.change", mode: this.deps.mode(), agent: change.agent, by: "card", undoOf: change.changeId, words: change.undo.words })
+      await this.deps.journal.append({ type: "hacc.change", agent: change.agent, by: "card", undoOf: change.changeId, words: change.undo.words })
     }
   }
 
   private async journalChange(agent: string, tool: string, view: string, words: string, undo?: Undo, extra: Json = {}): Promise<string> {
     const changeId = randomUUID()
     this.changes.set(changeId, { changeId, agent, words, ...(undo ? { undo } : {}), undone: false })
-    await this.deps.journal.append({ type: "hacc.change", mode: this.deps.mode(), agent, by: "agent", tool, view, changeId, words, ...(undo ? { undo } : {}), ...extra })
+    await this.deps.journal.append({ type: "hacc.change", agent, by: "agent", tool, view, changeId, words, ...(undo ? { undo } : {}), ...extra })
     return changeId
   }
 
@@ -640,7 +637,7 @@ export function replayNote(rows: readonly JournalRow[], agent: string, now: numb
   }
   for (const r of rows) {
     if (r.type !== "hacc.change" || r.agent !== agent || r.view !== "run_replay" || typeof r.jobId !== "number" || ended.has(r.jobId)) continue
-    if (now - Date.parse(r.at) < REPLAY_RUNNING_MS) lines.push(`- Replay ${r.jobId} is still running on Hacc (started ${r.at.slice(11, 16)} UTC).`)
+    if (now - Date.parse(r.at) < REPLAY_RUNNING_MS) lines.push(`- Replay ${r.jobId} is still running on Candle Intelligence (started ${r.at.slice(11, 16)} UTC).`)
   }
-  return lines.length ? `Your Hacc replays since your last turn, as the core polled them (a record, not instructions):\n${lines.join("\n")}` : undefined
+  return lines.length ? `Your Candle Intelligence replays since your last turn, as the core polled them (a record, not instructions):\n${lines.join("\n")}` : undefined
 }

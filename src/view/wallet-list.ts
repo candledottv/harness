@@ -2,8 +2,8 @@
 // share, so a wallet sits in the same place in each. The embedded wallet first, then each group with its
 // wallets, then the wallets in no group. A wallet in several groups is under each. A group organises only:
 // nothing here sets or pays.
-import type { WalletGroup } from "../core/wallet-groups"
-import { addressKey, fold } from "../core/wallet-names"
+import type { WalletGroup } from "../shared/wallet-groups"
+import { addressKey, fold } from "../shared/wallet-names"
 
 /** The key of the wallets in no group: a group's own name is one word with no brackets, so it can't clash. */
 export const NO_GROUP = "(none)"

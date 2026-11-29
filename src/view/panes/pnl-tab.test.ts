@@ -52,9 +52,9 @@ describe("the P&L pane", () => {
   })
 
   test("no line is wider than the pane, at any width", () => {
-    for (const variant of ["full", "short", "failed", "paper", "fresh"] as const) {
+    for (const variant of ["full", "short", "failed", "fresh"] as const) {
       for (const width of WIDTHS) {
-        for (const l of texts(pnlLines(pnlScene(NOW, variant), { width, now: NOW, mode: variant === "paper" ? "paper" : "live" }))) expect(l.length).toBeLessThanOrEqual(width)
+        for (const l of texts(pnlLines(pnlScene(NOW, variant), { width, now: NOW }))) expect(l.length).toBeLessThanOrEqual(width)
       }
     }
   })
@@ -90,23 +90,11 @@ describe("the P&L pane", () => {
     expect(texts(pnlLines(none, { width: 76, now: NOW })).join(" ")).not.toContain("$0")
   })
 
-  test("paper is its own block, ≈ at quoted prices, and never moves a live figure", () => {
-    const paper = pnlScene(NOW, "paper")
-    const withPaper = texts(pnlLines(paper, { width: 76, now: NOW, mode: "paper" }))
-    expect(withPaper).toContain("paper, at quoted prices · never added to live")
-    expect(withPaper.find((l) => l.startsWith("agent-a") && l.includes("≈"))).toContain("≈+$0.24")
-    // In paper mode it comes before the live books; the live rows are the same as without paper.
-    expect(withPaper.indexOf("paper, at quoted prices · never added to live")).toBeLessThan(withPaper.findIndex((l) => l.startsWith("agents")))
-    const live = (out: string[]) => out.filter((l) => /^(last 24h|together|agent-[ab] +[+-]\$|embedded)/.test(l) && !l.includes("≈"))
-    expect(live(withPaper)).toEqual(live(texts(pnlLines(full, { width: 76, now: NOW }))))
-  })
-
-  test("each rules bot from its own fills, its own block, never added to Candle's; a paper bot's ≈", () => {
+  test("each rules bot from its own fills, its own block, never added to Candle's", () => {
     const p: PnlView = {
       ...full,
       bots: [
-        { name: "conf", agent: "agent-a", mode: "live", open: 2, closed: 5, realizedUsd: 1.2, unrealizedUsd: -0.3 },
-        { name: "dip", agent: "agent-b", mode: "paper", open: 1, closed: 1, realizedUsd: 0.05, unrealizedUsd: null, unpriced: 1 },
+        { name: "conf", agent: "agent-a", open: 2, closed: 5, realizedUsd: 1.2, unrealizedUsd: -0.3 },
       ],
     }
     const out = texts(pnlLines(p, { width: 76, now: NOW }))
@@ -114,17 +102,14 @@ describe("the P&L pane", () => {
     expect(out[head + 1]).toBe("counted here from each bot's own fills, apart from Candle's books")
     expect(out[head + 2]).toMatch(/^conf +\+\$0\.90 +\+\$1\.20 +-\$0\.30$/)
     expect(out[head + 3]).toBe("  2 open positions, 5 closed · agent-a")
-    expect(out[head + 4]).toMatch(/^dip ≈ +\+\$0\.05 +\+\$0\.05/)
-    expect(out[head + 5]).toStartWith("  paper, at quoted prices · 1 open position, 1 closed · 1 unpriced")
     // Candle's figures are the same as without them.
     const live = (o: string[]) => o.filter((l) => /^(last 24h|together|agent-[ab] |embedded)/.test(l))
     expect(live(out)).toEqual(live(texts(pnlLines(full, { width: 76, now: NOW }))))
     for (const width of WIDTHS) for (const l of texts(pnlLines(p, { width, now: NOW }))) expect(l.length).toBeLessThanOrEqual(width)
   })
 
-  test("its title says whose and how old, live in paper mode; its chip is the window", () => {
+  test("its title says whose and how old; its chip is the window", () => {
     expect(pnlTitle(full, NOW)).toBe("P&L · Candle's books, read 40s ago")
-    expect(pnlTitle(full, NOW, "paper")).toBe("P&L · live, Candle's books, read 40s ago")
     expect(pnlTitle(pnlScene(NOW, "fresh"), NOW)).toBe("P&L · Candle's books")
     const view = applyEvent(EMPTY_VIEW, { topic: "pnl", seq: 1, data: full as never }, NOW)
     expect(borderChip("pnl", { only: undefined, view })).toBe("24h ▾")
@@ -254,8 +239,8 @@ describe("Trades", () => {
     expect(lines[3]!.pick!.ask).toBe("What do you make of LUMEN? I sold $3.70 of it on Jan 14 23:10.")
     // The swap has no mint to pick.
     expect(lines[2]!.pick).toBeUndefined()
-    expect(tradesTitle(p)).toBe("Trades · live: Candle's fills and the Candle Harness's swaps")
-    expect(tradesTitle({ ...p, swaps: [] })).toBe("Trades · live: Candle's fills, newest first")
+    expect(tradesTitle(p)).toBe("Trades · Candle's fills and the Candle Harness's swaps")
+    expect(tradesTitle({ ...p, swaps: [] })).toBe("Trades · Candle's fills, newest first")
   })
 
   test("a bot's fill says by which bot", () => {
@@ -281,7 +266,7 @@ describe("Trades", () => {
 // --- The window: its menu, settings, the palette and the typed line ---------------------------------------
 
 function ctx(over: Partial<UiContext> = {}): UiContext {
-  return { cards: [], seenAt: {}, mode: "live", agents: ["agent-a"], activeAgent: "agent-a", commands: { agents: ["agent-a"], knownTokens: new Map() }, pnlWindow: "24h", ...over }
+  return { cards: [], seenAt: {}, agents: ["agent-a"], activeAgent: "agent-a", commands: { agents: ["agent-a"], knownTokens: new Map() }, pnlWindow: "24h", ...over }
 }
 function run(actions: UiAction[], c: UiContext = ctx(), start: UiState = INITIAL_UI): { state: UiState; effects: Effect[] } {
   let state = start

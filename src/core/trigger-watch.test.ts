@@ -83,7 +83,7 @@ async function rig(o: { firer?: boolean; dir?: string } = {}): Promise<Rig> {
   const build = async () => {
     r.journal = await Journal.open({ path: join(dir, "journal.jsonl"), redactor: new Redactor(), account: "acct_fake", now: () => r.clock.now })
     journals.push(r.journal)
-    const lines = new LineReader({ aliases: new AliasFile(join(dir, "config.toml")), names, agents: () => ["agent-a", "agent-b"], wallets: () => r.reader.wallets, mode: () => "live" })
+    const lines = new LineReader({ aliases: new AliasFile(join(dir, "config.toml")), names, agents: () => ["agent-a", "agent-b"], wallets: () => r.reader.wallets })
     const deps: TriggerBookDeps = {
       file: new TriggersFileStore(join(dir, "triggers.toml")),
       statePath: join(dir, "triggers.json"),
@@ -91,7 +91,6 @@ async function rig(o: { firer?: boolean; dir?: string } = {}): Promise<Rig> {
       lines,
       agents: () => ["agent-a", "agent-b"],
       plan: () => "pro",
-      mode: () => "live",
       pnlWindow: () => r.reader.window as string,
       now: () => r.clock.now,
       payWallet: () => ({ address: EMBEDDED, name: "embedded", setting: ASK }),
@@ -468,7 +467,7 @@ describe("Hacc's tape", () => {
     expect(r.hacc.calls).toEqual([{ route: `/v1/market/token/${HOOD}`, query: { chain: "hood" } }])
     expect(r.fired.map((f) => f.cause)).toEqual([{ by: "tape", mint: HOOD, chain: "hood", signalId: row.id, pattern: "new_ticker", signalAt: row.created_at, marketCap: { usd: 120_000, from: "hacc" } }])
     expect(firedRows(r)[0]).toMatchObject({ name })
-    expect(String(firedRows(r)[0]!.words)).toContain("market cap $120K from Hacc: Candle doesn't list it")
+    expect(String(firedRows(r)[0]!.words)).toContain("market cap $120K from Candle Intelligence: Candle doesn't list it")
     // Over the filter on Hacc's figure: not fired, and nothing skipped, as any token over it.
     r.hacc.answer = (route) => (route.startsWith("/v1/market/token/") ? ok({ market: { address: "0x00000000000000000000000000000000000b0b47", market_cap: 900_000 } }) : ok({ signals: [] }))
     await r.watch.onTape([signal(r, { pattern: "new_ticker", asset_address: "0x00000000000000000000000000000000000b0b47", asset_chain: "hood" })])
@@ -508,15 +507,15 @@ describe("Hacc's tape", () => {
       ["not_on_candle", 2],
       ["no_market_cap", 1],
     ])
-    expect(String(skipped[0]!.words)).toBe("2 signals, the last because Candle doesn't list BONK and Hacc gave none for it, so its market-cap filter can't pass")
-    expect(String(skipped[1]!.words)).toBe("Candle doesn't know JUP's market cap and Hacc gave none for it, so its market-cap filter can't pass")
+    expect(String(skipped[0]!.words)).toBe("2 signals, the last because Candle doesn't list BONK and Candle Intelligence gave none for it, so its market-cap filter can't pass")
+    expect(String(skipped[1]!.words)).toBe("Candle doesn't know JUP's market cap and Candle Intelligence gave none for it, so its market-cap filter can't pass")
     const watching = () => r.book.view().triggers.find((t) => t.name === name)!.watching
-    expect(watching()).toBe("watches Hacc's tape for new_ticker · skipped 3 in the last day: 2 not on Candle, 1 no market cap")
+    expect(watching()).toBe("watches Candle Intelligence's tape for new_ticker · skipped 3 in the last day: 2 not on Candle, 1 no market cap")
     await r.restart()
-    expect(watching()).toBe("watches Hacc's tape for new_ticker · skipped 3 in the last day: 2 not on Candle, 1 no market cap")
+    expect(watching()).toBe("watches Candle Intelligence's tape for new_ticker · skipped 3 in the last day: 2 not on Candle, 1 no market cap")
     // Over a day on, the tally's gone.
     r.clock.now += 24 * 60 * 60_000 + 60_000
-    expect(watching()).toBe("watches Hacc's tape for new_ticker")
+    expect(watching()).toBe("watches Candle Intelligence's tape for new_ticker")
   })
 
   test("a row whose address doesn't fit the chain Hacc says fires no tape trigger, filtered to that chain or not, and reads nothing", async () => {

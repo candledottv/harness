@@ -25,7 +25,7 @@ describe("core.hello", () => {
     const c = await core()
     const first = await readViewToken(c.p.viewToken)
     const { response } = await c.hello(first!)
-    expect(response.result).toMatchObject({ protocol: PROTOCOL_VERSION, role: "view", activeAgent: "momentum", mode: "live", paused: false, agents: ["momentum", "swing"] })
+    expect(response.result).toMatchObject({ protocol: PROTOCOL_VERSION, role: "view", activeAgent: "momentum", paused: false, agents: ["momentum", "swing"] })
     expect((response.result as { account: string }).account).toMatch(/^acct_/)
     const second = await readViewToken(c.p.viewToken)
     expect(second).not.toBe(first)

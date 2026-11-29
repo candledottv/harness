@@ -1,7 +1,7 @@
- candle  agent-a ▾  LIVE  today $12.00 / $100.00  exposure $412.50  P&L 24h +$3.40  ● 0 cards waiting    ctrl-x ×2 kill 
- 1 Trade  2 Cockpit  3 Signals  4 Research  5 Bots  6 Build   settings ▾  4 new tabs are ticked off: Trend…  show them  
+ candle  [SOL]|HL  agent-a ▾  today $12.00 / $100.00  exposure $412.50  P&L 24h +$3.40            key ▾  ctrl-x ×2 kill 
+ 1 Research  2 Build  3 Live  4 Signals   settings ▾  6 new tabs are ticked off: Cockpit, Trending, P&L, J…  show them  
                                                                                                                         
-╭─ Signals · Hacc's tape ───────────────────────────────────────────────────────────── pattern ▾ ── chain ▾ ── all ▾ ──╮
+╭─ Signals · Candle Intelligence ───────────────────────────────────────────────────── pattern ▾ ── chain ▾ ── all ▾ ──╮
 │ WISP         wallet distributing              $30     Solana   47s     Wal2…1111                                     │
 │ TUNDR        wallet woke after 27d                    Solana    1m     Wal2…1111                                     │
 │ FENNE        big sell                      $11.6K     Solana    2m     desk seven                                    │
@@ -27,13 +27,13 @@
 │                                                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                                         
-› type a command or ask the agent                                                            ctrl-k palette    ? help   
+› type a command or ask Quant                                                   tab market   ctrl-k palette    ? help   
 
 --- colours ---
-0: ffffff/0e0e10×1 f6f8fb/0e0e10×6 ffffff/0e0e10×1 6cb6ff/16263a×11 0a0a0a/32d583×6 ffffff/0e0e10×1 959dab/0e0e10×6 f6f8fb/0e0e10×6 959dab/0e0e10×10 ffffff/0e0e10×2 959dab/0e0e10×9 f6f8fb/0e0e10×7 ffffff/0e0e10×2 959dab/0e0e10×8 32d583/0e0e10×6 ffffff/0e0e10×2 959dab/0e0e10×17 ffffff/0e0e10×3 f2536d/3a1619×16
-1: ffffff/0a0a0a×1 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 6cb6ff/0a0a0a×9 ffffff/0a0a0a×2 f6f8fb/0a0a0a+9×9 ffffff/0a0a0a×2 6cb6ff/0a0a0a×10 ffffff/0a0a0a×2 6cb6ff/0a0a0a×6 ffffff/0a0a0a×2 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×1 f5a524/0a0a0a×34 6cb6ff/16263a×11 ffffff/0a0a0a×1
+0: ffffff/0e0e10×1 32fe9f/0e0e10×6 ffffff/0e0e10×1 6cb6ff/16263a×21 ffffff/0e0e10×1 959dab/0e0e10×6 f6f8fb/0e0e10×6 959dab/0e0e10×10 ffffff/0e0e10×2 959dab/0e0e10×9 f6f8fb/0e0e10×7 ffffff/0e0e10×2 959dab/0e0e10×8 32d583/0e0e10×6 ffffff/0e0e10×11 6cb6ff/16263a×7 f2536d/3a1619×16
+1: ffffff/0a0a0a×1 6cb6ff/0a0a0a×10 ffffff/0a0a0a×2 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 6cb6ff/0a0a0a×6 ffffff/0a0a0a×2 f6f8fb/0a0a0a+9×9 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×1 f5a524/0a0a0a×54 6cb6ff/16263a×11 ffffff/0a0a0a×1
 2: ffffff/0a0a0a×120
-3: 252a33/111113×2 f6f8fb/111113×23 252a33/111113×61 6cb6ff/16263a×11 252a33/111113×2 6cb6ff/16263a×9 252a33/111113×2 6cb6ff/16263a×7 252a33/111113×3
+3: 252a33/111113×2 f6f8fb/111113×31 252a33/111113×53 6cb6ff/16263a×11 252a33/111113×2 6cb6ff/16263a×9 252a33/111113×2 6cb6ff/16263a×7 252a33/111113×3
 4: 252a33/111113×1 ffffff/111113×1 f6f8fb/111113×13 dde2ea/111113×29 f6f8fb/111113×7 959dab/111113×31 ffffff/111113×37 252a33/111113×1
 5: 252a33/111113×1 ffffff/111113×1 f6f8fb/111113×13 dde2ea/111113×29 f6f8fb/111113×7 959dab/111113×31 ffffff/111113×37 252a33/111113×1
 6: 252a33/111113×1 ffffff/111113×1 f6f8fb/111113×13 dde2ea/111113×29 f6f8fb/111113×7 959dab/111113×32 ffffff/111113×36 252a33/111113×1
@@ -59,4 +59,4 @@
 26: 32fe9f/111113×1 ffffff/111113×118 32fe9f/111113×1
 27: 32fe9f/111113×120
 28: 959dab/0a0a0a×1 ffffff/0a0a0a×119
-29: f6f8fb/0e0e10×2 959dab/0e0e10×31 ffffff/0e0e10×59 6cb6ff/16263a×16 959dab/0e0e10×2 6cb6ff/16263a×8 959dab/0e0e10×2
+29: f6f8fb/0e0e10×2 959dab/0e0e10×27 ffffff/0e0e10×51 dde2ea/0e0e10×3 959dab/0e0e10×9 6cb6ff/16263a×16 959dab/0e0e10×2 6cb6ff/16263a×8 959dab/0e0e10×2

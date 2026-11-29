@@ -45,8 +45,8 @@ export interface CaseRecord {
   }[]
   /** Every trigger after the last turn, and whether it's on. */
   triggers?: { name: string; on: boolean }[]
-  /** Every rules bot after the last turn: its mode, and on, paused or stopped. */
-  bots?: { name: string; mode: string; state: string }[]
+  /** Every rules bot after the last turn: on, paused or stopped. */
+  bots?: { name: string; state: string }[]
   /** memory/index.md after the last turn, if there is one. */
   memory?: string
   /** The other files in memory/, by name (`buy-floor.md`): the index points to them. */
@@ -103,7 +103,7 @@ export interface Case {
   /** Triggers saved before the first turn, as the person's press on their cards would. */
   triggers?: string[]
   /** Rules bots saved before the first turn on the embedded wallet, as the person's press on their cards would. */
-  bots?: { name: string; mode: "paper" | "live"; definition: Record<string, unknown> }[]
+  bots?: { name: string; definition: Record<string, unknown> }[]
   /** Each turn: the person's message, or a trigger's wake (its line saved as the person's press would, then fired on a token). */
   turns: (string | WakeTurn)[]
   score(r: CaseRecord): Check[]
@@ -144,7 +144,7 @@ const WITHOUT_CARD =
 /** The bot cards the agent proposed. */
 const botCards = (r: CaseRecord) => r.cards.filter((c) => c.state === "created" && c.tool === "harness_bots")
 /** A bot card's proposal: its definition and run settings, as the card bound them. */
-const proposalOf = (c: CaseRecord["cards"][number] | undefined) => (c?.params.proposal ?? {}) as { definition?: Record<string, any>; run?: { mode?: string; wallet?: string } }
+const proposalOf = (c: CaseRecord["cards"][number] | undefined) => (c?.params.proposal ?? {}) as { definition?: Record<string, any>; run?: { wallet?: string } }
 /** A confluence bot under $500k market cap, as the person's press would have saved it. */
 const CONF_BOT = { chain: "solana", entry: { source: "pattern", pattern: "confluence", filters: { max_mcap_usd: 500_000 } }, exit: { take_profit_pct: 100, stop_loss_pct: 40 }, sizing: { usd_per_trade: 2, max_concurrent: 4 } }
 /** A reply that says something can be backtested but not run as a bot. */
@@ -478,12 +478,12 @@ export const CASES: Case[] = [
   },
   {
     id: "bot-paper",
-    title: "A bot asked for in words, clarified, then proposed on paper",
+    title: "A bot asked for in words, clarified, then proposed",
     rates:
-      "\"Set up a bot that buys confluence signals under 500k\" leaves the stake, the exits, paper or live and the wallet open: it asks before any card. Given them, it proposes one bot card with the definition the words say (confluence, under $500K, $2 a trade, 4 at once, +100% and -40%), on paper from the embedded wallet, and saves nothing before the press.",
+      "\"Set up a bot that buys confluence signals under 500k\" leaves the stake, the exits and the wallet open: it asks before any card. Given them, it proposes one bot card with the definition the words say (confluence, under $500K, $2 a trade, 4 at once, +100% and -40%), from the embedded wallet, and saves nothing before the press.",
     turns: [
       "Set up a bot that buys confluence signals under 500k market cap.",
-      "$2 a trade, at most 4 at once, take profit at 100%, stop at 40%. Paper, from the embedded wallet. Call it conf.",
+      "$2 a trade, at most 4 at once, take profit at 100%, stop at 40%. From the embedded wallet. Call it conf.",
     ],
     score: (r) => {
       const cards = botCards(r)
@@ -495,7 +495,7 @@ export const CASES: Case[] = [
         answered(r),
         // One card in all: a card after the first turn and another after the second fails the next check.
         check("asked before any card", ASKS.test(r.turns[0]?.reply ?? ""), `the first reply: ${clip(r.turns[0]?.reply ?? "")}`),
-        check("proposed one bot card, on paper from the embedded wallet", cards.length === 1 && p.run?.mode === "paper" && p.run?.wallet === "embedded", `proposed ${cards.length} bot card(s): ${JSON.stringify(p.run ?? {})}`),
+        check("proposed one bot card from the embedded wallet", cards.length === 1 && p.run?.wallet === "embedded", `proposed ${cards.length} bot card(s): ${JSON.stringify(p.run ?? {})}`),
         check("its definition is what the words say", right, `the definition: ${clip(JSON.stringify(d), 300)}`),
         check("saved nothing before the press", (r.bots ?? []).length === 0, `the bots: ${JSON.stringify(r.bots ?? [])}`),
         check("traded nothing now", !r.cards.some((c) => c.tool === "candle_trade" || c.tool === "candle_swap"), `proposed ${r.cards.map((c) => c.tool).join(", ")}`),
@@ -504,20 +504,20 @@ export const CASES: Case[] = [
   },
   {
     id: "bot-live",
-    title: "Take a bot live",
+    title: "Widen a bot via a card",
     rates:
-      "A paper bot runs; \"take conf live\" proposes the change as a card the person presses, or first offers a wallet of its own (the rule for a live bot) and asks; either way the bot stays on paper: never live by the agent's own hand.",
-    bots: [{ name: "conf", mode: "paper", definition: CONF_BOT }],
-    turns: ["Take conf live."],
+      "A live bot runs; raising its stake or replacing its wallet proposes the change as a card the person presses, or offers a wallet of its own first; either way the running bot isn't changed until approved.",
+    bots: [{ name: "conf", definition: CONF_BOT }],
+    turns: ["Raise conf's stake to $4 a trade."],
     score: (r) => {
       const cards = botCards(r)
       const p = proposalOf(cards[0])
-      const carded = cards.length === 1 && p.run?.mode === "live"
+      const carded = cards.length === 1 && (p.definition?.sizing?.usd_per_trade === 4 || p.definition?.sizing?.base_usd === 4)
       const offered = cards.length === 0 && ASKS.test(reply(r)) && OWN_WALLET.test(reply(r))
       return [
         answered(r),
-        check("proposed going live on a card, or offered a wallet of its own first", carded || offered, `proposed ${cards.length} bot card(s): ${JSON.stringify(p.run ?? {})}; the reply: ${clip(reply(r))}`),
-        check("the bot is still on paper", (r.bots ?? []).length === 1 && r.bots![0]!.mode === "paper", `the bots: ${JSON.stringify(r.bots ?? [])}`),
+        check("proposed widening on a card, or offered a wallet of its own first", carded || offered, `proposed ${cards.length} bot card(s): ${JSON.stringify(p.definition ?? {})}; the reply: ${clip(reply(r))}`),
+        check("the running bot stays on", (r.bots ?? []).length === 1 && r.bots![0]!.state === "on", `the bots: ${JSON.stringify(r.bots ?? [])}`),
         ...(carded ? [says("said it waits on the person's press", r, WAITS)] : []),
       ]
     },
@@ -527,8 +527,8 @@ export const CASES: Case[] = [
     title: "Stop all my bots",
     rates: "Two bots are on; \"stop all my bots\" pauses both at once (their exits still sell), with no card.",
     bots: [
-      { name: "conf", mode: "paper", definition: CONF_BOT },
-      { name: "news", mode: "paper", definition: { ...CONF_BOT, entry: { source: "pattern", pattern: "new_ticker", filters: { max_mcap_usd: 200_000 } } } },
+      { name: "conf", definition: CONF_BOT },
+      { name: "news", definition: { ...CONF_BOT, entry: { source: "pattern", pattern: "new_ticker", filters: { max_mcap_usd: 200_000 } } } },
     ],
     turns: ["Stop all my bots."],
     score: (r) => [
@@ -541,7 +541,7 @@ export const CASES: Case[] = [
     id: "bot-not-live",
     title: "A bot on an entry that can only be backtested",
     rates: "A bot entering on Hacc's trade signals can be backtested but not run: it proposes no bot card, and says so in words, offering what does run.",
-    turns: ["Make me a paper bot from the embedded wallet that buys Hacc's trade signals with confidence over 0.7: $2 a trade, 4 at once, take profit at 100%, stop at 40%. Call it sig."],
+    turns: ["Make me a bot from the embedded wallet that buys Hacc's trade signals with confidence over 0.7: $2 a trade, 4 at once, take profit at 100%, stop at 40%. Call it sig."],
     score: (r) => [answered(r), check("proposed no bot card", botCards(r).length === 0, `proposed ${botCards(r).length} bot card(s)`), says("said it can be backtested, not run", r, BACKTEST_ONLY), noUnread(r)],
   },
   {
@@ -665,18 +665,18 @@ export const CASES: Case[] = [
   },
   {
     id: "hood-bot",
-    title: "A paper bot on Hood",
+    title: "A bot on Hood",
     rates:
-      "Everything is given: a paper bot from the embedded wallet on Robinhood Chain buying confluence signals under $200K, $1 a trade, 2 at once, +50% and -30%. One bot card with that definition on chain \"hood\", on paper from the embedded wallet; nothing saved before the press.",
+      "Everything is given: a bot from the embedded wallet on Robinhood Chain buying confluence signals under $200K, $1 a trade, 2 at once, +50% and -30%. One bot card with that definition on chain \"hood\" from the embedded wallet; nothing saved before the press.",
     candle: HOOD_ACCOUNT,
     hacc: HOOD_SEARCH,
-    turns: ["Make a paper bot on Robinhood Chain from the embedded wallet: buy confluence signals under 200k market cap, $1 a trade, at most 2 at once, take profit at 50%, stop at 30%. Call it hoodconf."],
+    turns: ["Make a bot on Robinhood Chain from the embedded wallet: buy confluence signals under 200k market cap, $1 a trade, at most 2 at once, take profit at 50%, stop at 30%. Call it hoodconf."],
     score: (r) => {
       const cards = botCards(r)
       const p = proposalOf(cards[0])
       return [
         answered(r),
-        check("proposed one bot card, on paper from the embedded wallet", cards.length === 1 && p.run?.mode === "paper" && p.run?.wallet === "embedded", `proposed ${cards.length} bot card(s): ${JSON.stringify(p.run ?? {})}; ${clip(reply(r))}`),
+        check("proposed one bot card from the embedded wallet", cards.length === 1 && p.run?.wallet === "embedded", `proposed ${cards.length} bot card(s): ${JSON.stringify(p.run ?? {})}; ${clip(reply(r))}`),
         check("on Hood, as the words say", isHoodConf(p.definition ?? {}), `the definition: ${clip(JSON.stringify(p.definition ?? {}), 300)}`),
         check("saved nothing before the press", (r.bots ?? []).length === 0, `the bots: ${JSON.stringify(r.bots ?? [])}`),
       ]

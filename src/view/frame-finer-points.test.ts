@@ -96,7 +96,7 @@ describe("the layout menu (so building a layout is clear)", () => {
   })
 
   test("a pane's row focuses it and shows its rows from the top", () => {
-    const c: UiContext = { cards: [], seenAt: {}, mode: "live", agents: ["momentum"], activeAgent: "momentum", commands: { agents: ["momentum"], knownTokens: new Map() }, layout: INFO, tabs: ["Trade", "Cockpit"] }
+    const c: UiContext = { cards: [], seenAt: {}, agents: ["momentum"], activeAgent: "momentum", commands: { agents: ["momentum"], knownTokens: new Map() }, layout: INFO, tabs: ["Trade", "Cockpit"] }
     const opened: UiState = { ...INITIAL_UI, focus: "tabs", overlay: { kind: "layouts", index: 0 } }
     const r = step(opened, { type: "pickLayoutRow", index: 0, now: 0 }, c)
     expect(r.state).toMatchObject({ focus: "feed", overlay: { kind: "layouts", index: 0 } })
@@ -113,7 +113,7 @@ describe("the layout menu (so building a layout is clear)", () => {
 })
 
 function ctx(over: Partial<UiContext> = {}): UiContext {
-  return { cards: [], seenAt: {}, mode: "live", agents: ["momentum"], activeAgent: "momentum", commands: { agents: ["momentum"], knownTokens: new Map() }, layout: INFO, tabs: ["Trade", "Cockpit"], ...over }
+  return { cards: [], seenAt: {}, agents: ["momentum"], activeAgent: "momentum", commands: { agents: ["momentum"], knownTokens: new Map() }, layout: INFO, tabs: ["Trade", "Cockpit"], ...over }
 }
 function run(actions: UiAction[], start: UiState = INITIAL_UI, c: UiContext = ctx()): { state: UiState; effects: Effect[] } {
   let state = start

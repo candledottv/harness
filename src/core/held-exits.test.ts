@@ -31,15 +31,11 @@ describe("HeldExits", () => {
   const request = (name: string, id: string, exits?: unknown) => row({ type: "bot.request", kind: "code", name, request: id, side: "buy", mint: MOON, ...(exits !== undefined ? { exits } : {}) })
   const created = (name: string, id: string, opId: string) => row({ type: "card.created", opId, bot: name, botAct: "entry", botKind: "code", botRequest: id })
 
-  test("a buy's exits hold on the position its fill opened, live by its operation and paper by its row", () => {
+  test("a buy's exits hold on the position its fill opened by its operation", () => {
     const h = new HeldExits()
     h.note(request("scalper", "req_live_0001", { stop_loss_pct: 30 }))
     h.note(created("scalper", "req_live_0001", "op_1"))
-    h.note(request("scalper", "req_paper_001", { max_hold_hours: 1 }))
-    const paper = row({ type: "paper.call", bot: "scalper", botAct: "entry", botKind: "code", botRequest: "req_paper_001" })
-    h.note(paper)
     expect(h.of("op_1")).toEqual({ exit: { stop_loss_pct: 30 }, by: "buy", at: expect.any(String) })
-    expect(h.of(`paper:${paper.seq}`)?.exit).toEqual({ max_hold_hours: 1 })
   })
 
   test("a buy with none, another bot's request id, a rules bot's entry: nothing is held", () => {

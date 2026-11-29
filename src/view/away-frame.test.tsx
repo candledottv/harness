@@ -256,15 +256,6 @@ test("the note's lines fit what they're given, the head and its chips last", () 
   expect(awayNoteLines({ ...s, counts: { ...s.counts, stopped: 0, trades: 0, outside: 0, maybe: 0, triggers: 0, botTrades: 0, botHeld: 0, signals: 0, turns: 0, cards: 0, holdings: 0, changes: 0 }, pnl: { ...s.pnl, state: "reading" }, coreDown: [] } as typeof s, 60, 20, CLOCK)).toEqual([])
 })
 
-test("a live sell Candle closed as paper isn't counted as filled, nor as a paper-mode trade", () => {
-  const s = realisticAway().summary!
-  const [first, second] = [s.trades[0]!, s.trades[1] ?? s.trades[0]!]
-  s.trades = [{ ...first, outcome: "filled", paper: undefined, withoutCard: undefined }, { ...second, outcome: "not-sold", paper: undefined, withoutCard: undefined }]
-  s.counts.trades = 2
-  const line = awayNoteItems(s, CLOCK).map((i) => i.text).find((t) => t.startsWith("2 trades"))!
-  expect(line).toBe("2 trades: 1 filled, 1 not sold live (Candle closed a paper position)")
-})
-
 test("the Away pane before anything, on a first run, and after a quiet gap", () => {
   const text = (v: AwayView | undefined) => awayLines(v, { width: 60, now: CLOCK }).map(textOf).join(" ")
   expect(text(undefined)).toContain("Reading")
@@ -289,11 +280,11 @@ test("the triggers: a section of their own, a line in the note, and run it now o
   const s = v.summary!
   const at = new Date(s.from + 30 * 60_000).toISOString()
   s.triggers = [
-    { at, last: at, agent: "agent-a", mode: "live", text: 'trigger "dip": BUY $1.50 of JUP waits for you: the embedded wallet asks every time', tone: "warn", seqs: [901] },
-    { at, last: at, agent: "agent-a", mode: "live", text: 'trigger "dip" fired: JUP was $0.39, under $0.40', tone: "info", seqs: [900] },
+    { at, last: at, agent: "agent-a", text: 'trigger "dip": BUY $1.50 of JUP waits for you: the embedded wallet asks every time', tone: "warn", seqs: [901] },
+    { at, last: at, agent: "agent-a", text: 'trigger "dip" fired: JUP was $0.39, under $0.40', tone: "info", seqs: [900] },
   ]
   s.counts = { ...s.counts, triggers: 2, fired: 1 }
-  s.trades = [{ at, last: at, agent: "agent-a", mode: "live", text: 'trigger "dip" proposed BUY $1.50 of JUP · expired, never ran', tone: "info", seqs: [902], outcome: "expired", trigger: "dip", runNow: "card_t" }, ...s.trades]
+  s.trades = [{ at, last: at, agent: "agent-a", text: 'trigger "dip" proposed BUY $1.50 of JUP · expired, never ran', tone: "info", seqs: [902], outcome: "expired", trigger: "dip", runNow: "card_t" }, ...s.trades]
   s.counts.trades += 1
   const lines = awayLines(v, { width: 96, now: s.to })
   const all = lines.map(textOf)
@@ -312,13 +303,12 @@ test("the bots: a line in the note and a section of their own, each bot's P&L th
     {
       name: "conf",
       agent: "agent-a",
-      mode: "live",
       bought: 3,
       sold: 2,
       exits: { "take profit": 1, stop: 1 },
       skipped: 4,
-      trades: [{ at, last: at, agent: "agent-a", mode: "live", text: 'the bot "conf" proposed SELL 100 JUP from embedded · without a card, as its bot\'s exit · filled in 3.1 s', tone: "good", seqs: [950] }],
-      held: [{ at, last: at, agent: "agent-a", mode: "live", text: 'the bot "conf": its buy of $1.50 of WIF waits for you: the embedded wallet asks every time', tone: "warn", seqs: [951] }],
+      trades: [{ at, last: at, agent: "agent-a", text: 'the bot "conf" proposed SELL 100 JUP from embedded · without a card, as its bot\'s exit · filled in 3.1 s', tone: "good", seqs: [950] }],
+      held: [{ at, last: at, agent: "agent-a", text: 'the bot "conf": its buy of $1.50 of WIF waits for you: the embedded wallet asks every time', tone: "warn", seqs: [951] }],
       realizedUsd: 0.62,
       open: [{ mint: "WifFake111111111111111111111111111111111111", symbol: "WIF" }],
     },
@@ -333,8 +323,8 @@ test("the bots: a line in the note and a section of their own, each bot's P&L th
   expect(all[head + 6]).toContain("waits for you")
   expect(all[head + 7]).toContain("filled in 3.1 s")
   // In a narrow overlay its P&L and what's still open wrap onto lines of their own, never cut off.
-  s.bots[0]!.skipped = 225
-  s.bots[0]!.open = ["Jose", "TAOLF", "APU"].map((symbol, i) => ({ mint: `Mint${i}111111111111111111111111111111111111`, symbol }))
+  s.bots![0]!.skipped = 225
+  s.bots![0]!.open = ["Jose", "TAOLF", "APU"].map((symbol, i) => ({ mint: `Mint${i}111111111111111111111111111111111111`, symbol }))
   const narrow = awayLines(v, { width: 56, now: s.to }).map(textOf)
   expect(narrow).toContain("    stop), 225 skipped")
   expect(narrow).toContain("    P&L over the gap +$0.62, from what its exits sold")
@@ -361,14 +351,4 @@ test("a wallet's change no trade this Candle Harness sent explains says so, in t
   const said = "embedded wallet: SOL 0.0479 → 0.0437, not from this Candle Harness's trades (other keys pay from this wallet)"
   expect(awayNoteItems(s, s.to).map((i) => i.text)).toContain(said)
   expect(awayLines(v, { width: 200, now: s.to }).map(textOf).some((l) => l.includes(said))).toBe(true)
-})
-
-test("the note's P&L says live beside a paper bot, since it's Candle's books and the bot's own figure is paper", () => {
-  const view = realisticAway()
-  const s = view.summary!
-  const plain = awayNoteItems(s, CLOCK).find((i) => i.text.includes("since last session"))!
-  expect(plain.text.startsWith("P&L since last session")).toBe(true)
-  const withPaperBot = { ...s, bots: [{ name: "conf", mode: "paper" as const, bought: 1, sold: 1, exits: {}, skipped: 0, trades: [], held: [], realizedUsd: -0.07 }] }
-  const live = awayNoteItems(withPaperBot, CLOCK).find((i) => i.text.includes("since last session"))!
-  expect(live.text.startsWith("live P&L since last session")).toBe(true)
 })

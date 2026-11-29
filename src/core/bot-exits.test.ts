@@ -69,13 +69,12 @@ const bot = (o: Partial<BotEntry> = {}): BotEntry =>
     name: "conf",
     agent: "momentum",
     wallet: "embedded",
-    mode: "live",
     state: "on",
     definition: { chain: "solana", entry: { source: "pattern", pattern: "confluence" }, exit: { take_profit_pct: 100, stop_loss_pct: 40, max_hold_hours: 24 }, sizing: { usd_per_trade: 2, max_concurrent: 4 } } as Definition,
     ...o,
   }) as BotEntry
 
-async function setup(o: { bots?: BotEntry[]; held?: BotExitsDeps["held"]; mode?: "paper" | "live"; holding?: (wallet: string) => Holding; send?: (client: FaceClient) => Promise<unknown>; breaker?: BotExitsDeps["breaker"] } = {}) {
+async function setup(o: { bots?: BotEntry[]; held?: BotExitsDeps["held"]; holding?: (wallet: string) => Holding; send?: (client: FaceClient) => Promise<unknown>; breaker?: BotExitsDeps["breaker"] } = {}) {
   const dir = await mkdtemp(join(tmpdir(), "chrn-botexits-"))
   dirs.push(dir)
   let now = T0
@@ -96,12 +95,11 @@ async function setup(o: { bots?: BotEntry[]; held?: BotExitsDeps["held"]; mode?:
       positions,
       journal,
       clock: { now: () => now },
-      mode: () => o.mode ?? "live",
       reading: (mint) => readings.get(mint),
       holding: async (_agent, wallet) => o.holding?.(wallet) ?? { amountRaw: 1_000_000n, decimals: 6 },
       failed,
       // As the core sends it: the bot's card, recorded with its origin, approved with no card; the fill comes after.
-      send: async (trade, client, _mode, reason) => {
+      send: async (trade, client, reason) => {
         sent.push({ trade, client, reason })
         if (o.send) return o.send(client)
         const opId = `op-exit-${++seq}`
@@ -178,7 +176,7 @@ describe("a bot's exit, sold as its own", () => {
     const created = all.findIndex((r) => r.type === "card.created" && r.botAct === "exit")
     expect(exiting).toBeGreaterThanOrEqual(0)
     expect(created).toBeGreaterThan(exiting)
-    expect(all[exiting]).toMatchObject({ name: "conf", position: id, mint: MOON, reason: "stop_loss", wallet: "embedded", botMode: "live", sell: { by: "amount", amountRaw: "1000000", amount: "1" } })
+    expect(all[exiting]).toMatchObject({ name: "conf", position: id, mint: MOON, reason: "stop_loss", wallet: "embedded", sell: { by: "amount", amountRaw: "1000000", amount: "1" } })
     expect(String(all[exiting]!.words)).toBe("sells 1 MOON: a stop at -40%: MOON was $1.1, 45% under its $2 entry")
     expect(s.sent).toHaveLength(1)
     expect(s.sent[0]!.trade.args).toEqual({ mint: MOON, side: "sell", amount: "1", wallet: "embedded" })
@@ -370,17 +368,6 @@ describe("nothing is sold twice, and nothing is lost", () => {
     s.price(1, 6)
     await s.exits.check()
     expect(s.sent).toHaveLength(2)
-  })
-
-  test("a live position sells live while the Candle Harness is on paper: the bot's mode is its own", async () => {
-    const s = await setup({ mode: "paper" })
-    await s.enter()
-    s.price(1, 6)
-    await s.exits.check()
-    expect(s.rows("bot.exit_held")).toHaveLength(0)
-    expect(s.sent).toHaveLength(1)
-    expect(s.sent[0]!.client.bot?.mode).toBe("live")
-    expect(s.sent[0]!.trade.args.wallet).toBe("embedded")
   })
 })
 

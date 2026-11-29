@@ -29,7 +29,7 @@ export interface Fill {
   mint: string
   /** The chain it filled on: the operation's, else Candle's answer's; an old row's by its mint's family. */
   chain?: ChainSlug
-  /** The wallet that paid: "embedded", a TEE wallet's address, or "paper". */
+  /** The wallet that paid: "embedded" or a TEE wallet's address. */
   wallet: string
   /** The pair asset, upper case: SOL, USDC, CNDL. */
   asset: string
@@ -39,13 +39,12 @@ export interface Fill {
   assetRaw?: string
   /** Candle's fee, raw, in the pair asset. */
   feeRaw?: string
-  /** How the figures were read: off the chain, from the quote (paper, or a fill Candle couldn't read), or not said. */
+  /** How the figures were read: off the chain, from the quote (a fill Candle couldn't read), or not said. */
   measured: "chain" | "quote" | "none"
-  /** The token's decimals, where the answer gives them (a paper trade does). */
+  /** The token's decimals, where the answer gives them. */
   tokenDecimals?: number
   /** The pair asset's USD price when it settled, from the prices the core already held: never a read on the trade path. */
   assetUsd?: number
-  paper?: true
 }
 
 const record = (value: unknown): Record<string, unknown> | undefined =>
@@ -57,10 +56,10 @@ const raw = (value: unknown): string | undefined => (typeof value === "string" &
  * from the card, since the TEE route's answer names neither; a read-back's own are used where the card's are missing.
  * `fallbackAsset` is the asset the card settled in, for an answer that names none.
  */
-export function readFill(input: { side?: "buy" | "sell"; mint?: string; chain?: ChainSlug; wallet: string; result: unknown; paper?: boolean; fallbackAsset?: string }): Fill | undefined {
+export function readFill(input: { side?: "buy" | "sell"; mint?: string; chain?: ChainSlug; wallet: string; result: unknown; fallbackAsset?: string }): Fill | undefined {
   const top = record(input.result)
   if (!top) return undefined
-  // The embedded wallet's and paper's answers sit under `api`; the TEE route's and a read-back's at the top.
+  // The embedded wallet's answers sit under `api`; the TEE route's and a read-back's at the top.
   const body = record(top.api) ?? top
   const side = input.side ?? (body.side === "buy" || body.side === "sell" ? body.side : undefined)
   const mint = input.mint ?? (typeof body.mint === "string" ? body.mint : undefined)
@@ -73,9 +72,8 @@ export function readFill(input: { side?: "buy" | "sell"; mint?: string; chain?: 
   const asset = named !== undefined ? quoteAssetOf(named) : isBaseAsset(input.fallbackAsset) ? input.fallbackAsset : nativeAsset(chain)
   if (!asset) return undefined
   const feeRaw = raw(record(body.fee)?.feeRaw ?? body.feeRaw)
-  const paper = input.paper === true || body.paper === true
   const decimals = typeof body.tokenDecimals === "number" && Number.isInteger(body.tokenDecimals) && body.tokenDecimals >= 0 ? body.tokenDecimals : undefined
-  const base = { side, mint, ...chainField(chain), wallet: paper ? "paper" : input.wallet, asset, ...(feeRaw ? { feeRaw } : {}), ...(decimals !== undefined ? { tokenDecimals: decimals } : {}), ...(paper ? { paper: true as const } : {}) }
+  const base = { side, mint, ...chainField(chain), wallet: input.wallet, asset, ...(feeRaw ? { feeRaw } : {}), ...(decimals !== undefined ? { tokenDecimals: decimals } : {}) }
 
   if (amounts) {
     const sent = raw(amounts.amountRaw)
@@ -158,7 +156,7 @@ export function ownHeldFloor(rows: readonly object[], o: { wallet: string; mint:
     const r = row as { type?: unknown; at?: unknown }
     if (r.type !== "operation.succeeded" || typeof r.at !== "string" || o.now - Date.parse(r.at) > OWN_FILLS_MS) continue
     const fill = fillOfRow(row)
-    if (!fill || fill.paper || !sameWallet(fill.wallet, o.wallet) || !sameAddress(fill.mint, o.mint)) continue
+    if (!fill || !sameWallet(fill.wallet, o.wallet) || !sameAddress(fill.mint, o.mint)) continue
     // After a sell, what's left isn't the sum: the floor starts again from its next buy.
     if (fill.side === "sell") held = 0n
     else if (fill.tokensRaw !== undefined) held += BigInt(fill.tokensRaw)

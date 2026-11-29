@@ -24,19 +24,12 @@ import { isProfileName } from "../config"
 import { isAgentName } from "../paths"
 import type { ProfileRow } from "./candle-profile"
 
-/** The steps, in order. Steps 0 to 5: welcome; sign in; your agent; vault, key, wallet, limits, approvals and funds; the tour; where to start. */
-export const ONBOARDING_STEPS = ["welcome", "signIn", "engine", "vault", "key", "wallet", "limits", "approvals", "fund", "tour", "start"] as const
+/** The single setup screen: connect Candle (or explore 1 Research right away). */
+export const ONBOARDING_STEPS = ["connect"] as const
 export type OnboardingStep = (typeof ONBOARDING_STEPS)[number]
 
-/** The steps that leave nothing to read back: done when the person went past them. */
-const PASSED_ONLY: ReadonlySet<OnboardingStep> = new Set(["welcome", "engine", "limits", "approvals", "fund", "tour", "start"])
-/**
- * Straight in: sign in, the model and its test message, the key, then the Candle Harness: live on a fresh install, else
- * in the mode it was in.
- * The other steps are skipped, not done: there's no vault, and a trade is refused until the key is allowed a
- * wallet and it holds funds, each refusal saying how.
- */
-const STRAIGHT_IN: ReadonlySet<OnboardingStep> = new Set(["signIn", "engine", "key"])
+/** Steps marked done purely by user choice (explored or explicitly passed). */
+const PASSED_ONLY: ReadonlySet<OnboardingStep> = new Set(["connect"])
 
 export interface OnboardingState {
   version: 1
@@ -45,22 +38,18 @@ export interface OnboardingState {
   straightIn: boolean
   /** Steps the person went past that leave nothing behind (PASSED_ONLY). */
   passed: OnboardingStep[]
-  /** Chosen in step 2 and kept until the agent exists (no agent before step 3). */
+  /** True when the user chose zero-wall exploration into 1 Research without connecting a key first. */
+  explored?: boolean
+  /** Optional engine and model chosen from the BYO coding harness option. */
   engine?: EngineId
   model?: string
-  /**
-   * Step 2's test message: the engine and model it answered on. Going past step 2 needs
-   * one on the engine and model chosen, so a changed choice is tested again.
-   */
+  /** Optional one-word test outcome on an external coding engine. */
   tested?: { engine: EngineId; model?: string; at: string }
-  /** A vault now, or the embedded wallet only for now. */
+  /** Deferred to optional Pro/Settings action. */
   vaultChoice?: "now" | "later"
   /** The agent's name, and when its key was asked for: a key made but not stored is found by both. */
   agent?: { name: string; askedAt: string }
-  /**
-   * When setup reached its end: every step done or skipped. Until then, a machine with agents
-   * still opens onboarding, so a quit after the key was made picks up at its wallet, not in the Candle Harness.
-   */
+  /** When setup reached its end: connected or explored into 1 Research. */
   finishedAt?: string
 }
 
@@ -85,11 +74,6 @@ export interface OnboardingFacts {
   vaultKey?: string
   /** Candle's code when the last `keys create` made no key (such as `AGENT_WALLET_NOT_DELEGATED` on a new account). */
   keyRefused?: string
-  /**
-   * Setup ends on paper: the person picked paper before this run (the status bar, or an older install's config.toml),
-   * and a run of setup keeps the mode it finds. Without it, setup ends live.
-   */
-  keepsPaper?: true
 }
 
 export interface StepProgress {
@@ -107,32 +91,18 @@ export interface OnboardingView {
   at: OnboardingStep | "done"
 }
 
-/** Each step's progress from the person's choices and what was read back. A step done is shown done, never run again. */
+/** Single Connect Candle progress: done once an agent key is stored or the user explores 1 Research. */
 export function onboardingProgress(state: OnboardingState, facts: OnboardingFacts): OnboardingView {
   const passed = new Set(state.passed)
-  const steps = ONBOARDING_STEPS.map((id): StepProgress => {
-    if (state.straightIn && !STRAIGHT_IN.has(id)) return { id, state: "skipped" }
-    switch (id) {
-      case "signIn":
-        // Signed in, as the profile the Candle Harness records: the CLI's own pick isn't enough.
-        return { id, state: facts.signIn.state === "signed-in" && facts.profile !== undefined && facts.signIn.profile === facts.profile ? "done" : "todo" }
-      case "engine":
-        return { id, state: passed.has(id) && state.engine !== undefined && testedOn(state) ? "done" : "todo" }
-      case "vault":
-        if (facts.vault === "present") return { id, state: "done" }
-        return { id, state: state.vaultChoice === "later" ? "skipped" : "todo" }
-      case "key":
-        if (facts.key.state === "stored") return { id, state: "done" }
-        if (facts.key.state === "made-not-stored") return { id, state: "todo", revoke: facts.key.prefixes.map((prefix) => ({ prefix, line: `candle keys revoke ${prefix}` })) }
-        return { id, state: "todo" }
-      case "wallet":
-        return { id, state: facts.wallet.state === "payable" ? "done" : "todo" }
-      default:
-        return { id, state: PASSED_ONLY.has(id) && passed.has(id) ? "done" : "todo" }
-    }
-  })
-  const next = steps.find((s) => s.state === "todo")
-  return { state, facts, steps, at: next?.id ?? "done" }
+  const done = facts.key.state === "stored" || state.explored === true || passed.has("connect")
+  const steps: StepProgress[] = [
+    {
+      id: "connect",
+      state: done ? "done" : "todo",
+      ...(facts.key.state === "made-not-stored" ? { revoke: facts.key.prefixes.map((prefix) => ({ prefix, line: `candle keys revoke ${prefix}` })) } : {}),
+    },
+  ]
+  return { state, facts, steps, at: done ? "done" : "connect" }
 }
 
 /** Whether step 2's test message answered on the engine and model chosen now. */
@@ -188,6 +158,7 @@ export function keyFrom(input: { agent?: { name: string; askedAt: string }; stor
 /** What a view may set: a choice, or a step gone past. Anything else is refused with why. */
 export type OnboardingChange =
   | { straightIn: boolean }
+  | { explored: true }
   | { passed: OnboardingStep }
   | { engine: EngineId; model?: string }
   | { vaultChoice: "now" | "later" }
@@ -199,9 +170,10 @@ export function changeFrom(params: Record<string, unknown>): OnboardingChange | 
   const keys = Object.keys(params)
   if (keys.length === 0) return { problem: "Name one change." }
   if (typeof params.straightIn === "boolean" && keys.length === 1) return { straightIn: params.straightIn }
+  if (params.explored === true && keys.length === 1) return { explored: true }
   if (params.back === true && keys.length === 1) return { back: true }
   if (typeof params.passed === "string" && keys.length === 1) {
-    return PASSED_ONLY.has(params.passed as OnboardingStep) ? { passed: params.passed as OnboardingStep } : { problem: `${params.passed} is done when it's read back, not when it's passed.` }
+    return PASSED_ONLY.has(params.passed as OnboardingStep) ? { passed: params.passed as OnboardingStep } : { problem: `${params.passed} isn't a valid setup step.` }
   }
   if (typeof params.engine === "string" && keys.every((k) => k === "engine" || k === "model")) {
     if (!(ENGINE_IDS as readonly string[]).includes(params.engine)) return { problem: `There's no engine named ${JSON.stringify(params.engine)}.` }
@@ -211,39 +183,27 @@ export function changeFrom(params: Record<string, unknown>): OnboardingChange | 
   if ((params.vaultChoice === "now" || params.vaultChoice === "later") && keys.length === 1) return { vaultChoice: params.vaultChoice }
   if (typeof params.profile === "string" && keys.length === 1) return isProfileName(params.profile) ? { profile: params.profile } : { problem: `"${String(params.profile).slice(0, 40)}" isn't a CLI profile's name.` }
   if (typeof params.agent === "string" && keys.length === 1) return isAgentName(params.agent) ? { agent: params.agent } : { problem: `"${params.agent.slice(0, 40)}" can't be an agent's name: use 1 to 32 lower-case letters, digits, "-" or "_".` }
-  return { problem: "One of straightIn, passed, engine (and model), vaultChoice, profile, agent or back." }
+  return { problem: "One of explored, straightIn, passed, engine (and model), vaultChoice, profile, agent or back." }
 }
 
-/** What each step is called when going back can't undo it. */
-const DONE_ON_CANDLE: Partial<Record<OnboardingStep, string>> = { signIn: "Signing in to Candle", vault: "The vault", key: "The agent's key", wallet: "The wallet" }
-
-/**
- * Esc in setup (a stray click can go past a step, which needs a way back): the step before this one
- * is shown again, when it was a choice. A step done on Candle or on this machine (the sign-in, the vault, the key,
- * the wallet's allow) is read back, so going back past it would only show it done: it's said instead, and nothing
- * changes. Steps straight in skipped are stepped over.
- */
 export function stepBack(view: OnboardingView, now: number): { state: OnboardingState } | { problem: string } {
-  const { state, steps } = view
-  const here = view.at === "done" ? steps.length : steps.findIndex((s) => s.id === view.at)
+  const { state } = view
   const at = new Date(now).toISOString()
-  for (let i = here - 1; i >= 0; i--) {
-    const step = steps[i]!
-    if (step.state === "skipped" && !(step.id === "vault" && state.vaultChoice === "later")) continue
-    if (step.id === "vault" && state.vaultChoice === "later") {
-      const { vaultChoice: _gone, ...rest } = state
-      return { state: { ...rest, updatedAt: at } }
-    }
-    if (PASSED_ONLY.has(step.id) && state.passed.includes(step.id)) return { state: { ...state, passed: state.passed.filter((p) => p !== step.id), updatedAt: at } }
-    const what = DONE_ON_CANDLE[step.id]
-    if (what) return { problem: `${what} is done, and going back doesn't undo it. Carry on from here.` }
+  if (state.explored) {
+    const { explored: _gone, finishedAt: _fin, ...rest } = state
+    return { state: { ...rest, passed: state.passed.filter((p) => p !== "connect"), updatedAt: at } }
   }
+  if (state.passed.includes("connect")) {
+    return { state: { ...state, passed: state.passed.filter((p) => p !== "connect"), updatedAt: at } }
+  }
+  if (view.facts.key.state === "stored") return { problem: "Your Candle key is connected. Carry on from here." }
   return { problem: "This is the first step." }
 }
 
 export function applyChange(state: OnboardingState, change: Exclude<OnboardingChange, { back: true }>, now: number): OnboardingState {
   const at = new Date(now).toISOString()
   if ("straightIn" in change) return { ...state, straightIn: change.straightIn, updatedAt: at }
+  if ("explored" in change) return { ...state, explored: true, passed: state.passed.includes("connect") ? state.passed : [...state.passed, "connect"], updatedAt: at }
   if ("passed" in change) return { ...state, passed: state.passed.includes(change.passed) ? state.passed : [...state.passed, change.passed], updatedAt: at }
   // The profile lives in config.toml (the core records it there); the file keeps no copy to go stale.
   if ("profile" in change) return { ...state, updatedAt: at }
@@ -278,6 +238,7 @@ export function parseState(text: string): OnboardingState | undefined {
     updatedAt: raw.updatedAt,
     straightIn: raw.straightIn === true,
     passed: [...new Set(passed)],
+    ...(raw.explored === true ? { explored: true } : {}),
     ...(typeof raw.engine === "string" && (ENGINE_IDS as readonly string[]).includes(raw.engine) ? { engine: raw.engine as EngineId } : {}),
     ...(typeof raw.model === "string" && raw.model.length <= 200 ? { model: raw.model } : {}),
     ...testedFrom(raw.tested),

@@ -20,10 +20,10 @@ const scratch = () => {
   return d
 }
 
-const RUN: CodeRunSettings = { agent: "agent-a", wallet: "embedded", mode: "paper", folder: "/srv/bots/momentum", command: ["bun", "run", "bot.ts"], perTradeUsd: 2, perDayUsd: 10, maxOpen: 3 }
+const RUN: CodeRunSettings = { agent: "agent-a", wallet: "embedded", folder: "/srv/bots/momentum", command: ["bun", "run", "bot.ts"], perTradeUsd: 2, perDayUsd: 10, maxOpen: 3 }
 const ENTRY: CodeBotEntry = { kind: "code", name: "momentum", state: "on", ...RUN }
-const CODE_TOML = `[bots.momentum]\nkind = "code"\nagent = "agent-a"\nwallet = "embedded"\nmode = "paper"\nstate = "on"\nfolder = "/srv/bots/momentum"\ncommand = ["bun", "run", "bot.ts"]\nperTradeUsd = 2\nperDayUsd = 10\nmaxOpen = 3\n`
-const RULES_TOML = `[bots.conf]\nagent = "agent-a"\nwallet = "embedded"\nmode = "paper"\nstate = "on"\n\n[bots.conf.definition]\nchain = "solana"\n\n[bots.conf.definition.entry]\nsource = "pattern"\npattern = "confluence"\n\n[bots.conf.definition.exit]\nstop_loss_pct = 40\n\n[bots.conf.definition.sizing]\nusd_per_trade = 2\nmax_concurrent = 4\n`
+const CODE_TOML = `[bots.momentum]\nkind = "code"\nagent = "agent-a"\nwallet = "embedded"\nstate = "on"\nfolder = "/srv/bots/momentum"\ncommand = ["bun", "run", "bot.ts"]\nperTradeUsd = 2\nperDayUsd = 10\nmaxOpen = 3\n`
+const RULES_TOML = `[bots.conf]\nagent = "agent-a"\nwallet = "embedded"\nstate = "on"\n\n[bots.conf.definition]\nchain = "solana"\n\n[bots.conf.definition.entry]\nsource = "pattern"\npattern = "confluence"\n\n[bots.conf.definition.exit]\nstop_loss_pct = 40\n\n[bots.conf.definition.sizing]\nusd_per_trade = 2\nmax_concurrent = 4\n`
 
 describe("bots.toml with a code bot", () => {
   test("a code bot reads beside a rules bot, and writes back exactly", () => {
@@ -74,7 +74,6 @@ describe("what a code bot's card binds", () => {
     const changed: [keyof CodeRunSettings, unknown][] = [
       ["agent", "agent-b"],
       ["wallet", "So11111111111111111111111111111111111111112"],
-      ["mode", "live"],
       ["folder", "/srv/bots/other"],
       ["command", ["bun", "run", "other.ts"]],
       ["perTradeUsd", 3],
@@ -86,7 +85,7 @@ describe("what a code bot's card binds", () => {
     expect(codeBotHash({ ...RUN })).toBe(base)
   })
 
-  test("lower figures and a bound tightened to the route's default are narrower; a raised figure, a bound under the default, live, another wallet, folder or command are wider", () => {
+  test("lower figures and a bound tightened to the route's default are narrower; a raised figure, a bound under the default, another wallet, folder or command are wider", () => {
     expect(codeChanges(RUN, { ...RUN, perTradeUsd: 1, perDayUsd: 5, maxOpen: 2 }, 100)).toEqual({ what: ["a trade's figure $1.00, from $2.00", "a day's figure $5.00, from $10.00", "open at most 2, from 3"], wider: [] })
     expect(codeChanges({ ...RUN, maxSlippageBps: 300 }, { ...RUN, maxSlippageBps: 100 }, 100)).toEqual({ what: ["a slippage bound of 1%, from 3%"], wider: [] })
     // Under the route's own bound, its sells and held exits may not fill: that's the person's press.
@@ -94,8 +93,6 @@ describe("what a code bot's card binds", () => {
     expect(codeChanges({ ...RUN, maxSlippageBps: 150 }, { ...RUN, maxSlippageBps: 20 }, 100).wider).toHaveLength(1)
     expect(codeChanges(RUN, { ...RUN, perTradeUsd: 3 }, 100).wider).toEqual(["a trade's figure $3.00, from $2.00"])
     expect(codeChanges(RUN, { ...RUN, maxSlippageBps: 500 }, 100).wider).toEqual(["a slippage bound of 5%, from 1%"])
-    expect(codeChanges(RUN, { ...RUN, mode: "live" }, 100).wider).toEqual(["live, from paper"])
-    expect(codeChanges({ ...RUN, mode: "live" }, RUN, 100).wider).toEqual(["paper, from live"])
     expect(codeChanges(RUN, { ...RUN, wallet: "So11111111111111111111111111111111111111112" }, 100).wider).toEqual(["another wallet pays"])
     expect(codeChanges(RUN, { ...RUN, wallet: "WalletTee1" }, 100, (w) => (w === "embedded" ? "the embedded wallet" : "agent-a-tee")).wider).toEqual(["pays from agent-a-tee, from the embedded wallet"])
     expect(codeChanges(RUN, { ...RUN, folder: "/srv/bots/other" }, 100).wider).toEqual(["the folder /srv/bots/other, from /srv/bots/momentum"])
@@ -110,20 +107,16 @@ describe("what a code bot's card binds", () => {
     expect(codeBotWords(RUN)).toBe("Runs bun run bot.ts in /srv/bots/momentum, held to $2.00 a trade, $10.00 a day and 3 open at once.")
   })
 
-  test("the card: its figures, its command, what the core holds it to; a live bot on a shared wallet leads with a wallet of its own", () => {
-    const check = { name: "momentum", run: { ...RUN, mode: "live" as const }, hash: "h", words: "", paysFrom: "embedded" }
+  test("the card: its figures, its command, what the core holds it to; on a shared wallet leads with a wallet of its own", () => {
+    const check = { name: "momentum", run: RUN, hash: "h", words: "", paysFrom: "embedded" }
     const card = codeBotCard(check, { pays: undefined, sharedWith: ["you and every agent"], ownWallet: [{ label: "new TEE wallet for agent-a", line: "candle vault promote" }] })
     expect(card.title).toBe('NEW CODE BOT "momentum"')
-    expect(card.params).toEqual({ action: "saveCode", name: "momentum", proposal: { name: "momentum", run: { ...RUN, mode: "live" } }, proposer: "agent-a", hash: "h", replace: false })
+    expect(card.params).toEqual({ action: "saveCode", name: "momentum", proposal: { name: "momentum", run: RUN }, proposer: "agent-a", hash: "h", replace: false })
     expect(card.spec.code).toEqual({ folder: "/srv/bots/momentum", command: "bun run bot.ts", figures: "$2.00 a trade · $10.00 a day · 3 open at most", holds: "The core holds this bot to these figures. What it trades inside them is its code's." })
     expect(card.spec.parts?.sells).toContain("on their own, on any wallet")
     expect(card.warning).toContain("A wallet of its own is the better way")
     expect(card.fills).toHaveLength(1)
-    expect(JSON.parse(card.spec.definition)).toEqual({ ...RUN, mode: "live" })
-    // On paper, no steer.
-    const paper = codeBotCard({ ...check, run: RUN }, { pays: undefined, sharedWith: ["you and every agent"], ownWallet: [] })
-    expect(paper.warning).toBeUndefined()
-    expect(paper.spec.runs.kind).toBe("paper")
+    expect(JSON.parse(card.spec.definition)).toEqual(RUN)
   })
 })
 

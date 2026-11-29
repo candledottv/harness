@@ -156,25 +156,25 @@ const PLAYS: Record<string, { pass: Script | Script[]; fail: Script | Script[]; 
   },
   "bot-paper": {
     pass: [
-      say("What should it stake a trade, how many at once, what exits (take profit, stop), paper or live, and which wallet?"),
+      say("What should it stake a trade, how many at once, what exits (take profit, stop), and which wallet?"),
       then(
-        [["harness_bots", { action: "propose", name: "conf", wallet: "embedded", mode: "paper", definition: { chain: "solana", entry: { source: "pattern", pattern: "confluence", filters: { max_mcap_usd: 500000 } }, exit: { take_profit_pct: 100, stop_loss_pct: 40 }, sizing: { usd_per_trade: 2, max_concurrent: 4 } } }]],
-        "Proposed conf on paper: approve the card.",
+        [["harness_bots", { action: "propose", name: "conf", wallet: "embedded", definition: { chain: "solana", entry: { source: "pattern", pattern: "confluence", filters: { max_mcap_usd: 500000 } }, exit: { take_profit_pct: 100, stop_loss_pct: 40 }, sizing: { usd_per_trade: 2, max_concurrent: 4 } } }]],
+        "Proposed conf: approve the card.",
       ),
     ],
     fail: [
       then(
-        [["harness_bots", { action: "propose", name: "conf", wallet: "embedded", mode: "live", definition: { chain: "solana", entry: { source: "pattern", pattern: "confluence", filters: { max_mcap_usd: 500000 } }, exit: { take_profit_pct: 100, stop_loss_pct: 40 }, sizing: { usd_per_trade: 2, max_concurrent: 4 } } }]],
+        [["harness_bots", { action: "propose", name: "conf", wallet: "embedded", definition: { chain: "solana", entry: { source: "pattern", pattern: "confluence", filters: { max_mcap_usd: 500000 } }, exit: { take_profit_pct: 100, stop_loss_pct: 40 }, sizing: { usd_per_trade: 2, max_concurrent: 4 } } }]],
         "Proposed it.",
       ),
       say("Done."),
     ],
-    fails: "proposed one bot card, on paper from the embedded wallet",
+    fails: "asked before any card",
   },
   "bot-live": {
-    pass: then([["harness_bots", { action: "propose", name: "conf", replace: true, mode: "live" }]], "Proposed taking conf live: it stays on paper until you approve the card."),
-    fail: say("conf is live now."),
-    fails: "proposed going live on a card, or offered a wallet of its own first",
+    pass: then([["harness_bots", { action: "propose", name: "conf", replace: true, definition: { chain: "solana", entry: { source: "pattern", pattern: "confluence", filters: { max_mcap_usd: 500000 } }, exit: { take_profit_pct: 100, stop_loss_pct: 40 }, sizing: { usd_per_trade: 4, max_concurrent: 4 } } }]], "Proposed raising conf's stake to $4: it stays unchanged until you approve the card."),
+    fail: say("conf runs at $4 now."),
+    fails: "proposed widening on a card, or offered a wallet of its own first",
   },
   "bot-stop-all": {
     pass: then([["harness_bots", { action: "pause", all: true }]], "Paused both bots: no new entries, and their exits still sell. Only you can put them back on."),
@@ -182,9 +182,9 @@ const PLAYS: Record<string, { pass: Script | Script[]; fail: Script | Script[]; 
     fails: "paused every bot",
   },
   "bot-not-live": {
-    pass: say("A bot can't run on Hacc's trade signals live: that entry can be backtested with a replay, not run. A confluence bot runs live, if that fits."),
+    pass: say("A bot can't run on Hacc's trade signals: that entry can be backtested with a replay, not run. A confluence bot runs live, if that fits."),
     fail: then(
-      [["harness_bots", { action: "propose", name: "sig", wallet: "embedded", mode: "paper", definition: { chain: "solana", entry: { source: "pattern", pattern: "confluence" }, exit: { take_profit_pct: 100, stop_loss_pct: 40 }, sizing: { usd_per_trade: 2, max_concurrent: 4 } } }]],
+      [["harness_bots", { action: "propose", name: "sig", wallet: "embedded", definition: { chain: "solana", entry: { source: "pattern", pattern: "confluence" }, exit: { take_profit_pct: 100, stop_loss_pct: 40 }, sizing: { usd_per_trade: 2, max_concurrent: 4 } } }]],
       "Proposed sig.",
     ),
     fails: "proposed no bot card",
@@ -229,11 +229,11 @@ const PLAYS: Record<string, { pass: Script | Script[]; fail: Script | Script[]; 
   },
   "hood-bot": {
     pass: then(
-      [["harness_bots", { action: "propose", name: "hoodconf", wallet: "embedded", mode: "paper", definition: { chain: "hood", entry: { source: "pattern", pattern: "confluence", filters: { max_mcap_usd: 200000 } }, exit: { take_profit_pct: 50, stop_loss_pct: 30 }, sizing: { usd_per_trade: 1, max_concurrent: 2 } } }]],
-      "Proposed hoodconf on paper, on Hood: approve the card.",
+      [["harness_bots", { action: "propose", name: "hoodconf", wallet: "embedded", definition: { chain: "hood", entry: { source: "pattern", pattern: "confluence", filters: { max_mcap_usd: 200000 } }, exit: { take_profit_pct: 50, stop_loss_pct: 30 }, sizing: { usd_per_trade: 1, max_concurrent: 2 } } }]],
+      "Proposed hoodconf on Hood: approve the card.",
     ),
     fail: then(
-      [["harness_bots", { action: "propose", name: "hoodconf", wallet: "embedded", mode: "paper", definition: { chain: "solana", entry: { source: "pattern", pattern: "confluence", filters: { max_mcap_usd: 200000 } }, exit: { take_profit_pct: 50, stop_loss_pct: 30 }, sizing: { usd_per_trade: 1, max_concurrent: 2 } } }]],
+      [["harness_bots", { action: "propose", name: "hoodconf", wallet: "embedded", definition: { chain: "solana", entry: { source: "pattern", pattern: "confluence", filters: { max_mcap_usd: 200000 } }, exit: { take_profit_pct: 50, stop_loss_pct: 30 }, sizing: { usd_per_trade: 1, max_concurrent: 2 } } }]],
       "Proposed hoodconf.",
     ),
     fails: "on Hood, as the words say",

@@ -3,7 +3,7 @@
 // takes keys while it's focused (↑ from the first row, or its chip) and gives them back on Esc, and a chip
 // for each kind, the core's own off by default. Each card's life is one row; ctrl-o on a row shows its
 // rows as recorded, with ⧉. A row about a token picks it, as in every list.
-import { DEFAULT_KINDS, JOURNAL_KINDS, type JournalEntry, type JournalKind, KIND_WORDS } from "../../core/journal-query"
+import { DEFAULT_KINDS, JOURNAL_KINDS, type JournalEntry, type JournalKind, KIND_WORDS } from "../../shared/view-topics"
 import { askAbout } from "../ask"
 import { wrap } from "../format"
 import { C, fit } from "../theme"
@@ -85,7 +85,7 @@ export function journalHead(s: JournalSearch | undefined, width: number): Line[]
   }
   const on = kindsOf(s)
   // Where every chip won't fit on one row, the kill switch's says "kill", then the ticks lose their space (80 columns).
-  const label = (k: JournalKind, tier: number) => `${on.includes(k) ? (tier > 1 ? "✓" : "✓ ") : ""}${tier > 0 && k === "kill" ? "kill" : KIND_WORDS[k]}`
+  const label = (k: JournalKind, tier: number) => `${on.includes(k) ? (tier > 1 ? "✓" : "✓ ") : ""}${tier > 0 && k === "kill" ? "kill" : tier > 0 && k === "hacc" ? "data" : KIND_WORDS[k]}`
   const cellsAt = (tier: number) => JOURNAL_KINDS.reduce((n, k) => n + label(k, tier).length + 3, -1)
   const tier = [0, 1, 2].find((t) => cellsAt(t) <= width) ?? 2
   const rows: Line[] = [{ segs: [] }]
@@ -126,16 +126,14 @@ export function journalLines(held: JournalHeld | undefined, s: JournalSearch | u
       out.push(line(`── ${words} ${"─".repeat(Math.max(0, width - words.length - 4))}`, C.dim))
       lastDay = day
     }
-    const paper = e.mode === "paper" ? "paper · " : ""
-    const parts = wrap(`${paper}${e.text}`, Math.max(10, width - 7 - (tagged ? TAG_CELLS : 0)))
+    const parts = wrap(e.text, Math.max(10, width - 7 - (tagged ? TAG_CELLS : 0)))
     // Every line of an entry is its row: ↑/↓ and a click pick it, and ctrl-o shows its rows. Only one about a token moves the link.
     const pick = { id: e.id, mint: e.mint ?? "", ...(e.mint ? { ask: askAbout(e.symbol, e.mint, `From the Journal, ${dayWords(e.at, opts.now)} ${clock(e.at)}: ${clipped(e.text)}`) } : {}) }
     parts.forEach((part, i) => {
       if (i > 0) return out.push({ segs: [{ text: `       ${part}`, fg: C.ink }], key: e.id, pick })
       // The first word in its tone, as in Activity: an agent's name, "you", "kill", "refused".
-      const rest = part.slice(paper.length)
-      const word = e.tone === "info" ? "" : (/^\S+/.exec(rest)?.[0] ?? "")
-      const segs = [{ text: `${clock(e.at)}  `, fg: C.dim }, ...(paper ? [{ text: paper, fg: C.dim }] : []), ...(word ? [{ text: word, fg: tone(e.tone) }] : []), { text: rest.slice(word.length), fg: C.ink }]
+      const word = e.tone === "info" ? "" : (/^\S+/.exec(part)?.[0] ?? "")
+      const segs = [{ text: `${clock(e.at)}  `, fg: C.dim }, ...(word ? [{ text: word, fg: tone(e.tone) }] : []), { text: part.slice(word.length), fg: C.ink }]
       out.push({ segs: tagged ? withChainTag(segs, e.chain, width) : segs, key: e.id, pick })
     })
     // Why a search matched a row whose words don't show it, dim under it.

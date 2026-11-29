@@ -115,7 +115,7 @@ describe("the table", () => {
   })
 
   test("Candle's own perps write tools stay refused and point at candle_cli", () => {
-    const verdict = classify("candle_perps_close", {}, "live")
+    const verdict = classify("candle_perps_close", {})
     expect(verdict.class).toBe("refused")
     expect(verdict.class === "refused" && verdict.reason).toContain("candle_cli")
   })

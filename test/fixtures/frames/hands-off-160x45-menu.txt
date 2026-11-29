@@ -1,5 +1,5 @@
- candle  agent-a ▾  LIVE  today $12.00 / $100.00  exposure $412.50  P&L 24h +$3.40  ● 1 card waiting                                             ctrl-x ×2 kill 
- 1 Trade  2 Cockpit  3 Research  4 Bots  5 Build   settings ▾                                                                                                   
+ candle  [SOL · Hood] | Hyperliquid  agent-a ▾  today $12.00 / $100.00  exposure $412.50  P&L 24h +$3.40  ● 1 card waiting       key & safety ▾  ctrl-x ×2 kill 
+ 1 Research  2 Build  3 Live   settings ▾                                                                                                                       
                                                                                                                                                                 
 ╭─ agent-a ────────────────────────────────────────────────────────── Claude Code · sonnet ▾ ─╮ ╭─ Token · JUPF · follows the agent ──────────────────── pin ──╮
 │ you › how's JUPF looking?                                                                   │ │ JUPF  Jupiter Fake                                           │
@@ -13,7 +13,7 @@
 │   Liquidity   $18.4M │ embedded                inside limits   │    ✓ trades inside limits    ask every time                          │     ╿                │
 │                      │                                         │                                                                      │             $0.412   │
 │   Mint JupF…1111. Wan│ tee-one                 asks every time │    without a card  a trade   $1.50      Harness · this core          │         now          │
-│                      │                                         │                    a day     $5.00      Harness · this core   $3.00… │c's history, then     │
+│                      │                                         │                    a day     $5.00      Harness · this core   $3.00… │dle Intelligence      │
 │ 1 card waiting · ⏎ ap│                                         │    No card inside both figures or for sells; looser slippage asks.   │                      │
 │ ▌ BUY 0.1 SOL of JUPF│                                         │                                                                      │──────────────────────╯
 │ ▌ agent-a · pays from│                                         │  limits on its agents, and who holds them                            │                       
@@ -34,19 +34,19 @@
 │                      │                                         │  Candle's Agent Console. The Candle Harness can't read them yet.     │──────────────────────╯
 │                      │ ↑/↓ a wallet · type to find · → or ⏎ its settings · esc closes                                                 │                       
 │                      ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯────── all agents ▾ ──╮
-│                                                                                             │ │ 07:49  filled BUY 0.1 SOL → JUPF · 35.2 JUPF #24             │
 │                                                                                             │ │ 07:51  agent-b proposed BUY 0.05 SOL → LUMEN #25             │
 │                                                                                             │ │ 07:52  you rejected BUY 0.05 SOL → LUMEN #26                 │
 │                                                                                             │ │ 07:54  over agent-b's $10 per trade: BUY 0.1 SOL → LUMEN     │
 │                                                                                             │ │        #27                                                   │
-│                                                                                             │ │ 07:55  agent-a followed a wallet on Hacc #28  undo           │
+│                                                                                             │ │ 07:55  agent-a followed a wallet on Candle                   │
+│                                                                                             │ │        Intelligence #28  undo                                │
 ╰─────────────────────────────────────────────────────────────────────────────────────────────╯ │ 07:57  filled SELL 50% QUILL · 0.21 SOL #29                  │
                                                                                                 │ 07:58  filled BUY 0.04 SOL → LUMEN #30                       │
-› type a command or ask the agent                       ⏎ approve   ctrl-k palette    ? help    ╰─ ⇱ ──────────────────────────────────────────────────────────╯
+› type a command or ask Quant               ⏎ approve  tab market   ctrl-k palette    ? help    ╰─ ⇱ ──────────────────────────────────────────────────────────╯
 
 --- colours ---
-0: ffffff/0e0e10×1 f6f8fb/0e0e10×6 ffffff/0e0e10×1 6cb6ff/16263a×11 0a0a0a/32d583×6 ffffff/0e0e10×1 959dab/0e0e10×6 f6f8fb/0e0e10×6 959dab/0e0e10×10 ffffff/0e0e10×2 959dab/0e0e10×9 f6f8fb/0e0e10×7 ffffff/0e0e10×2 959dab/0e0e10×8 32d583/0e0e10×6 ffffff/0e0e10×2 f5a524/0e0e10×16 ffffff/0e0e10×44 f2536d/3a1619×16
-1: ffffff/0a0a0a×1 f6f8fb/0a0a0a+9×7 ffffff/0a0a0a×2 6cb6ff/0a0a0a×9 ffffff/0a0a0a×2 6cb6ff/0a0a0a×10 ffffff/0a0a0a×2 6cb6ff/0a0a0a×6 ffffff/0a0a0a×2 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×98
+0: ffffff/0e0e10×1 32fe9f/0e0e10×6 ffffff/0e0e10×1 6cb6ff/16263a×39 ffffff/0e0e10×1 959dab/0e0e10×6 f6f8fb/0e0e10×6 959dab/0e0e10×10 ffffff/0e0e10×2 959dab/0e0e10×9 f6f8fb/0e0e10×7 ffffff/0e0e10×2 959dab/0e0e10×8 32d583/0e0e10×6 ffffff/0e0e10×2 f5a524/0e0e10×16 ffffff/0e0e10×6 6cb6ff/16263a×16 f2536d/3a1619×16
+1: ffffff/0a0a0a×1 6cb6ff/0a0a0a×10 ffffff/0a0a0a×2 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 f6f8fb/0a0a0a+9×6 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×118
 2: ffffff/0a0a0a×160
 3: 32fe9f/111113×2 f6f8fb/111113×9 32fe9f/111113×58 6cb6ff/16263a×24 32fe9f/111113×2 ffffff/0a0a0a×1 252a33/111113×2 f6f8fb/111113×34 252a33/111113×20 6cb6ff/16263a×5 252a33/111113×3
 4: 32fe9f/111113×1 ffffff/111113×1 959dab/111113×6 f6f8fb/111113×19 ffffff/111113×67 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 f6f8fb/111113+1×4 959dab/111113×14 ffffff/111113×43 252a33/111113×1
@@ -60,7 +60,7 @@
 12: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×21 32fe9f/111113×1 ffffff/111113×1 f6f8fb/1d2430×8 dde2ea/1d2430×16 32d583/1d2430×15 ffffff/1d2430×1 252a33/111113×1 ffffff/111113×2 6cb6ff/111113×2 32d583/111113+1×22 dde2ea/111113×3 6cb6ff/16263a×16 ffffff/111113×25 32fe9f/111113×1 959dab/111113×5 f2536d/111113×1 959dab/111113×7 ffffff/111113×9 252a33/111113×1
 13: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×2 ffffff/111113×19 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×39 ffffff/111113×1 252a33/111113×1 ffffff/111113×70 32fe9f/111113×1 959dab/111113×19 ffffff/111113×3 252a33/111113×1
 14: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×7 f6f8fb/111113×9 dde2ea/111113×5 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×24 959dab/111113×15 ffffff/111113×1 252a33/111113×1 ffffff/111113×2 6cb6ff/111113×2 959dab/111113×16 dde2ea/111113×9 6cb6ff/16263a×7 dde2ea/111113×12 959dab/111113×12 ffffff/111113×10 32fe9f/111113×1 959dab/111113×12 ffffff/111113×10 252a33/111113×1
-15: 32fe9f/111113×1 ffffff/111113×22 32fe9f/111113×1 ffffff/111113×41 252a33/111113×1 ffffff/111113×2 6cb6ff/111113×2 959dab/111113×16 dde2ea/111113×9 6cb6ff/16263a×7 dde2ea/111113×12 959dab/111113×21 ffffff/111113×1 32fe9f/111113×1 959dab/111113×17 ffffff/111113×5 252a33/111113×1
+15: 32fe9f/111113×1 ffffff/111113×22 32fe9f/111113×1 ffffff/111113×41 252a33/111113×1 ffffff/111113×2 6cb6ff/111113×2 959dab/111113×16 dde2ea/111113×9 6cb6ff/16263a×7 dde2ea/111113×12 959dab/111113×21 ffffff/111113×1 32fe9f/111113×1 959dab/111113×16 ffffff/111113×6 252a33/111113×1
 16: 32fe9f/111113×1 ffffff/111113×1 959dab/111113×21 32fe9f/111113×1 ffffff/111113×41 252a33/111113×1 ffffff/111113×2 959dab/111113×65 ffffff/111113×3 32fe9f/111113×1 ffffff/111113×22 252a33/111113×1
 17: 32fe9f/111113×1 ffffff/111113×1 f5a524/111113×2 f6f8fb/111113×19 32fe9f/111113×1 ffffff/111113×41 252a33/111113×1 ffffff/111113×70 32fe9f/111113×1 252a33/111113×23
 18: 32fe9f/111113×1 ffffff/111113×1 f5a524/111113×2 959dab/111113×19 32fe9f/111113×1 ffffff/111113×41 252a33/111113×1 ffffff/111113×2 f6f8fb/111113×40 ffffff/111113×28 32fe9f/111113×1 ffffff/0a0a0a×23
@@ -81,12 +81,12 @@
 33: 32fe9f/111113×1 ffffff/111113×22 32fe9f/111113×1 ffffff/111113×41 252a33/111113×1 ffffff/111113×2 959dab/111113×63 ffffff/111113×5 32fe9f/111113×1 252a33/111113×23
 34: 32fe9f/111113×1 ffffff/111113×22 32fe9f/111113×1 959dab/111113×63 ffffff/111113×49 32fe9f/111113×1 ffffff/0a0a0a×23
 35: 32fe9f/111113×1 ffffff/111113×22 32fe9f/111113×114 252a33/111113×6 6cb6ff/16263a×14 252a33/111113×3
-36: 32fe9f/111113×1 ffffff/111113×93 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×7 32d583/111113×6 dde2ea/111113×35 ffffff/111113×13 252a33/111113×1
-37: 32fe9f/111113×1 ffffff/111113×93 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×7 dde2ea/111113×41 ffffff/111113×13 252a33/111113×1
-38: 32fe9f/111113×1 ffffff/111113×93 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×7 f5a524/111113×3 dde2ea/111113×34 ffffff/111113×17 252a33/111113×1
-39: 32fe9f/111113×1 ffffff/111113×93 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×7 f2536d/111113×4 dde2ea/111113×45 ffffff/111113×5 252a33/111113×1
-40: 32fe9f/111113×1 ffffff/111113×93 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 dde2ea/111113×10 ffffff/111113×51 252a33/111113×1
-41: 32fe9f/111113×1 ffffff/111113×93 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×7 dde2ea/111113×38 6cb6ff/16263a×6 ffffff/111113×10 252a33/111113×1
+36: 32fe9f/111113×1 ffffff/111113×93 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×7 dde2ea/111113×41 ffffff/111113×13 252a33/111113×1
+37: 32fe9f/111113×1 ffffff/111113×93 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×7 f5a524/111113×3 dde2ea/111113×34 ffffff/111113×17 252a33/111113×1
+38: 32fe9f/111113×1 ffffff/111113×93 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×7 f2536d/111113×4 dde2ea/111113×45 ffffff/111113×5 252a33/111113×1
+39: 32fe9f/111113×1 ffffff/111113×93 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 dde2ea/111113×10 ffffff/111113×51 252a33/111113×1
+40: 32fe9f/111113×1 ffffff/111113×93 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×7 dde2ea/111113×35 ffffff/111113×19 252a33/111113×1
+41: 32fe9f/111113×1 ffffff/111113×93 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 dde2ea/111113×24 6cb6ff/16263a×6 ffffff/111113×31 252a33/111113×1
 42: 32fe9f/111113×95 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×7 32d583/111113×6 dde2ea/111113×30 ffffff/111113×18 252a33/111113×1
 43: 959dab/0a0a0a×1 ffffff/0a0a0a×95 252a33/111113×1 ffffff/111113×1 959dab/111113×7 32d583/111113×6 dde2ea/111113×25 ffffff/111113×23 252a33/111113×1
-44: f6f8fb/0e0e10×2 959dab/0e0e10×31 ffffff/0e0e10×23 dde2ea/0e0e10×1 959dab/0e0e10×10 6cb6ff/16263a×16 959dab/0e0e10×2 6cb6ff/16263a×8 959dab/0e0e10×2 ffffff/0a0a0a×1 252a33/111113×2 6cb6ff/16263a×3 252a33/111113×59
+44: f6f8fb/0e0e10×2 959dab/0e0e10×27 ffffff/0e0e10×15 dde2ea/0e0e10×1 959dab/0e0e10×10 dde2ea/0e0e10×3 959dab/0e0e10×9 6cb6ff/16263a×16 959dab/0e0e10×2 6cb6ff/16263a×8 959dab/0e0e10×2 ffffff/0a0a0a×1 252a33/111113×2 6cb6ff/16263a×3 252a33/111113×59

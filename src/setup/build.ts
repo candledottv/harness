@@ -5,7 +5,7 @@
 //
 // - `books` prints every bot's book and health; `logs <bot>` the end of a code bot's log; `journal` the agent's own
 //   record, as harness_history gives it.
-// - `test <folder>` runs a bot's code once, here, on paper, with a test token of its own: never live, never supervised,
+// - `test <folder>` runs a bot's code once, here, as a dry test with a test token of its own: no orders executed, never supervised,
 //   and over when its command ends, when the pane closes, or after 30 minutes. The bot's environment gets its test
 //   token, never the pane's.
 // - `propose <name>` puts a code bot's card in front of the person, in the Candle Harness's main window. Only their
@@ -20,9 +20,9 @@ import { type CoreConnection, connectCore } from "../core/client"
 import { BUN_VAR } from "../shared/bun-env"
 import { EXIT, type OutsideIo, refusal } from "./ask"
 
-export const BUILD_TOKEN_ENV = "CANDLE_HARNESS_BUILD_TOKEN"
-export const BUILD_TOKEN_FILE_ENV = "CANDLE_HARNESS_BUILD_TOKEN_FILE"
-export const BUILD_SOCKET_ENV = "CANDLE_HARNESS_SOCKET"
+import { BUILD_SOCKET_ENV, BUILD_TOKEN_ENV, BUILD_TOKEN_FILE_ENV } from "../shared/build-prefs"
+
+export { BUILD_SOCKET_ENV, BUILD_TOKEN_ENV, BUILD_TOKEN_FILE_ENV }
 /** A Candle key in the environment, by the names `candle` and its MCP server read one from. */
 const CANDLE_KEY_ENV = /^CANDLE_(AGENT_)?API_KEY$/
 export const BUILD_CLIENT = "candle-harness build"
@@ -46,10 +46,10 @@ const USAGE = `Usage: candle-harness build <command>   (in the Candle Harness's 
   journal [--since <when>] [--text <words>] [--limit N]
                                  the agent's own record: trades, cards and turns, newest first
   test <folder> [--per-trade <usd>] [--per-day <usd>] [--max-open <n>] [-- <command…>]
-                                 runs the bot's code here once, on paper: never live, over when it ends,
+                                 runs the bot's code here once as a dry test: no orders placed, over when it ends,
                                  when this pane closes, or after 30 minutes. The command is \`bun run bot.ts\`
                                  where the folder has a bot.ts.
-  propose <name> --folder <folder> --mode paper|live --wallet <wallet> --per-trade <usd> --per-day <usd>
+  propose <name> --folder <folder> --wallet <wallet> --per-trade <usd> --per-day <usd>
           --max-open <n> [--slippage-bps <n>] [--replace] [--reason <words>] [-- <command…>]
                                  the bot's card, for the person to approve in the main window
   Exit codes: 0 done; 1 failed; 2 usage; 3 no core running; 4 refused.
@@ -192,7 +192,6 @@ export async function buildCommand(args: string[], io: OutsideIo, d: BuildDeps):
     if (verb === "test") call = { method: "build.test", params: { folder, command: cmd, ...figures } }
     else {
       const name = words.join(" ").trim()
-      const mode = flags.get("--mode")
       const wallet = flags.get("--wallet")
       if (!name) {
         io.err(`propose needs the bot's name.\n\n${USAGE}`)
@@ -205,7 +204,6 @@ export async function buildCommand(args: string[], io: OutsideIo, d: BuildDeps):
           name,
           folder,
           command: cmd,
-          ...(typeof mode === "string" ? { mode } : {}),
           ...(typeof wallet === "string" ? { wallet } : {}),
           ...figures,
           ...(flags.get("--replace") === true ? { replace: true } : {}),
@@ -243,7 +241,7 @@ export async function buildCommand(args: string[], io: OutsideIo, d: BuildDeps):
     // test: the bot's code, here, with its test token alone.
     const name = String(result.name)
     const endsAt = Date.parse(String(result.endsAt))
-    io.err(`Paper test "${name}": ${String(result.figures)}, on paper only. It ends when the bot does, when this pane closes, or at ${new Date(endsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.\n`)
+    io.err(`Dry test "${name}": ${String(result.figures)}, no orders executed. It ends when the bot does, when this pane closes, or at ${new Date(endsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.\n`)
     const env: Record<string, string> = {}
     // A test bot holds its test token and never a key: not the pane's own token, nor a Candle key left in the environment,
     // nor Bun's own variables (BUN_OPTIONS can preload code into the bot).
@@ -253,7 +251,7 @@ export async function buildCommand(args: string[], io: OutsideIo, d: BuildDeps):
     env.CANDLE_HARNESS_BOT = name
     const code = await (d.run ?? defaultRun)(commandFor(folder!, command)!, { cwd: folder!, env, endsAt })
     const ended = (await connection.request("build.testEnd", { name }).catch(() => undefined)) as { said?: string } | undefined
-    io.err(`${ended?.said ?? `The paper test "${name}" ended.`} Its command exited ${code}.\n`)
+    io.err(`${ended?.said ?? `The dry test "${name}" ended.`} Its command exited ${code}.\n`)
     return code === 0 ? EXIT.done : EXIT.failed
   } catch (error) {
     return refusal(io, error)
@@ -268,18 +266,18 @@ export function booksText(t: BotsTopic): string {
   if (t.gate) lines.push(t.gate.words)
   for (const c of t.code ?? []) {
     const state = c.state === "on" ? (c.buys ? "on" : "on, buys held") : c.state
-    lines.push(`${c.name}  code · ${c.agent} · ${c.mode} · ${state} · ${c.connected ? "connected" : "not connected"}`)
+    lines.push(`${c.name}  code · ${c.agent} · ${state} · ${c.connected ? "connected" : "not connected"}`)
     lines.push(`  ${c.commandShown} in ${c.folderShown} · ${c.figures}`)
     const book = t.books?.[c.name]
     if (book) lines.push(`  ${bookLine(book as unknown as Record<string, unknown>)}`)
     if (c.says?.status) lines.push(`  the bot says: ${c.says.status}`)
   }
-  for (const test of t.tests ?? []) lines.push(`${test.name}  paper test · ${test.agent} · ${test.figures} · ends ${test.endsAt}`)
   for (const b of t.bots) {
-    lines.push(`${b.name}  rules · ${b.agent} · ${b.mode} · ${b.state}`)
+    lines.push(`${b.name}  rules · ${b.agent} · ${b.state}`)
     const book = t.books?.[b.name]
     if (book) lines.push(`  ${bookLine(book as unknown as Record<string, unknown>)}`)
   }
+  for (const test of t.tests ?? []) lines.push(`${test.name}  dry test · ${test.agent} · ${test.figures} · ends ${test.endsAt}`)
   return lines.length ? `${lines.join("\n")}\n` : "No bots yet.\n"
 }
 

@@ -31,7 +31,6 @@ import { type Definition, type Feature, type Filters, type PatternEntry, type Ru
 import { dollarWords } from "../shared/trigger-grammar"
 import type { BotEntry } from "./bots-file"
 import type { ToolOutcome } from "./candle-mcp"
-import type { Mode } from "./classify"
 import type { HaccAnswer } from "./hacc"
 import type { Journal, JournalRow } from "./journal"
 import type { SignalRow } from "./signal-stream"
@@ -77,7 +76,7 @@ export type SkipReason =
   | "wallet_chain"
 
 /** What a bot enters as: its definition and run settings, to tell whether it changed while a candidate was checked. */
-const runsAs = (b: BotEntry): string => canonicalJson({ definition: b.definition, agent: b.agent, wallet: b.wallet, mode: b.mode, maxSlippageBps: b.maxSlippageBps ?? null })
+const runsAs = (b: BotEntry): string => canonicalJson({ definition: b.definition, agent: b.agent, wallet: b.wallet, maxSlippageBps: b.maxSlippageBps ?? null })
 
 export interface Clock {
   now(): number
@@ -91,7 +90,7 @@ export interface BotEntriesDeps {
   /** The bots that enter now (bots.ts `live`), and where each last went on. */
   bots: { live(): BotEntry[]; onSince(name: string): string | undefined; setLastSignal(name: string, signal: { id: number; at: string }): void }
   /** The bots' own positions (bot-book.ts). */
-  positions: { holds(bot: string, mint: string, mode: "paper" | "live"): boolean; open(bot: string, mode?: "paper" | "live"): readonly unknown[] }
+  positions: { holds(bot: string, mint: string): boolean; open(bot: string): readonly unknown[] }
   journal: Pick<Journal, "append">
   clock: Clock
   /**
@@ -99,8 +98,6 @@ export interface BotEntriesDeps {
    * room, it takes the buy's slot. Unset, nothing is held.
    */
   breaker?: { entry(agent: string, mint: string, label: string): { code: "pace" | "route_failing"; words: string } | undefined }
-  /** The Candle Harness's mode, for the journal's rows. */
-  mode(): Mode
   /** Candle's market read for a token, not counted toward a key's limit; undefined when no key can make it. */
   market(chain: Chain, mint: string): Promise<ToolOutcome | undefined>
   /** A read of Hacc's, with the bot's agent's key. */
@@ -121,11 +118,11 @@ export interface BotEntriesDeps {
   /** The kill switch: its pause holds every bot's entries. */
   paused(): boolean
   /**
-   * Sends the bot's buy as its own, in the bot's mode, through its wallet's figures: answers as `cards.propose`
-   * does (with `instant` where it ran with no card), or `{ paper }` for a paper trade. A throw is a refusal at
+   * Sends the bot's buy as its own, through its wallet's figures: answers as `cards.propose`
+   * does (with `instant` where it ran with no card). A throw is a refusal at
    * proposal (the agent's limits, the pause, a held key), and nothing was sent.
    */
-  send(trade: Trade, client: FaceClient, mode: "paper" | "live"): Promise<unknown>
+  send(trade: Trade, client: FaceClient): Promise<unknown>
   /** Why a card a bot proposed waits for the person, where its wallet's rule said. */
   card(cardId: string): { display: { cardBecause?: string; walletLabel?: string } } | undefined
   /** A token's name for words, where the core knows one. */
@@ -140,7 +137,6 @@ interface Pending {
   bot: string
   agent: string
   mint: string
-  mode: "paper" | "live"
   signalId: number
   usd: number
   wallet: string
@@ -332,7 +328,6 @@ export class BotEntries {
         bot: row.name,
         agent: String(row.agent ?? ""),
         mint: row.mint,
-        mode: row.botMode === "paper" ? "paper" : "live",
         signalId: row.signalId,
         usd: typeof row.usd === "number" ? row.usd : 0,
         wallet: typeof row.wallet === "string" ? row.wallet : "embedded",
@@ -359,9 +354,6 @@ export class BotEntries {
     } else if (row.type === "card.rejected" || row.type === "card.withdrawn" || row.type === "card.expired") {
       // An approved card that then expires never happens; one that does has its operation's outcome to come.
       if (!p.approved) void this.ended(p, row.type.slice(5) as "rejected" | "withdrawn" | "expired", this.cardEndWords(row)).catch(() => {})
-    } else if (row.type === "paper.call") {
-      // A paper buy is done in one call: what it filled is the book's, from this same row.
-      this.pending.delete(p.entryId)
     }
   }
 
@@ -398,13 +390,11 @@ export class BotEntries {
     if (!this.pending.delete(p.entryId)) return
     await this.deps.journal.append({
       type: "bot.entry_ended",
-      mode: this.deps.mode(),
       agent: p.agent,
       name: p.bot,
       entryId: p.entryId,
       signalId: p.signalId,
       mint: p.mint,
-      botMode: p.mode,
       outcome,
       ...(code ? { code } : {}),
       words: `${this.nameOf(p.mint)}: ${words}`,
@@ -453,8 +443,8 @@ export class BotEntries {
           this.skip(bot, row, token.mint, "paused", "the kill switch holds every bot's entries")
           continue
         }
-        // Its wallet pays on one chain: a signal on the other is never a buy it can make. On paper, either chain's.
-        const wrong = bot.mode === "live" ? this.deps.wrongChain?.(bot.agent, bot.wallet, token.chain) : undefined
+        // Its wallet pays on one chain: a signal on the other is never a buy it can make.
+        const wrong = this.deps.wrongChain?.(bot.agent, bot.wallet, token.chain)
         if (wrong) {
           this.skip(bot, row, token.mint, "wallet_chain", wrong)
           continue
@@ -485,10 +475,10 @@ export class BotEntries {
   private slotCheck(bot: BotEntry, mint: string, own = false): { code: SkipReason; words: string } | undefined {
     const name = this.nameOf(mint)
     const key = `${bot.name}\n${mint}`
-    if (this.deps.positions.holds(bot.name, mint, bot.mode)) return { code: "already_open", words: `it holds ${name} already` }
+    if (this.deps.positions.holds(bot.name, mint)) return { code: "already_open", words: `it holds ${name} already` }
     if ((!own && this.checking.has(key)) || this.claimed.has(key) || this.under(bot.name).some((p) => sameAddress(p.mint, mint))) return { code: "already_open", words: `an earlier signal on ${name} is being entered` }
     const max = bot.definition.sizing.max_concurrent
-    const taken = this.deps.positions.open(bot.name, bot.mode).length + this.under(bot.name).length + [...this.claimed].filter((k) => k.startsWith(`${bot.name}\n`)).length
+    const taken = this.deps.positions.open(bot.name).length + this.under(bot.name).length + [...this.claimed].filter((k) => k.startsWith(`${bot.name}\n`)).length
     if (taken >= max) return { code: "max_concurrent", words: `all ${max} of its slots are taken` }
     return undefined
   }
@@ -517,7 +507,7 @@ export class BotEntries {
     }
     if (f.min_age_minutes !== undefined || f.max_age_minutes !== undefined || f.venues?.length || f.exclude_venues?.length) {
       const passes = await this.tapeFilter(bot, row, token, f)
-      if (passes !== true) return this.skip(bot, row, token.mint, passes === false ? "tape_filter" : "tape_unread", passes === false ? `Hacc's tape says ${name()} is outside its ${this.tapeFilterWords(f)}` : `Hacc's tape couldn't be read for its ${this.tapeFilterWords(f)}: ${passes.why}`)
+      if (passes !== true) return this.skip(bot, row, token.mint, passes === false ? "tape_filter" : "tape_unread", passes === false ? `Candle Intelligence's tape says ${name()} is outside its ${this.tapeFilterWords(f)}` : `Candle Intelligence's tape couldn't be read for its ${this.tapeFilterWords(f)}: ${passes.why}`)
     }
     const sized = stakeOf(bot.definition.sizing, reading.marketCap !== null ? { mcap_at_entry: reading.marketCap } : {})
     if ("skip" in sized) return this.skip(bot, row, token.mint, "sizing_skip", `a sizing rule skips it (${sized.rule})`)
@@ -526,14 +516,12 @@ export class BotEntries {
     if (this.deps.paused()) return this.skip(bot, row, token.mint, "paused", "the kill switch holds every bot's entries")
     const age = this.deps.clock.now() - Date.parse(row.created_at)
     if (age > BOT_SIGNAL_FRESH_MS) return this.skip(bot, row, token.mint, "stale_signal", staleWords(age))
-    if (bot.mode === "live") {
-      // The asset the buy spends, on the token's own chain: ETH from a Hood wallet, never the SOL beside it.
-      const held = this.deps.spendable(bot.agent, bot.wallet, token.chain, { candleLaunched: reading.candleLaunched, ...(reading.quoteMint !== undefined ? { quoteMint: reading.quoteMint } : {}) })
-      const needed = usd * (1 + this.deps.feeBps(bot.agent) / 10_000)
-      // Entries under way from the same wallet on the same chain: the portfolio read may not show what they spend yet.
-      const committed = this.under().filter((p) => p.mode === "live" && p.wallet === bot.wallet && p.chain === token.chain).reduce((sum, p) => sum + p.usd, 0)
-      if (held !== undefined && held.usd - committed < needed) return this.skip(bot, row, token.mint, "no_budget", `the wallet holds $${cents(Math.max(0, held.usd - committed))} of ${held.asset}${committed ? " not already committed to its entries" : ""}, short of the $${cents(needed)} stake with Candle's fee`)
-    }
+    // The asset the buy spends, on the token's own chain: ETH from a Hood wallet, never the SOL beside it.
+    const held = this.deps.spendable(bot.agent, bot.wallet, token.chain, { candleLaunched: reading.candleLaunched, ...(reading.quoteMint !== undefined ? { quoteMint: reading.quoteMint } : {}) })
+    const needed = usd * (1 + this.deps.feeBps(bot.agent) / 10_000)
+    // Entries under way from the same wallet on the same chain: the portfolio read may not show what they spend yet.
+    const committed = this.under().filter((p) => p.wallet === bot.wallet && p.chain === token.chain).reduce((sum, p) => sum + p.usd, 0)
+    if (held !== undefined && held.usd - committed < needed) return this.skip(bot, row, token.mint, "no_budget", `the wallet holds $${cents(Math.max(0, held.usd - committed))} of ${held.asset}${committed ? " not already committed to its entries" : ""}, short of the $${cents(needed)} stake with Candle's fee`)
     // The bot as it is now, with nothing awaited from here to its entry: one paused, stopped or removed while its reads
     // were out enters nothing, and one changed meanwhile isn't entered at the stake, filters or bound it had before.
     const latest = this.deps.bots.live().find((b) => b.name === bot.name)
@@ -588,7 +576,6 @@ export class BotEntries {
     const signalAt = Date.parse(row.created_at)
     const entering = await this.deps.journal.append({
       type: "bot.entering",
-      mode: this.deps.mode(),
       agent: bot.agent,
       name: bot.name,
       entryId,
@@ -599,9 +586,8 @@ export class BotEntries {
       chain: token.chain,
       usd,
       wallet: bot.wallet,
-      botMode: bot.mode,
       ...(applied.length ? { sizing: applied } : {}),
-      words: `buys $${cents(usd)} of ${name} on a ${String(row.pattern).replace(/_/g, " ")} signal at ${hhmm(signalAt)}${bot.mode === "paper" ? ", on paper" : ""}`,
+      words: `buys $${cents(usd)} of ${name} on a ${String(row.pattern).replace(/_/g, " ")} signal at ${hhmm(signalAt)}`,
     })
     // The core hands every row to `note` as it's appended; noted here too, for a journal nobody listens to.
     if (!this.pending.has(entryId)) this.note(entering)
@@ -611,13 +597,13 @@ export class BotEntries {
     const trade: Trade = {
       kind: "trade",
       tool: "candle_trade",
-      args: { mint: token.mint, side: "buy", amountUsd: cents(usd), ...(bot.mode === "live" ? { wallet: bot.wallet } : {}), ...(bot.maxSlippageBps !== undefined ? { maxSlippageBps: bot.maxSlippageBps } : {}) },
+      args: { mint: token.mint, side: "buy", amountUsd: cents(usd), wallet: bot.wallet, ...(bot.maxSlippageBps !== undefined ? { maxSlippageBps: bot.maxSlippageBps } : {}) },
       echo: `buy $${cents(usd)} ${name}`,
     }
-    const client = botClient({ name: bot.name, agent: bot.agent, mode: bot.mode, ...(bot.maxSlippageBps !== undefined ? { slippageBps: bot.maxSlippageBps } : {}) }, { act: "entry", signal: row.id })
+    const client = botClient({ name: bot.name, agent: bot.agent, ...(bot.maxSlippageBps !== undefined ? { slippageBps: bot.maxSlippageBps } : {}) }, { act: "entry", signal: row.id })
     let answer: unknown
     try {
-      answer = await this.deps.send(trade, client, bot.mode)
+      answer = await this.deps.send(trade, client)
     } catch (error) {
       const e = error as { code?: unknown; message?: unknown; data?: { code?: unknown } } | undefined
       const code = typeof e?.data?.code === "string" ? e.data.code : typeof e?.code === "string" ? e.code : undefined
@@ -625,27 +611,11 @@ export class BotEntries {
       return
     }
     const a = record(answer)
-    if (a && "paper" in a) {
-      // A paper trade's own row ended it when it filled; one Candle refused ends here.
-      const result = record(a.paper)
-      if (result?.isError === true && pending) {
-        // Why, in the refusal's own words: a token Candle doesn't know said only "didn't go through".
-        let why: string | undefined
-        try {
-          const m = record(record(JSON.parse(String(record((result.content as unknown[] | undefined)?.[0])?.text ?? "")))?.error)?.message
-          if (typeof m === "string" && m) why = m.replace(/[.\s]+$/, "")
-        } catch {}
-        await this.ended(pending, "failed", `its paper buy didn't go through${why ? `: ${why}` : ""}`)
-      }
-      else this.pending.delete(entryId)
-      return
-    }
     if (typeof a?.cardId === "string" && a.state === "awaiting_approval" && a.instant === undefined && pending) {
       const card = this.deps.card(a.cardId)
       const because = card?.display.cardBecause ?? `${card?.display.walletLabel && card.display.walletLabel !== "embedded" ? card.display.walletLabel : "the embedded wallet"} asks every time`
       await this.deps.journal.append({
         type: "bot.waiting",
-        mode: this.deps.mode(),
         agent: bot.agent,
         name: bot.name,
         entryId,
@@ -725,7 +695,6 @@ export class BotEntries {
       for (const [reason, g] of byReason) {
         await this.deps.journal.append({
           type: "bot.skipped",
-          mode: this.deps.mode(),
           agent: g.agent,
           name,
           reason,

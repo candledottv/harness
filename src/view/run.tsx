@@ -2,7 +2,7 @@
 // the frame until the user quits (ctrl-c twice). The core keeps running for 60 s after the last view
 // goes, then exits, unless something still holds it (a card, an operation being read back, a trigger that's on:
 // quitting says how many keep running, and how to stop them).
-import { appendFileSync, chmodSync, readFileSync, statSync } from "node:fs"
+import { appendFileSync, chmodSync, existsSync, readFileSync, statSync } from "node:fs"
 import { isAbsolute } from "node:path"
 import { type CliRenderer, createCliRenderer } from "@opentui/core"
 import { createRoot } from "@opentui/react"
@@ -10,7 +10,7 @@ import { selfCommand } from "../core/core-main"
 import type { Paths } from "../paths"
 import { Redactor } from "../shared/redact"
 import { walletSecretIn } from "../shared/wallet-secret"
-import { fileStore } from "./layouts-store"
+import type { WorkspaceSnapshot } from "../shared/workspace"
 import { App } from "./app"
 import { quitNote } from "./status-bar"
 import type { StatusView } from "./store"
@@ -23,17 +23,8 @@ import { makePopper } from "./popout"
 import type { ViewSession } from "../core/client"
 import type { PaneId } from "../shared/panes"
 import { TERMINAL, type TerminalColours } from "./theme"
-import { configTheme, fileThemes, startingTheme, type ThemeStore } from "./themes"
+import { rpcThemeStore, startingTheme } from "./themes"
 import { ViewNotifier } from "./notify-view"
-
-/** config.toml's text, or undefined when it can't be read. */
-const configReader = (paths: Paths) => () => {
-  try {
-    return readFileSync(paths.configFile, "utf8")
-  } catch {
-    return undefined
-  }
-}
 
 /**
  * The terminal's own colours, as OpenTUI reads them (OSC 4, 10 and 11); undefined when
@@ -48,13 +39,14 @@ async function readTerminal(renderer: CliRenderer): Promise<TerminalColours | un
   }
 }
 
-/** What a view needs for its theme: the store, and the terminal's colours read before the first frame when it starts on Terminal. */
-async function themeProps(paths: Paths, renderer: CliRenderer): Promise<{ themes: ThemeStore; configText: () => string | undefined; terminal?: TerminalColours; readTerminal: () => Promise<TerminalColours | undefined> }> {
-  const themes = fileThemes(paths)
-  const configText = configReader(paths)
-  const starts = startingTheme(themes, configTheme(configText()).name)
+/** Fetches initial workspace state through Core RPC and probes terminal colours when starting on Terminal. */
+async function themeProps(session: ViewSession, renderer: CliRenderer): Promise<{ workspace?: WorkspaceSnapshot; terminal?: TerminalColours; readTerminal: () => Promise<TerminalColours | undefined> }> {
+  const workspace = await session.request<WorkspaceSnapshot>("workspace.get", {}).catch(() => undefined)
+  const starts = workspace
+    ? startingTheme(rpcThemeStore(workspace.theme, () => {}), workspace.theme.configName)
+    : ""
   const terminal = starts.toLowerCase() === TERMINAL.toLowerCase() ? await readTerminal(renderer) : undefined
-  return { themes, configText, ...(terminal ? { terminal } : {}), readTerminal: () => readTerminal(renderer) }
+  return { ...(workspace ? { workspace } : {}), ...(terminal ? { terminal } : {}), readTerminal: () => readTerminal(renderer) }
 }
 
 /** A mouse report (SGR or X10): a click or the wheel. Raw input also carries the terminal's own replies, which aren't the person. */
@@ -70,6 +62,7 @@ export function attachNotifier(session: ViewSession, renderer: CliRenderer): Vie
     env: process.env,
     platform: process.platform,
     now: Date.now,
+    exists: existsSync,
     spawn: async (argv) => ({ exitCode: await Bun.spawn(argv, { stdin: "ignore", stdout: "ignore", stderr: "ignore" }).exited }),
     osc: (title, body) => renderer.triggerNotification(body, title),
     bell: () => void process.stdout.write("\x07"),
@@ -166,7 +159,7 @@ export async function runView(paths: Paths, err: (text: string) => void, options
   // repaints, drops them.
   renderer.on("resize", () => process.stdout.write("\x1b[2J"))
   attachNotifier(session, renderer)
-  const theme = await themeProps(paths, renderer)
+  const theme = await themeProps(session, renderer)
   const quit = new Promise<string | undefined>((resolve) => {
     // However the renderer ends (ctrl-c twice, or a hangup when the window closes: OpenTUI catches the
     // signal and destroys the renderer without exiting), the session closes and the view ends, so it
@@ -187,7 +180,7 @@ export async function runView(paths: Paths, err: (text: string) => void, options
     // With the login service loaded, the service starts the new core, so triggers and bots outlive the view.
     const startService = () => startServiceCore(defaultServiceDeps(process.env, selfCommand(), process.env.USER)) === "started"
     const restart = () => restartCore({ paths, self: selfCommand(), env: process.env, request: (method, params) => session.request(method, params), startService })
-    createRoot(renderer).render(<App session={session} onQuit={() => renderer.destroy()} restartCore={restart} spawnPane={spawnPane} spawnBuild={spawnBuild} popOut={popOut} layouts={fileStore(paths)} {...theme} {...(configChangedAt !== undefined ? { configChangedAt } : {})} {...(options.onboarding ? { onboarding: options.onboarding } : {})} {...(onPaste ? { onPaste } : {})} />)
+    createRoot(renderer).render(<App session={session} onQuit={() => renderer.destroy()} restartCore={restart} spawnPane={spawnPane} spawnBuild={spawnBuild} popOut={popOut} {...theme} {...(configChangedAt !== undefined ? { configChangedAt } : {})} {...(options.onboarding ? { onboarding: options.onboarding } : {})} {...(onPaste ? { onPaste } : {})} />)
   })
   const note = await quit
   // Once the renderer has left the alternate screen, which it does a moment after it's destroyed: written before,
@@ -237,7 +230,7 @@ async function runPopped(session: ViewSession, pane: PaneId, paths: Paths, err: 
   dropRenderTimings()
   const renderer = await startRenderer()
   renderer.on("resize", () => process.stdout.write("\x1b[2J"))
-  const theme = await themeProps(paths, renderer)
+  const theme = await themeProps(session, renderer)
   await new Promise<void>((resolve) => {
     renderer.on("destroy", () => {
       session.close()

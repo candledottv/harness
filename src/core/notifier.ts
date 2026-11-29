@@ -39,7 +39,7 @@ const TRIGGER_ROWS = new Set(["trigger.notify", "trigger.ran", "trigger.woke", "
 export interface OpOrigin {
   trigger?: string
   woken?: string
-  bot?: { name: string; act?: string; reason?: string; token?: string; paper?: boolean }
+  bot?: { name: string; act?: string; reason?: string; token?: string }
 }
 
 
@@ -117,10 +117,6 @@ export function rowNotice(row: JournalRow, said: string | undefined, origin: (op
       return str(row.name) && (row.what === "crashed" || row.what === "gave_up") ? { kind: "bots", words: said ?? `${botName(row.name)} ${String(row.words ?? "crashed")}` } : undefined
     case "bot.position_left":
       return str(row.name) ? { kind: "bots", words: said ?? `${botName(row.name)} gave up a position` } : undefined
-    // A bot's paper trade, which has no operation.
-    case "paper.call":
-      if (!str(row.bot) || row.isError === true) return undefined
-      return { kind: "bots", words: said ?? `${botName(row.bot)} traded on paper`, bot: { bot: String(row.bot), verb: botVerb(row.botAct, row.botReason), token: tokenOf((row.args as { mint?: unknown } | undefined)?.mint, symbolOf), paper: true }, ...(row.botAct === "exit" && row.botReason === "stop_loss" ? { urgent: true } : {}) }
     default:
       break
   }
@@ -130,8 +126,8 @@ export function rowNotice(row: JournalRow, said: string | undefined, origin: (op
     const from = origin(String(row.opId))
     // A bot's fill is joined with its others; how one ended with nothing is said by its bot.* row.
     if (from?.bot) {
-      if (row.type !== "operation.succeeded" || row.paper === true) return undefined
-      return { kind: "bots", words: said ?? `${botName(from.bot.name)} traded`, bot: { bot: from.bot.name, verb: botVerb(from.bot.act, from.bot.reason), token: from.bot.token ?? "a token", ...(from.bot.paper ? { paper: true } : {}) }, ...(from.bot.act === "exit" && from.bot.reason === "stop_loss" ? { urgent: true } : {}) }
+      if (row.type !== "operation.succeeded") return undefined
+      return { kind: "bots", words: said ?? `${botName(from.bot.name)} traded`, bot: { bot: from.bot.name, verb: botVerb(from.bot.act, from.bot.reason), token: from.bot.token ?? "a token" }, ...(from.bot.act === "exit" && from.bot.reason === "stop_loss" ? { urgent: true } : {}) }
     }
     if (!from?.trigger && !from?.woken) return undefined
     const by = from.trigger ? ` · by ${triggerName(from.trigger)}` : ` · woke on ${triggerName(from.woken)}`
@@ -150,7 +146,7 @@ export interface CoreNotifierDeps {
   /** Whether a card still waits for the person. */
   waiting(cardId: string): boolean
   origin(opId: string): OpOrigin | undefined
-  /** A token's symbol, for a bot's paper trade's notice. */
+  /** A token's symbol, for a bot's trade notice. */
   symbolOf?: (mint: string) => string | undefined
   /** Whether the core can put a notification on this machine's screen (shared/notify.ts canNotifyNative). */
   native: boolean

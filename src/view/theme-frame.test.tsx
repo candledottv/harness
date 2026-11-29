@@ -28,7 +28,6 @@ class FakeSession implements Session {
 const status: StatusView = {
   agents: [{ name: "momentum", candle: "ready", spentTodayUsd: 0, limits: { perTradeUsd: 10, perDayUsd: 50 } }],
   activeAgent: "momentum",
-  mode: "live",
   paused: false,
   exposureUsd: 0,
   pnl: null,

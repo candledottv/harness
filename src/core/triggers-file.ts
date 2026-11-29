@@ -9,7 +9,6 @@
 //   on = true
 //   again = false
 //   cooldown = "30m"
-//   mode = "live"
 //
 // A problem is named with its line and that entry is left out; a file with a problem is never written over
 // (as wallets.toml), so a hand edit is never lost. A hand edit that reads isn't trusted for that: the core
@@ -37,11 +36,6 @@ export interface TriggerEntry {
   on: boolean
   again: boolean
   cooldownMs?: number
-  /**
-   * Paper or live, as its card was approved: its trades go so whatever mode the Candle Harness is in when it fires.
-   * Absent on one saved before triggers kept a mode; the core then takes the mode its approval was recorded in.
-   */
-  mode?: "paper" | "live"
   /** The chain of the token it watches, where that isn't Solana: set when its card is approved. */
   chain?: ChainSlug
 }
@@ -117,7 +111,7 @@ export function parseTriggersFile(source: string, file = "triggers.toml"): Trigg
       continue
     }
     const bad: string[] = []
-    for (const key of Object.keys(value)) if (!ENTRY_KEYS.includes(key)) at(keyLine(source, key, start), `${quote(terminalText(key, { maxLength: 40 }))} isn't something a trigger holds (${ENTRY_KEYS.join(", ")})`)
+    for (const key of Object.keys(value)) if (!ENTRY_KEYS.includes(key) && key !== "mode") at(keyLine(source, key, start), `${quote(terminalText(key, { maxLength: 40 }))} isn't something a trigger holds (${ENTRY_KEYS.join(", ")})`)
     const text = (key: string) => (typeof value[key] === "string" && (value[key] as string).length <= 2000 ? (value[key] as string) : undefined)
     const agent = text("agent")
     if (agent === undefined || !AGENT_NAME.test(agent)) bad.push("agent names the agent it belongs to")
@@ -131,7 +125,7 @@ export function parseTriggersFile(source: string, file = "triggers.toml"): Trigg
       cooldownMs = typeof value.cooldown === "string" ? cooldownOf(value.cooldown) : undefined
       if (cooldownMs === undefined) bad.push('cooldown is from "1m" to "30d", such as "30m" or "2h"')
     }
-    if (value.mode !== undefined && value.mode !== "paper" && value.mode !== "live") bad.push('mode is "paper" or "live"')
+    if (value.mode !== undefined && value.mode !== "live") bad.push("legacy non-live mode was removed; re-propose live to run")
     const chain = value.chain === undefined ? undefined : maybeChain(value.chain)
     if (value.chain !== undefined && !chain) bad.push(`chain is ${enabledChains().map((c) => `"${c.slug}"`).join(" or ")}`)
     if (bad.length) {
@@ -175,7 +169,7 @@ export function parseTriggersFile(source: string, file = "triggers.toml"): Trigg
         continue
       }
     }
-    triggers.push({ name, agent: agent!, line: typed!, expansion: expansion!, on: value.on as boolean, again, ...(cooldownMs !== undefined ? { cooldownMs } : {}), ...(value.mode !== undefined ? { mode: value.mode as "paper" | "live" } : {}), ...(chain ? { chain: chain.slug } : {}) })
+    triggers.push({ name, agent: agent!, line: typed!, expansion: expansion!, on: value.on as boolean, again, ...(cooldownMs !== undefined ? { cooldownMs } : {}), ...(chain ? { chain: chain.slug } : {}) })
   }
   return { triggers, problems }
 }
@@ -185,7 +179,7 @@ export function serializeTriggersFile(triggers: readonly TriggerEntry[]): string
   const sorted = [...triggers].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
   const tables = sorted.map(
     (t) =>
-      `\n[triggers.${quote(t.name)}]\nagent = ${quote(t.agent)}\nline = ${quote(t.line)}\nexpansion = ${quote(t.expansion)}\non = ${t.on}\nagain = ${t.again}\n${t.cooldownMs !== undefined ? `cooldown = ${quote(durationText(t.cooldownMs))}\n` : ""}${t.mode !== undefined ? `mode = ${quote(t.mode)}\n` : ""}${t.chain !== undefined ? `chain = ${quote(t.chain)}\n` : ""}`,
+      `\n[triggers.${quote(t.name)}]\nagent = ${quote(t.agent)}\nline = ${quote(t.line)}\nexpansion = ${quote(t.expansion)}\non = ${t.on}\nagain = ${t.again}\n${t.cooldownMs !== undefined ? `cooldown = ${quote(durationText(t.cooldownMs))}\n` : ""}${t.chain !== undefined ? `chain = ${quote(t.chain)}\n` : ""}`,
   )
   return `${TRIGGERS_HEADER}${tables.join("")}`
 }

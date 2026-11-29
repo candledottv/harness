@@ -16,7 +16,7 @@ import { METHOD_ROLES } from "./server"
 
 const NAME = "momentum-bot"
 const FOLDER = "/srv/bots/momentum"
-const ASK = { name: NAME, wallet: "embedded", mode: "paper", folder: FOLDER, command: ["bun", "run", "bot.ts"], perTradeUsd: 2, perDayUsd: 10, maxOpen: 3 }
+const ASK = { name: NAME, wallet: "embedded", folder: FOLDER, command: ["bun", "run", "bot.ts"], perTradeUsd: 2, perDayUsd: 10, maxOpen: 3 }
 const cores: TestCore[] = []
 afterEach(async () => {
   for (const c of cores.splice(0)) await c.close().catch(() => {})
@@ -32,7 +32,7 @@ async function core(opts: Parameters<typeof startTestCore>[0] = {}, home: Parame
   const { client: build, response } = await c.hello(minted.token)
   if (response.error) throw new Error(JSON.stringify(response.error))
   // The agent's wallets are read before a card can say which pays.
-  const proposal: CodeBotProposal = { name: "probe", run: { agent: "momentum", ...ASK, mode: "paper" } as CodeBotProposal["run"] }
+  const proposal: CodeBotProposal = { name: "probe", run: { agent: "momentum", ...ASK } as CodeBotProposal["run"] }
   await until(() => {
     try {
       c.core.codeBots.check(proposal, "momentum")
@@ -69,12 +69,12 @@ test("a Build pane proposes a card; nothing is saved before the press; the press
   expect(card.kind).toBe("bot")
   expect(card.origin).toMatchObject({ role: "build", source: "build" })
   expect(card.display.title).toBe(`NEW CODE BOT "${NAME}"`)
-  expect(card.display.botCard).toMatchObject({ name: NAME, mode: "paper", code: { folder: FOLDER, command: "bun run bot.ts", figures: "$2.00 a trade · $10.00 a day · 3 open at most", holds: "The core holds this bot to these figures. What it trades inside them is its code's." } })
+  expect(card.display.botCard).toMatchObject({ name: NAME, code: { folder: FOLDER, command: "bun run bot.ts", figures: "$2.00 a trade · $10.00 a day · 3 open at most", holds: "The core holds this bot to these figures. What it trades inside them is its code's." } })
   expect(c.core.codeBots.entries()).toEqual([])
 
   await view.request("cards.approve", { cardId: card.cardId, cardHash: card.cardHash, how: "enter" })
   await until(() => c.core.operations.get(card.opId)?.state === "succeeded")
-  expect(c.core.codeBots.entries()).toEqual([{ kind: "code", name: NAME, agent: "momentum", wallet: "embedded", mode: "paper", state: "on", folder: FOLDER, command: ["bun", "run", "bot.ts"], perTradeUsd: 2, perDayUsd: 10, maxOpen: 3 }])
+  expect(c.core.codeBots.entries()).toEqual([{ kind: "code", name: NAME, agent: "momentum", wallet: "embedded", state: "on", folder: FOLDER, command: ["bun", "run", "bot.ts"], perTradeUsd: 2, perDayUsd: 10, maxOpen: 3 }])
   expect(statSync(c.p.botsFile).mode & 0o777).toBe(0o600)
   expect(readFileSync(c.p.botsFile, "utf8")).toContain('kind = "code"')
   expect(c.core.journal.rows().find((r) => r.type === "bot.saved")).toMatchObject({ kind: "code", name: NAME, by: "card", version: 1 })
@@ -85,7 +85,7 @@ test("a Build pane proposes a card; nothing is saved before the press; the press
   expect(lastOf<BotsTopic>(view, "bots")!.code![0]).toMatchObject({ kind: "code", name: NAME, state: "on", buys: true, sells: true, figures: "$2.00 a trade · $10.00 a day · 3 open at most", version: 1 })
 })
 
-test("lowering a figure is at once; raising one, going live, another folder or command is a card; a rules bot's name is refused", async () => {
+test("lowering a figure is at once; raising one, another folder or command is a card; a rules bot's name is refused", async () => {
   const { c, view, build } = await core()
   await made(c, view, build)
   const lower = await build.request("bots.proposeCode", { name: NAME, replace: true, perTradeUsd: 1, maxOpen: 2 })
@@ -95,7 +95,6 @@ test("lowering a figure is at once; raising one, going live, another folder or c
 
   for (const [ask, changes] of [
     [{ perTradeUsd: 5 }, "a trade's figure $5.00, from $1.00"],
-    [{ mode: "live" }, "live, from paper"],
     [{ folder: "/srv/bots/other" }, "the folder /srv/bots/other, from /srv/bots/momentum"],
     [{ command: ["node", "bot.js"] }, "the command node bot.js, from bun run bot.ts"],
   ] as const) {
@@ -104,7 +103,7 @@ test("lowering a figure is at once; raising one, going live, another folder or c
     expect([Object.keys(ask)[0], card.display.botCard?.changes]).toEqual([Object.keys(ask)[0], changes])
   }
   // Still as narrowed, until a press.
-  expect(c.core.codeBots.entry(NAME)).toMatchObject({ perTradeUsd: 1, mode: "paper", folder: FOLDER })
+  expect(c.core.codeBots.entry(NAME)).toMatchObject({ perTradeUsd: 1, folder: FOLDER })
   // A slippage bound under the route's 1% binds the bot's sells too: a card from the Build pane, amber, never at once.
   const tight = await build.request("bots.proposeCode", { name: NAME, replace: true, maxSlippageBps: 50 })
   expect(c.core.cards.get((tight.result as { cardId: string }).cardId)!.display).toMatchObject({ botCard: { changes: "a slippage bound of 0.5%, from 1%" }, slippage: "its own slippage bound: 0.5%, under the route's 1%: its sells may not fill", slippageLooser: true })
@@ -120,7 +119,7 @@ test("lowering a figure is at once; raising one, going live, another folder or c
 
   // A rules bot's name isn't a code bot's, nor the other way.
   const DEFINITION = { chain: "solana", entry: { source: "pattern", pattern: "confluence" }, exit: { stop_loss_pct: 40 }, sizing: { usd_per_trade: 2, max_concurrent: 4 } }
-  expect(() => c.core.bots.check({ name: NAME, definition: DEFINITION, run: { agent: "momentum", wallet: "embedded", mode: "paper" } }, "momentum")).toThrow(`A code bot is named "${NAME}"`)
+  expect(() => c.core.bots.check({ name: NAME, definition: DEFINITION, run: { agent: "momentum", wallet: "embedded" } }, "momentum")).toThrow(`A code bot is named "${NAME}"`)
 })
 
 test("a bot's token reaches only its own column; a Build pane's only its own; each refusal is journalled", async () => {
@@ -133,7 +132,7 @@ test("a bot's token reaches only its own column; a Build pane's only its own; ea
   expect(c.core.server.clients().find((x) => x.role === "bot")).toMatchObject({ clientName: NAME, bot: NAME, agent: "momentum" })
 
   const self = await bot.request("bot.self", {})
-  expect(self.result).toMatchObject({ name: NAME, agent: "momentum", mode: "paper", state: "on", buys: true, sells: true, figures: { perTradeUsd: 2, perDayUsd: 10, maxOpen: 3 } })
+  expect(self.result).toMatchObject({ name: NAME, agent: "momentum", state: "on", buys: true, sells: true, figures: { perTradeUsd: 2, perDayUsd: 10, maxOpen: 3 } })
 
   const reached = { bot: [] as string[], build: [] as string[] }
   for (const method of Object.keys(METHOD_ROLES).filter((m) => m !== "core.hello" && m !== "core.stop")) {

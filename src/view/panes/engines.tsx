@@ -6,10 +6,24 @@
 // background; one not yet answered shows "reading…". The agent can't switch engines: it's the person's
 // choice, since it spends their subscription or credit.
 import type { MouseEvent } from "@opentui/core"
-import { ENGINE_IDS, ENGINE_LABELS, type EngineCapabilities, type EngineId, type EngineModel } from "../../engine/engine"
-import { gapsOf } from "../../engine/gaps"
-import { type Preset, PRESET_DESCRIPTIONS, PRESET_LABELS, PRESETS } from "../../engine/preset"
-import { RUN_EXAMPLE, runOn, runWords, SHELL_ON_NOTE, shellFor, type ToolSettings } from "../../engine/tools"
+import {
+  ENGINE_IDS,
+  ENGINE_LABELS,
+  type EngineCapabilities,
+  type EngineId,
+  type EngineModel,
+  gapsOf,
+  type Preset,
+  PRESET_DESCRIPTIONS,
+  PRESET_LABELS,
+  PRESETS,
+  RUN_EXAMPLE,
+  runOn,
+  runWords,
+  SHELL_ON_NOTE,
+  shellFor,
+  type ToolSettings,
+} from "../../shared/engines"
 import { usePointer } from "../chip"
 import { wrap } from "../format"
 import { C, fit, OVERLAY_Z } from "../theme"

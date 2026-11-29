@@ -2,8 +2,8 @@
 // the Wallets pane's groups, one line a wallet, and it scrolls; below 100 columns the list takes the width, and
 // → opens the picked wallet with a `‹ wallets` chip to come back. The lines are built by pure functions here,
 // so a test reads what's drawn; the keys are keys.ts's.
-import type { AutonomyTopic, AutonomyWallet } from "../../core/autonomy"
-import type { WalletGroup } from "../../core/wallet-groups"
+import type { AutonomyTopic, AutonomyWallet } from "../../shared/wallets-view"
+import type { WalletGroup } from "../../shared/wallet-groups"
 import { type AgentLimits, type ApprovalsListRow, type ApprovalsRow, type ApprovalsState, approvalsEntries, approvalsList, bindsFirst, detailRows, groupLine, LOSS_LIMITS_NOTE, limitRows, settingShort, uncappedLines, dayCapsFirst } from "../approvals"
 import { usePointer } from "../chip"
 import { wrap } from "../format"

@@ -68,7 +68,6 @@ async function world(o: Options = {}) {
     journal,
     agents: () => ["agent-a", "agent-b"],
     plan,
-    mode: () => "live",
     now: () => T0,
     payWallet,
     onChange: () => {},
@@ -81,10 +80,9 @@ async function world(o: Options = {}) {
     file: new TriggersFileStore(join(dir, "triggers.toml")),
     statePath: join(dir, "triggers.json"),
     journal,
-    lines: new LineReader({ aliases: new AliasFile(config), names, agents: () => ["agent-a", "agent-b"], wallets: () => undefined, mode: () => "live" }),
+    lines: new LineReader({ aliases: new AliasFile(config), names, agents: () => ["agent-a", "agent-b"], wallets: () => undefined }),
     agents: () => ["agent-a", "agent-b"],
     plan,
-    mode: () => "live",
     now: () => T0,
     payWallet: () => ({ address: EMBEDDED, name: "embedded", setting: ASK }),
     feeBps: () => 25,
@@ -118,9 +116,9 @@ const agentA: FaceClient = { clientId: "h1", role: "harness", agent: "agent-a", 
 const woken: FaceClient = { ...agentA, tokenId: "woken" }
 
 /** Proposes a bot and saves it as its card's press would. */
-async function made(w: Awaited<ReturnType<typeof world>>, o: { name?: string; mode?: "paper" | "live"; wallet?: string; definition?: unknown } = {}) {
-  const out = await w.tool.call(agentA, { action: "propose", name: o.name ?? "conf", definition: o.definition ?? def(), wallet: o.wallet ?? "embedded", mode: o.mode ?? "paper" })
-  expect(out).toEqual({ card: `op_${w.proposed.length}` })
+async function made(w: Awaited<ReturnType<typeof world>>, o: { name?: string; wallet?: string; definition?: unknown } = {}) {
+  const out = await w.tool.call(agentA, { action: "propose", name: o.name ?? "conf", definition: o.definition ?? def(), wallet: o.wallet ?? "embedded" })
+  expect(out).toMatchObject({ card: `op_${w.proposed.length}` })
   const card = w.proposed.at(-1)!.card
   expect(await runBotCard(w.book, { params: card.params as unknown as Record<string, unknown>, cardId: "card_x", opId: `op_${w.proposed.length}` })).toMatchObject({ state: "succeeded" })
   return card
@@ -135,15 +133,14 @@ describe("what a bot's card says", () => {
     expect(worstWords({ usd_per_trade: 2, max_concurrent: 1 })).toBe("At worst one position of up to $2.00 is open at a time, plus Candle's fee.")
   })
 
-  test("how its trades run: paper with no card; live through the wallet's figures, its exits always without a card", () => {
+  test("how its trades run: through the wallet's figures, its exits always without a card", () => {
     const sizing: Sizing = { usd_per_trade: 2, max_concurrent: 4 }
-    expect(botRuns({ mode: "paper" }, sizing, undefined, 25)).toMatchObject({ kind: "paper", entries: expect.stringContaining("paper trade with no card") })
-    const asks = botRuns({ mode: "live" }, sizing, { address: EMBEDDED, name: "embedded", setting: ASK }, 25)
+    const asks = botRuns({}, sizing, { address: EMBEDDED, name: "embedded", setting: ASK }, 25)
     expect(asks).toMatchObject({ kind: "asks", entries: expect.stringContaining("the embedded wallet asks every time"), exits: "Its exits sell without a card on any wallet: you approve them now, with the bot.", amber: "the embedded wallet asks every time, so each of its buys will wait for you" })
-    expect(botRuns({ mode: "live" }, sizing, { address: TEE, name: "tee-one", setting: INSIDE }, 25)).toMatchObject({ kind: "own", entries: expect.stringContaining("$3.00 a trade and $30.00 a day") })
+    expect(botRuns({}, sizing, { address: TEE, name: "tee-one", setting: INSIDE }, 25)).toMatchObject({ kind: "own", entries: expect.stringContaining("$3.00 a trade and $30.00 a day") })
     // $2 with Candle's 0.25% fee is $2.005, over a $2.00 figure.
-    expect(botRuns({ mode: "live" }, sizing, { address: TEE, name: "tee-one", setting: { setting: "inside", perTradeUsd: 2, perDayUsd: 30 } }, 25)).toMatchObject({ kind: "asks", entries: expect.stringContaining("$2.01 with Candle's fee, is over the wallet tee-one's $2.00 a trade") })
-    expect(botRuns({ mode: "live" }, sizing, undefined, 25).kind).toBe("unknown")
+    expect(botRuns({}, sizing, { address: TEE, name: "tee-one", setting: { setting: "inside", perTradeUsd: 2, perDayUsd: 30 } }, 25)).toMatchObject({ kind: "asks", entries: expect.stringContaining("$2.01 with Candle's fee, is over the wallet tee-one's $2.00 a trade") })
+    expect(botRuns({}, sizing, undefined, 25).kind).toBe("unknown")
   })
 
   test("a backtest of exactly this definition, from the journal's replays; another definition's isn't", () => {
@@ -158,52 +155,50 @@ describe("what a bot's card says", () => {
       row(4, { type: "hacc.replay", jobId: 8, status: "done", verdict: "fail", trades: 3 }),
     ]
     const b = backtestFromJournal(rows, read.definition)
-    expect(b).toEqual({ what: "Hacc's replay 7 of this exact definition", verdict: "pass", trades: 14, pnlUsd: 3.2, drawdownPct: 12, from: "2026-11-01T00:00:00Z", to: "2026-11-03T00:00:00Z" })
+    expect(b).toEqual({ what: "Candle Intelligence replay 7 of this exact definition", verdict: "pass", trades: 14, pnlUsd: 3.2, drawdownPct: 12, from: "2026-11-01T00:00:00Z", to: "2026-11-03T00:00:00Z" })
     const other = readDefinition(def({ exit: { take_profit_pct: 50 } }))
     expect(other.ok && backtestFromJournal(rows, other.definition)).toBeUndefined()
   })
 
-  test("a new paper bot: a card that saves nothing before the press, then exactly what it bound", async () => {
-    const w = await world({ backtest: { what: "Hacc's replay 7 of this exact definition", verdict: "pass", trades: 14, pnlUsd: 3.2, drawdownPct: 12 } })
-    expect(await w.tool.call(agentA, { action: "propose", name: "conf", definition: def() })).toMatchObject({ ok: false, code: "ASK_FIRST", message: expect.stringContaining("which wallet it pays from and whether it runs on paper or live") })
-    expect(await w.tool.call(agentA, { action: "propose", name: "conf", definition: def(), wallet: "embedded", mode: "paper" }, "the confluence idea")).toEqual({ card: "op_1" })
+  test("a new bot: a card that saves nothing before the press, then exactly what it bound", async () => {
+    const w = await world({ backtest: { what: "Candle Intelligence replay 7 of this exact definition", verdict: "pass", trades: 14, pnlUsd: 3.2, drawdownPct: 12 } })
+    expect(await w.tool.call(agentA, { action: "propose", name: "conf", definition: def() })).toMatchObject({ ok: false, code: "ASK_FIRST", message: expect.stringContaining("which wallet it pays from") })
+    expect(await w.tool.call(agentA, { action: "propose", name: "conf", definition: def(), wallet: "embedded" }, "the confluence idea")).toMatchObject({ card: "op_1" })
     expect(w.book.entries()).toEqual([])
     const { card, reason } = w.proposed[0]!
     expect(reason).toBe("the confluence idea")
     expect(card.title).toBe('NEW BOT "conf"')
     expect(card.spec).toMatchObject({
       name: "conf",
-      mode: "paper",
       words: "Buys $2 when several tracked wallets buy the same token, under $500K market cap and under 1 hour old. Sells at +100%, at -40%, or after 24 hours. At most 4 at once.",
-      runs: { kind: "paper" },
+      runs: { kind: "asks" },
       worst: "At worst 4 positions of up to $2.00 each are open at once: $8.00 at risk, plus Candle's fee.",
-      backtest: expect.stringMatching(/^Hacc's replay 7 of this exact definition: pass, 14 trades, P&L \+\$3\.20, drawdown 12\.0%\. A backtest is a model of the past/),
-      differs: expect.stringContaining("Hacc's backtest buys at its first price"),
+      backtest: expect.stringMatching(/^Candle Intelligence replay 7 of this exact definition: pass, 14 trades, P&L \+\$3\.20, drawdown 12\.0%\. A backtest is a model of the past/),
+      differs: expect.stringContaining("Candle Intelligence's backtest buys at its first price"),
     })
-    // A paper bot isn't steered to a wallet of its own: nothing real is at stake.
-    expect(card.warning).toBeUndefined()
-    expect(card.fills).toBeUndefined()
-    expect(card.params).toMatchObject({ action: "save", name: "conf", proposer: "agent-a", replace: false, proposal: { run: { agent: "agent-a", wallet: "embedded", mode: "paper" } } })
+    expect(card.warning).toBe("The embedded wallet is shared with you and every agent. A wallet of its own is the better way: the bot can lose only what that wallet holds, and its figures are the bot's alone.")
+    expect(card.fills).toHaveLength(1)
+    expect(card.params).toMatchObject({ action: "save", name: "conf", proposer: "agent-a", replace: false, proposal: { run: { agent: "agent-a", wallet: "embedded" } } })
     await runBotCard(w.book, { params: card.params as unknown as Record<string, unknown>, cardId: "card_1", opId: "op_1" })
-    expect(w.book.entries().map((b) => [b.name, b.agent, b.mode, b.state])).toEqual([["conf", "agent-a", "paper", "on"]])
+    expect(w.book.entries().map((b) => [b.name, b.agent, b.state])).toEqual([["conf", "agent-a", "on"]])
     expect(w.book.stateOf("conf")!.approved).toBe((card.params as { hash: string }).hash)
     // A restart that cut the card off reads it back: saved as it said.
     expect(readBotCard(w.book, w.journal.rows(), { params: card.params as unknown as Record<string, unknown>, startedAt: T0 })).toMatchObject({ state: "succeeded" })
   })
 
-  test("a live bot on a shared wallet, or one that asks, leads with a wallet of its own; on its own TEE wallet inside limits, it doesn't", async () => {
+  test("a bot on a shared wallet, or one that asks, leads with a wallet of its own; on its own TEE wallet inside limits, it doesn't", async () => {
     const shared = await world({ embedded: INSIDE })
-    await shared.tool.call(agentA, { action: "propose", name: "conf", definition: def(), wallet: "embedded", mode: "live" })
+    await shared.tool.call(agentA, { action: "propose", name: "conf", definition: def(), wallet: "embedded" })
     expect(shared.proposed[0]!.card).toMatchObject({
-      spec: { runs: { kind: "own" }, mode: "live" },
+      spec: { runs: { kind: "own" } },
       warning: "The embedded wallet is shared with you and every agent. A wallet of its own is the better way: the bot can lose only what that wallet holds, and its figures are the bot's alone.",
       fills: [{ label: "a TEE wallet of its own" }],
     })
     const asks = await world({ tee: ASK })
-    await asks.tool.call(agentA, { action: "propose", name: "conf", definition: def(), wallet: "tee-one", mode: "live" })
+    await asks.tool.call(agentA, { action: "propose", name: "conf", definition: def(), wallet: "tee-one" })
     expect(asks.proposed[0]!.card).toMatchObject({ spec: { runs: { kind: "asks" } }, warning: expect.stringMatching(/^The wallet tee-one asks every time, so each of its buys will wait for you\. A wallet of its own/), fills: [{}] })
     const own = await world({ tee: INSIDE })
-    await own.tool.call(agentA, { action: "propose", name: "conf", definition: def(), wallet: TEE, mode: "live", maxSlippageBps: 500 })
+    await own.tool.call(agentA, { action: "propose", name: "conf", definition: def(), wallet: TEE, maxSlippageBps: 500 })
     const card = own.proposed[0]!.card
     expect(card.warning).toBeUndefined()
     expect(card.fills).toBeUndefined()
@@ -211,24 +206,24 @@ describe("what a bot's card says", () => {
     expect(card.slippage).toEqual({ words: "its own slippage bound: 5%, looser than the route's 0.5%", looser: true })
     expect(card.spec.backtest).toBe("Backtests need Max.")
     const max = await world({ lab: true })
-    await max.tool.call(agentA, { action: "propose", name: "conf", definition: def(), wallet: "embedded", mode: "paper" })
+    await max.tool.call(agentA, { action: "propose", name: "conf", definition: def(), wallet: "embedded" })
     expect(max.proposed[0]!.card.spec.backtest).toBe("No backtest of this exact definition yet: hacc_lab's run_replay runs one.")
   })
 
   test("what can be backtested and not run is refused in words, and a name taken or unknown", async () => {
     const w = await world()
-    expect(await w.tool.call(agentA, { action: "propose", name: "sig", definition: def({ entry: { source: "trade_signal", min_confidence: 0.7 } }), wallet: "embedded", mode: "paper" })).toMatchObject({ ok: false, code: "NOT_LIVE", message: expect.stringContaining("This can be backtested, not run as a bot: entry.source:") })
-    expect(await w.tool.call(agentA, { action: "propose", name: "sig", definition: def({ exit: { exit_on_signal: true } }), wallet: "embedded", mode: "paper" })).toMatchObject({ ok: false, code: "NOT_LIVE", message: expect.stringContaining("exit.exit_on_signal") })
-    expect(await w.tool.call(agentA, { action: "propose", name: "sig", definition: { chain: "solana" }, wallet: "embedded", mode: "paper" })).toMatchObject({ ok: false, code: "INVALID_DEFINITION" })
+    expect(await w.tool.call(agentA, { action: "propose", name: "sig", definition: def({ entry: { source: "trade_signal", min_confidence: 0.7 } }), wallet: "embedded" })).toMatchObject({ ok: false, code: "NOT_LIVE", message: expect.stringContaining("This can be backtested, not run as a bot: entry.source:") })
+    expect(await w.tool.call(agentA, { action: "propose", name: "sig", definition: def({ exit: { exit_on_signal: true } }), wallet: "embedded" })).toMatchObject({ ok: false, code: "NOT_LIVE", message: expect.stringContaining("exit.exit_on_signal") })
+    expect(await w.tool.call(agentA, { action: "propose", name: "sig", definition: { chain: "solana" }, wallet: "embedded" })).toMatchObject({ ok: false, code: "INVALID_DEFINITION" })
     expect(w.proposed).toEqual([])
     await made(w)
-    expect(await w.tool.call(agentA, { action: "propose", name: "conf", definition: def(), wallet: "embedded", mode: "paper" })).toMatchObject({ ok: false, code: "NAME_TAKEN" })
-    expect(await w.tool.call(agentA, { action: "propose", name: "nope", replace: true, mode: "live" })).toMatchObject({ ok: false, code: "UNKNOWN_BOT" })
+    expect(await w.tool.call(agentA, { action: "propose", name: "conf", definition: def(), wallet: "embedded" })).toMatchObject({ ok: false, code: "NAME_TAKEN" })
+    expect(await w.tool.call(agentA, { action: "propose", name: "nope", replace: true })).toMatchObject({ ok: false, code: "UNKNOWN_BOT" })
   })
 })
 
 describe("changing a bot", () => {
-  test("narrower at once, said and journalled; wider a card; going live a card titled so, live only on the press", async () => {
+  test("narrower at once, said and journalled; wider a card", async () => {
     const w = await world()
     await made(w)
     const narrower = def({ sizing: { usd_per_trade: 1, max_concurrent: 2 }, exit: { take_profit_pct: 100, stop_loss_pct: 25, max_hold_hours: 24 } })
@@ -240,19 +235,11 @@ describe("changing a bot", () => {
 
     // Wider: a card, and nothing changes before its press.
     const before = w.proposed.length
-    expect(await w.tool.call(agentA, { action: "propose", name: "conf", replace: true, definition: def() })).toEqual({ card: `op_${before + 1}` })
+    expect(await w.tool.call(agentA, { action: "propose", name: "conf", replace: true, definition: def() })).toMatchObject({ card: `op_${before + 1}` })
     expect(w.proposed.at(-1)!.card).toMatchObject({ title: 'CHANGE BOT "conf"', spec: { replaces: true }, params: { replace: true } })
     // Its face says what changes, either way.
     expect((w.proposed.at(-1)!.card as { spec: { changes?: string } }).spec.changes).toBe("a stop at -40%, from -25%; a stake of $2, from $1; at most 4 at once, from 2 at once")
     expect(w.book.entry("conf")!.definition.sizing.usd_per_trade).toBe(1)
-
-    // Live from paper: the run settings kept but the mode, on a card of its own.
-    await w.tool.call(agentA, { action: "propose", name: "conf", replace: true, mode: "live" })
-    const live = w.proposed.at(-1)!.card
-    expect(live).toMatchObject({ title: 'TAKE BOT "conf" LIVE', spec: { live: true, mode: "live" }, params: { proposal: { run: { mode: "live", wallet: "embedded" } } } })
-    expect(w.book.entry("conf")!.mode).toBe("paper")
-    await runBotCard(w.book, { params: live.params as unknown as Record<string, unknown>, cardId: "card_live", opId: "op_live" })
-    expect(w.book.entry("conf")!.mode).toBe("live")
   })
 
   test("pause at once, one or all of yours; another agent's isn't yours; resuming is the person's", async () => {
@@ -276,7 +263,7 @@ describe("changing a bot", () => {
     w.open.conf = [{ token: "JUP" }, { token: "BONK" }]
     const before = w.proposed.length
     expect(await w.tool.call(agentA, { action: "flatten", name: "conf", reason: "you asked to get out" })).toEqual({ card: `op_${before + 1}` })
-    expect(w.proposed.at(-1)).toMatchObject({ reason: "you asked to get out", card: { title: 'FLATTEN BOT "conf"', params: { action: "flatten", name: "conf" }, spec: { flatten: expect.stringContaining("now, at market, on paper: JUP, BONK") } } })
+    expect(w.proposed.at(-1)).toMatchObject({ reason: "you asked to get out", card: { title: 'FLATTEN BOT "conf"', params: { action: "flatten", name: "conf" }, spec: { flatten: expect.stringContaining("now, at market: JUP, BONK.") } } })
     // A restart that cut it off before any exit was journalled: nothing sold.
     const params = w.proposed.at(-1)!.card.params as unknown as Record<string, unknown>
     expect(readBotCard(w.book, w.journal.rows(), { params, startedAt: T0 })).toMatchObject({ state: "failed", error: { code: "NOT_FLATTENED" } })
@@ -290,8 +277,8 @@ describe("who may do what", () => {
     const w = await world()
     await made(w)
     expect(await w.tool.call(woken, { action: "read" })).toMatchObject({ ok: true })
-    expect(await w.tool.call(woken, { action: "propose", name: "other", definition: def(), wallet: "embedded", mode: "paper" })).toMatchObject({ ok: false, code: "WOKEN_TURN" })
-    expect(await w.tool.call(woken, { action: "propose", name: "conf", replace: true, mode: "live" })).toMatchObject({ ok: false, code: "WOKEN_TURN" })
+    expect(await w.tool.call(woken, { action: "propose", name: "other", definition: def(), wallet: "embedded" })).toMatchObject({ ok: false, code: "WOKEN_TURN" })
+    expect(await w.tool.call(woken, { action: "propose", name: "conf", replace: true, definition: def({ sizing: { usd_per_trade: 5, max_concurrent: 4 } }) })).toMatchObject({ ok: false, code: "WOKEN_TURN" })
     expect(await w.tool.call(woken, { action: "flatten", name: "conf" })).toMatchObject({ ok: false, code: "WOKEN_TURN" })
     expect(await w.tool.call(woken, { action: "propose", name: "conf", replace: true, definition: def({ sizing: { usd_per_trade: 1, max_concurrent: 4 } }) })).toMatchObject({ ok: true })
     expect(await w.tool.call(woken, { action: "pause", name: "conf" })).toMatchObject({ ok: true })
@@ -306,7 +293,7 @@ describe("who may do what", () => {
     expect(await w.tool.call(woken, { action: "propose", name: "conf", replace: true, definition: short })).toMatchObject({ ok: false, code: "WOKEN_TURN" })
     expect(w.book.entry("conf")!.definition.exit!.max_hold_hours).toBe(24)
     // Asked for by the person, it's a card that says first what it sells.
-    expect(await w.tool.call(agentA, { action: "propose", name: "conf", replace: true, definition: short })).toEqual({ card: "op_2" })
+    expect(await w.tool.call(agentA, { action: "propose", name: "conf", replace: true, definition: short })).toMatchObject({ card: "op_2" })
     expect(w.proposed.at(-1)!.card.spec.changes).toStartWith("its new exits would sell its open position now; a hold of at most 30 minutes, from 24 hours")
     expect(w.book.entry("conf")!.definition.exit!.max_hold_hours).toBe(24)
     // A shorter hold that sells nothing now still takes at once, in a woken turn too.
@@ -319,22 +306,22 @@ describe("who may do what", () => {
 
   test("a slippage bound under the route's default is a card, never at once; one tightened to the default takes at once", async () => {
     const w = await world()
-    await w.tool.call(agentA, { action: "propose", name: "conf", definition: def(), wallet: "embedded", mode: "paper", maxSlippageBps: 500 })
+    await w.tool.call(agentA, { action: "propose", name: "conf", definition: def(), wallet: "embedded", maxSlippageBps: 500 })
     const first = w.proposed.at(-1)!.card
     await runBotCard(w.book, { params: first.params as unknown as Record<string, unknown>, cardId: "card_x", opId: "op_1" })
     expect(await w.tool.call(woken, { action: "propose", name: "conf", replace: true, maxSlippageBps: 100 })).toMatchObject({ ok: true, body: { version: 2 } })
     expect(await w.tool.call(woken, { action: "propose", name: "conf", replace: true, maxSlippageBps: 50 })).toMatchObject({ ok: false, code: "WOKEN_TURN" })
-    expect(await w.tool.call(agentA, { action: "propose", name: "conf", replace: true, maxSlippageBps: 50 })).toEqual({ card: "op_2" })
+    expect(await w.tool.call(agentA, { action: "propose", name: "conf", replace: true, maxSlippageBps: 50 })).toMatchObject({ card: "op_2" })
     expect(w.proposed.at(-1)!.card.slippage).toEqual({ words: "its own slippage bound: 0.5%, under the route's 1%: its sells may not fill", looser: true })
     expect(w.book.entry("conf")!.maxSlippageBps).toBe(100)
     // Under the floor nothing is proposed: almost nothing fills there.
     expect(await w.tool.call(agentA, { action: "propose", name: "conf", replace: true, maxSlippageBps: 0 })).toMatchObject({ ok: false, code: "INVALID_SLIPPAGE" })
-    expect(await w.tool.call(agentA, { action: "propose", name: "new", definition: def(), wallet: "embedded", mode: "paper", maxSlippageBps: 5 })).toMatchObject({ ok: false, code: "INVALID_SLIPPAGE" })
+    expect(await w.tool.call(agentA, { action: "propose", name: "new", definition: def(), wallet: "embedded", maxSlippageBps: 5 })).toMatchObject({ ok: false, code: "INVALID_SLIPPAGE" })
   })
 
   test("Free proposes and pauses nothing, and its read says why", async () => {
     const w = await world({ plan: "free" })
-    expect(await w.tool.call(agentA, { action: "propose", name: "conf", definition: def(), wallet: "embedded", mode: "paper" })).toMatchObject({ ok: false, code: "BOTS_NEED_PLAN", message: "Bots need a Pro or Max plan. This account is on Free. Nothing changed." })
+    expect(await w.tool.call(agentA, { action: "propose", name: "conf", definition: def(), wallet: "embedded" })).toMatchObject({ ok: false, code: "BOTS_NEED_PLAN", message: "Bots need a Pro or Max plan. This account is on Free. Nothing changed." })
     expect(await w.tool.call(agentA, { action: "pause", all: true })).toMatchObject({ ok: false, code: "BOTS_NEED_PLAN" })
     expect(await w.tool.call(agentA, { action: "read" })).toMatchObject({ ok: true, body: { gate: expect.stringContaining("Bots need a Pro or Max plan") } })
   })
@@ -347,21 +334,21 @@ describe("where a bot can start", () => {
       const c = w.triggers.check(line, "agent-a")
       await w.triggers.save(line, "agent-a", { expansion: c.trigger.expansion })
     }
-    await w.tool.call(agentA, { action: "propose", name: "conf", from_trigger: "conf-alert", definition: { exit: DEFINITION.exit, sizing: DEFINITION.sizing }, wallet: "embedded", mode: "paper" })
+    await w.tool.call(agentA, { action: "propose", name: "conf", from_trigger: "conf-alert", definition: { exit: DEFINITION.exit, sizing: DEFINITION.sizing }, wallet: "embedded" })
     const card = w.proposed[0]!.card
     expect(card.spec.from).toBe('From the trigger "conf-alert", which stays as it is until it\'s switched off.')
     expect(JSON.parse(card.spec.definition)).toMatchObject({ chain: "any", entry: { source: "pattern", pattern: "confluence", filters: { max_mcap_usd: 500_000, max_age_minutes: 60 } } })
-    expect(await w.tool.call(agentA, { action: "propose", name: "jup", from_trigger: "jup-low", definition: { exit: DEFINITION.exit, sizing: DEFINITION.sizing }, wallet: "embedded", mode: "paper" })).toMatchObject({ ok: false, code: "NOT_A_TAPE_TRIGGER" })
-    expect(await w.tool.call(agentA, { action: "propose", name: "x", from_trigger: "nope", wallet: "embedded", mode: "paper" })).toMatchObject({ ok: false, code: "UNKNOWN_TRIGGER" })
+    expect(await w.tool.call(agentA, { action: "propose", name: "jup", from_trigger: "jup-low", definition: { exit: DEFINITION.exit, sizing: DEFINITION.sizing }, wallet: "embedded" })).toMatchObject({ ok: false, code: "NOT_A_TAPE_TRIGGER" })
+    expect(await w.tool.call(agentA, { action: "propose", name: "x", from_trigger: "nope", wallet: "embedded" })).toMatchObject({ ok: false, code: "UNKNOWN_TRIGGER" })
   })
 
   test("from a saved Hacc strategy: its whole definition, with Hacc's own backtest where it ran one; one Hacc refuses says so", async () => {
     const w = await world()
-    await w.tool.call(agentA, { action: "propose", name: "saved", strategy: 173, wallet: "embedded", mode: "paper" })
-    expect(w.proposed[0]!.card.spec).toMatchObject({ from: 'Runs Hacc\'s saved strategy "fake-name-6" (id 173, version 1).', words: expect.stringContaining("Buys $25 when several tracked wallets") })
-    expect(await w.tool.call(agentA, { action: "propose", name: "gone", strategy: 9, wallet: "embedded", mode: "paper" })).toMatchObject({ ok: false, code: "HACC_NOT_FOUND", message: "Hacc refused: not found. Nothing was proposed." })
+    await w.tool.call(agentA, { action: "propose", name: "saved", strategy: 173, wallet: "embedded" })
+    expect(w.proposed[0]!.card.spec).toMatchObject({ from: 'Runs Candle Intelligence\'s saved strategy "fake-name-6" (id 173, version 1).', words: expect.stringContaining("Buys $25 when several tracked wallets") })
+    expect(await w.tool.call(agentA, { action: "propose", name: "gone", strategy: 9, wallet: "embedded" })).toMatchObject({ ok: false, code: "HACC_NOT_FOUND", message: "Hacc refused: not found. Nothing was proposed." })
     const run = { strategy: { id: 5, name: "s", version: 2, definition: DEFINITION, runs: [{ mode: "backtest", status: "completed", trade_count: 9, pnl_usd: "-1.5", max_drawdown_pct: "20", ended_at: "2026-11-01T00:00:00Z" }] } }
-    expect(strategyFrom(run, 5)).toMatchObject({ ok: true, version: 2, backtest: { what: "Hacc's backtest of strategy 5", trades: 9, pnlUsd: -1.5, drawdownPct: 20 } })
+    expect(strategyFrom(run, 5)).toMatchObject({ ok: true, version: 2, backtest: { what: "Candle Intelligence backtest of strategy 5", trades: 9, pnlUsd: -1.5, drawdownPct: 20 } })
   })
 
   test("a trigger on a bot names one that's saved", async () => {

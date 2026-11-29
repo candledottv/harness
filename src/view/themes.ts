@@ -1,28 +1,12 @@
 // Themes, picked and of your own: Candle dark (the default),
 // Candle light, Terminal (the terminal's own colours, theme.ts) and any `themes/<name>.toml` beside
 // config.toml. config.toml's `[theme] name` is where a fresh install starts; the palette switches at once,
-// and the choice is kept in state/theme.json so a restart keeps it, until [theme] name is changed by hand.
-// Every view watches that file, so a popped view follows the main one. The core reads none of it.
-//
-// A theme of yours names any roles it changes; the rest come from its base, Candle dark unless it says
-// `base = "Candle light"`:
-//
-//   base = "Candle dark"
-//   pane = "#101418"
-//   attention = "#ffb000"
-//
-//   [reply]
-//   code = "#9ecbff"
-//
-// A colour that isn't `#rrggbb`, or a key that isn't a role, is named with its line and left out. A theme
-// that would make text unreadable, or two meanings alike (theme.ts, `problemsOf`), isn't used: it's named
-// with why, and the view starts on Candle dark, or keeps the theme it has when one is picked. Nothing here
-// ever stops the view opening.
-import { chmodSync, mkdirSync, readdirSync, readFileSync, renameSync, unwatchFile, watchFile, writeFileSync } from "node:fs"
-import { join } from "node:path"
-import { keysIn } from "../config-settings"
-import type { Paths } from "../paths"
+// and the choice is kept through Core's workspace.get / workspace.save RPC methods so views never read disk directly.
+import { keysIn } from "../shared/config-settings"
+import { type Chosen, parseTomlSafe, type ThemeStore, type WorkspaceSaveParams, type WorkspaceSnapshot } from "../shared/workspace"
 import { BUILT_IN, BUILT_IN_NAMES, CANDLE_DARK, CANDLE_LIGHT, type Colours, hexOf, problemsOf, type Role, TERMINAL, type TerminalColours, terminalColours } from "./theme"
+
+export type { Chosen, ThemeStore }
 
 /** A theme file's keys, in words a person would use, to the roles they set. */
 export const KEYS: Readonly<Record<string, Role>> = {
@@ -43,7 +27,6 @@ export const KEYS: Readonly<Record<string, Role>> = {
   control_bg: "ctlBg",
   control_hover: "ctlHover",
   bad_bg: "badBg",
-  paper_bg: "paperBg",
 }
 /** `[reply]`'s keys: the agent's rendered reply. */
 export const REPLY_KEYS: Readonly<Record<string, Role>> = { heading: "mdHead", bright: "mdBright", dim: "mdDim", code: "mdCode", quote: "mdQuote" }
@@ -85,7 +68,7 @@ export interface ThemeFile {
 export function parseTheme(source: string, file: string): ThemeFile {
   let raw: unknown
   try {
-    raw = Bun.TOML.parse(source)
+    raw = parseTomlSafe(source)
   } catch (error) {
     return { base: CANDLE_DARK, set: {}, problems: [`${file} isn't valid TOML (${((error as Error).message ?? "").replace(/^TOML Parse error: /, "")})`] }
   }
@@ -135,28 +118,6 @@ export interface Loaded {
   problems: string[]
 }
 
-/** Where themes come from and where the choice is kept. */
-export interface ThemeStore {
-  /** Where themes of yours go, to show. */
-  dir: string
-  /** The themes of yours there, by name. */
-  own(): string[]
-  /** A theme of yours's text, or undefined when there's no such file. */
-  read(name: string): string | undefined
-  /** Writes a theme of yours whole (such as one the agent made); throws when it can't. */
-  write?(name: string, text: string): void
-  chosen(): Chosen | undefined
-  saveChosen(chosen: Chosen): void
-  /** Calls `onChange` when the choice is changed, by this view or another. Returns how to stop. */
-  watch(onChange: () => void): () => void
-}
-
-/** The theme last chosen, and config.toml's [theme] name when it was: a later hand edit there wins. */
-export interface Chosen {
-  name: string
-  config?: string
-}
-
 /** Every theme by name: the built-ins, then yours. */
 export const themeNames = (store: ThemeStore | undefined): string[] => [...BUILT_IN_NAMES, ...(store?.own() ?? [])]
 
@@ -190,7 +151,7 @@ export function configTheme(source: string | undefined): { name?: string; proble
   if (source === undefined) return {}
   let raw: unknown
   try {
-    raw = Bun.TOML.parse(source)
+    raw = parseTomlSafe(source)
   } catch {
     return {}
   }
@@ -210,56 +171,55 @@ export function startingTheme(store: ThemeStore | undefined, config: string | un
   return config ?? CANDLE_DARK
 }
 
-function writeWhole(path: string, text: string): void {
-  const temp = `${path}.${process.pid}.tmp`
-  writeFileSync(temp, text, { mode: 0o600 })
-  chmodSync(temp, 0o600)
-  renameSync(temp, path)
-}
-
-export function fileThemes(p: Pick<Paths, "themesDir" | "themeChoice">): ThemeStore {
+/** An RPC-backed ThemeStore reading/saving through Core's workspace.get / workspace.save methods. */
+export function rpcThemeStore(
+  initial: WorkspaceSnapshot["theme"],
+  save: (params: WorkspaceSaveParams) => void,
+  poll?: () => Promise<WorkspaceSnapshot["theme"] | undefined>,
+): ThemeStore & { apply(next: WorkspaceSnapshot["theme"]): void } {
+  let state: WorkspaceSnapshot["theme"] = structuredClone(initial)
+  const listeners = new Set<() => void>()
+  const apply = (next: WorkspaceSnapshot["theme"]) => {
+    const prev = JSON.stringify(state.chosen)
+    state = structuredClone(next)
+    if (JSON.stringify(state.chosen) !== prev) for (const l of listeners) l()
+  }
   return {
-    dir: p.themesDir,
-    own() {
-      try {
-        return readdirSync(p.themesDir)
-          .filter((f) => f.endsWith(".toml"))
-          .map((f) => f.slice(0, -".toml".length))
-          .filter((n) => FILE_NAME.test(n) && !builtIn(n))
-          .sort((a, b) => a.localeCompare(b))
-      } catch {
-        return []
-      }
+    get dir() {
+      return state.dir
     },
-    read(name) {
-      try {
-        return readFileSync(join(p.themesDir, `${name}.toml`), "utf8")
-      } catch {
-        return undefined
-      }
-    },
+    own: () => [...state.own],
+    read: (name) => state.files[name],
     write(name, text) {
-      mkdirSync(p.themesDir, { recursive: true, mode: 0o700 })
-      writeWhole(join(p.themesDir, `${name}.toml`), text)
-    },
-    chosen() {
-      try {
-        const raw = JSON.parse(readFileSync(p.themeChoice, "utf8")) as Record<string, unknown>
-        if (typeof raw.name !== "string") return undefined
-        return { name: raw.name, ...(typeof raw.config === "string" ? { config: raw.config } : {}) }
-      } catch {
-        return undefined
+      state = {
+        ...state,
+        own: state.own.includes(name) ? state.own : [...state.own, name].sort((a, b) => a.localeCompare(b)),
+        files: { ...state.files, [name]: text },
       }
+      save({ writeTheme: { name, source: text } })
     },
-    saveChosen: (chosen) => writeWhole(p.themeChoice, `${JSON.stringify(chosen, null, 2)}\n`),
+    chosen: () => (state.chosen ? { ...state.chosen } : undefined),
+    saveChosen(c) {
+      const next = { ...c }
+      state = { ...state, chosen: next }
+      save({ themeChosen: next })
+      for (const l of listeners) l()
+    },
     watch(onChange) {
-      // Polled, since a rename (how it's written) ends a native watch on some systems; once a second is plenty.
-      const listener = (now: { mtimeMs: number }, was: { mtimeMs: number }) => {
-        if (now.mtimeMs !== was.mtimeMs) onChange()
+      listeners.add(onChange)
+      const timer = poll
+        ? setInterval(() => {
+            void poll().then((next) => {
+              if (next) apply(next)
+            }).catch(() => {})
+          }, 1_000)
+        : undefined
+      return () => {
+        listeners.delete(onChange)
+        if (timer) clearInterval(timer)
       }
-      watchFile(p.themeChoice, { interval: 1000, persistent: false }, listener)
-      return () => unwatchFile(p.themeChoice, listener)
     },
+    apply,
   }
 }
 
@@ -286,7 +246,7 @@ export function memoryThemes(files: Record<string, string> = {}, chosen?: Chosen
       listeners.add(onChange)
       return () => listeners.delete(onChange)
     },
-    /** Another view's choice, as the file watch would see it. */
+    /** Another view's choice, as the watch would see it. */
     change(c) {
       current = c
       for (const l of listeners) l()

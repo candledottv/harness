@@ -25,33 +25,30 @@ const configFile = (text: string | undefined) => {
 
 const MOON = "MoonMint1111111111111111111111111111111111"
 
-/** The core as the docs' context has it: the same agents, mode and alias, and MOON from a card it published. */
-function coreLike(mode: "paper" | "live") {
+/** The core as the docs' context has it: the same agents, wallets and alias, and MOON from a card it published. */
+function coreLike() {
   const names = new TokenNames()
   names.learnFrom("cards", { display: { mintLabel: "MOON", mint: MOON } })
   return new LineReader({
     aliases: new AliasFile(configFile(`[agents.agent-a]\n\n[aliases]\nb5 = "buy $5 of"\n`)),
     names,
     agents: () => ["agent-a", "agent-b"],
-    wallets: () => undefined,
-    mode: () => mode,
+    wallets: () => TYPED_CONTEXT.wallets,
   })
 }
 
 const lines = [...TYPED_ROWS.map((r) => r.example), ...loadMap().features.flatMap((f) => f.typed ?? [])]
 
-for (const mode of ["paper", "live"] as const) {
-  test(`every typed example and every typed line in the docs map reads the same in the core as in the view (${mode})`, () => {
-    expect(lines.length).toBeGreaterThan(TYPED_ROWS.length)
-    const core = coreLike(mode)
-    const view = { ...TYPED_CONTEXT, knownTokens: new Map([["MOON", MOON]]), mode }
-    for (const line of lines) expect({ line, command: core.read(line, "agent-a") }).toEqual({ line, command: parseCommand(line, view) })
-  })
-}
+test("every typed example and every typed line in the docs map reads the same in the core as in the view", () => {
+  expect(lines.length).toBeGreaterThan(TYPED_ROWS.length)
+  const core = coreLike()
+  const view = { ...TYPED_CONTEXT, knownTokens: new Map([["MOON", MOON]]) }
+  for (const line of lines) expect({ line, command: core.read(line, "agent-a") }).toEqual({ line, command: parseCommand(line, view) })
+})
 
 test("lines the view refuses or sends to the agent are refused or sent the same way", () => {
-  const core = coreLike("live")
-  const view = { ...TYPED_CONTEXT, knownTokens: new Map([["MOON", MOON]]), mode: "live" as const }
+  const core = coreLike()
+  const view = { ...TYPED_CONTEXT, knownTokens: new Map([["MOON", MOON]]) }
   for (const line of ["sell 100% ORE", "buy $1 of nothing", "b5 MOON; sell 100% of MOON", "b5 MOON; what now?", "buy $2.505 MOON", "what's moving?", "sell 50% of MOON as agent-c"]) {
     expect({ line, command: core.read(line, "agent-a") }).toEqual({ line, command: parseCommand(line, view) })
   }
@@ -63,7 +60,7 @@ test("a name the core has read for two tokens is refused, naming both", () => {
   const names = new TokenNames()
   names.learn("MOON", moon)
   names.learn("MOON", copy)
-  const core = new LineReader({ aliases: new AliasFile(configFile(undefined)), names, agents: () => ["agent-a"], wallets: () => undefined, mode: () => "live" })
+  const core = new LineReader({ aliases: new AliasFile(configFile(undefined)), names, agents: () => ["agent-a"], wallets: () => undefined })
   const command = core.read("sell 50% of MOON", "agent-a")
   expect(command).toEqual({ kind: "refused", message: `Not a trade yet: MOON is the name of 2 tokens: ${copy}, ${moon}. Name the one you mean by its mint.`, keepLine: true, ask: true })
   // Its mint still reads.
@@ -75,7 +72,7 @@ test("config.toml's aliases are read again when the file changes, with the view'
   const aliases = new AliasFile(file)
   const names = new TokenNames()
   names.learn("MOON", MOON)
-  const core = new LineReader({ aliases, names, agents: () => ["agent-a"], wallets: () => undefined, mode: () => "live" })
+  const core = new LineReader({ aliases, names, agents: () => ["agent-a"], wallets: () => undefined })
   expect(core.read("b5 MOON", "agent-a")).toMatchObject({ kind: "trade", args: { mint: MOON, amountUsd: "5" } })
   expect(core.aliasProblems()).toEqual([])
 
@@ -90,7 +87,7 @@ test("config.toml's aliases are read again when the file changes, with the view'
 })
 
 test("config.toml that isn't TOML leaves out every alias and says so", () => {
-  const core = new LineReader({ aliases: new AliasFile(configFile("[aliases\n")), names: new TokenNames(), agents: () => ["agent-a"], wallets: () => undefined, mode: () => "live" })
+  const core = new LineReader({ aliases: new AliasFile(configFile("[aliases\n")), names: new TokenNames(), agents: () => ["agent-a"], wallets: () => undefined })
   expect(core.aliasProblems()[0]).toStartWith("config.toml isn't valid TOML")
   expect(core.read("b5 MOON", "agent-a")).toMatchObject({ kind: "agent" })
 })

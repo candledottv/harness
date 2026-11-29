@@ -12,6 +12,7 @@ import { loadConfig } from "../config"
 import { botsCommand } from "../setup/bots"
 import { EXIT } from "../setup/ask"
 import { pidIsAlive } from "../shared/lock"
+import type { AutonomyTopic } from "./autonomy"
 import type { BotsTopic } from "./bots"
 import { candleConfigDir } from "./candle-mcp"
 import type { CodeBotProposal } from "./code-bots"
@@ -61,12 +62,16 @@ setInterval(() => {}, 1000)
   return d
 }
 
-const ask = (folder: string) => ({ name: "sup-bot", wallet: "embedded", mode: "paper", folder, command: [process.execPath, "bot.ts"], perTradeUsd: 2, perDayUsd: 5, maxOpen: 2 })
+const ask = (folder: string) => ({ name: "sup-bot", wallet: "embedded", folder, command: [process.execPath, "bot.ts"], perTradeUsd: 2, perDayUsd: 5, maxOpen: 2 })
 
 async function made(c: TestCore, view: TestClient, folder: string) {
+  await view.request("subscribe", { topics: ["autonomy"] })
+  await until(() => ([...view.events].reverse().find((e) => e.topic === "autonomy")?.data as AutonomyTopic | undefined)?.wallets.some((w) => w.kind === "embedded") === true)
+  await view.request("autonomy.set", { wallet: "embedded", setting: "inside", perTradeUsd: 3, perDayUsd: 10 })
+  await until(() => ([...view.events].reverse().find((e) => e.topic === "autonomy")?.data as AutonomyTopic | undefined)?.wallets.find((w) => w.kind === "embedded")?.setting === "inside")
   const minted = await c.core.tokens.mintBuild("Build pane", "momentum")
   const { client: build } = await c.hello(minted.token)
-  const probe: CodeBotProposal = { name: "probe", run: { agent: "momentum", ...ask(folder), mode: "paper" } as CodeBotProposal["run"] }
+  const probe: CodeBotProposal = { name: "probe", run: { agent: "momentum", ...ask(folder) } as CodeBotProposal["run"] }
   await until(() => {
     try {
       c.core.codeBots.check(probe, "momentum")
@@ -228,7 +233,7 @@ test("`candle-harness bots`: list, stop leaves the bot on, start, restart, a tok
 
   let t = io()
   expect(await botsCommand(["list"], t.io, env)).toBe(EXIT.done)
-  expect(t.out()).toContain("sup-bot  code · momentum · paper · on · connected")
+  expect(t.out()).toContain("sup-bot  code · momentum · on · connected")
   expect(t.out()).toMatch(/running since \d\d:\d\d \(pid \d+\)/)
 
   const pid = runningPid(c)!

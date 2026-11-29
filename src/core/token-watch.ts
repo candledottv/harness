@@ -322,12 +322,12 @@ export class TokenWatch {
     if (!this.deps.haccMarket || maybeChain(slot.chain)?.family !== "evm") return
     if (slot.hacc && this.deps.now() - slot.hacc.at < HACC_CHECK_MS) return
     const at = this.deps.now()
-    const answer = await this.deps.haccMarket(slot.chain, slot.mint).catch(() => ({ kind: "refused" as const, words: "Hacc didn't answer" }))
+    const answer = await this.deps.haccMarket(slot.chain, slot.mint).catch(() => ({ kind: "refused" as const, words: "Candle Intelligence didn't answer" }))
     if (answer.kind === "refused") {
-      slot.hacc = { words: `Hacc's check didn't load (${terminalText(answer.words, { maxLength: 120 })}): not checked, not clean`, amber: false, at }
+      slot.hacc = { words: `Candle Intelligence's check didn't load (${terminalText(answer.words, { maxLength: 120 })}): not checked, not clean`, amber: false, at }
     } else {
       const check = haccSafety(answer.body, at)
-      slot.hacc = check ? { words: terminalText(haccCheckWords(check), { maxLength: 400 }), amber: check.amber.length > 0, at } : { words: "Hacc's answer had no safety check: not checked, not clean", amber: false, at }
+      slot.hacc = check ? { words: terminalText(haccCheckWords(check), { maxLength: 400 }), amber: check.amber.length > 0, at } : { words: "Candle Intelligence's answer had no safety check: not checked, not clean", amber: false, at }
     }
     if (this.slots.get(slotKey(slot.chain, slot.mint)) === slot) this.publish()
   }

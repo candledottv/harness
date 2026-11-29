@@ -1,22 +1,14 @@
 // What the Build tab's side column draws, from the core's `bots` topic and the bots folder as this view reads it:
-// each bot folder and where it stands (a code bot, a paper test, or not proposed yet), and the paper test running,
-// with the core's count from its paper fills and what the bot says about itself, never as figures. Pure, so a test
+// each bot folder and where it stands (a code bot, a dry test, or not proposed yet), and the dry test running,
+// with the core's validation state and what the bot says about itself, never as figures. Pure, so a test
 // can read them; the panes draw them.
-import { join } from "node:path"
-import type { BotBookView } from "../core/bot-books"
-import type { BotsTopic } from "../core/bots"
-import type { CodeBotView, CodeTestView } from "../core/code-bots"
+import type { BuildFolder } from "../shared/build-prefs"
+import type { BotBookView, BotsTopic, CodeBotView, CodeTestView } from "../shared/view-topics"
 import { usd, wrap } from "./format"
 import { blank, chip, type Line, line, type Seg } from "./panes/lines"
 import { C } from "./theme"
 
-/** The bots folder as the view read it: where it is, `~` for the home, and the folders in it. */
-export interface BuildFolder {
-  path: string
-  shown: string
-  /** Its folders, by name, sorted: each a bot's own. */
-  subs: readonly string[]
-}
+export type { BuildFolder }
 
 /** What a folder in the bots folder is now. */
 export type FolderState =
@@ -49,9 +41,9 @@ function testCount(book: BotBookView | undefined): string {
 
 function botState(b: CodeBotView): string {
   if (b.state === "stopped") return "stopped"
-  if (b.state === "paused") return `${b.mode} · paused`
-  if (b.held) return `${b.mode} · held`
-  return b.mode
+  if (b.state === "paused") return "paused"
+  if (b.held) return "held"
+  return "on"
 }
 
 /** A process a harness left running after it exited, with a stop chip: never stopped unasked. */
@@ -69,11 +61,11 @@ export function folderLines(input: { folder: BuildFolder | undefined; topic: Bot
   if (folder.subs.length === 0) out.push(...wrap(`No bot folders in ${folder.shown} yet. Ask your harness to write one: each bot gets a folder of its own.`, w).map((t) => line(t, C.dim)))
   const nameW = Math.min(14, Math.max(...folder.subs.map((s) => s.length), 4))
   for (const sub of folder.subs) {
-    const s = folderState(join(folder.path, sub), topic)
+    const s = folderState(`${folder.path.replace(/\/+$/, "")}/${sub}`, topic)
     const name = sub.length > nameW ? `${sub.slice(0, nameW - 1)}…` : sub.padEnd(nameW)
     if (s.kind === "test") {
       const ran = minutes(now - Date.parse(s.test.startedAt))
-      out.push({ segs: [{ text: "● ", fg: C.good }, { text: `${name} `, fg: C.ink }, { text: `paper test · ${ran}m`, fg: C.ink }] })
+      out.push({ segs: [{ text: "● ", fg: C.good }, { text: `${name} `, fg: C.ink }, { text: `dry test · ${ran}m`, fg: C.ink }] })
       out.push(line(`  ${testCount(topic?.books?.[s.test.name])}`, C.dim))
     } else if (s.kind === "bot") {
       const book = topic?.books?.[s.bot.name]
@@ -111,17 +103,17 @@ const clock = (iso: string) => {
 }
 
 /**
- * The paper test running: its time left, the core's count from its paper fills, what it says, then its newest fills
- * and its own events together, newest last. No log: its output is in the terminal that ran it.
+ * The dry test running: its time left, validation state, what it says, then its newest events
+ * together, newest last. No log: its output is in the terminal that ran it.
  */
 export function testLines(input: { topic: BotsTopic | undefined; width: number; now: number }): Line[] {
   const { topic, width, now } = input
   const w = Math.max(10, width)
   const t = shownTest(topic)
-  if (topic?.gate) return wrap(`${topic.gate.words}. A paper test of a code bot needs one too; the harness and the folder still work.`, w).map((l) => line(l, C.dim))
+  if (topic?.gate) return wrap(`${topic.gate.words}. A dry test of a code bot needs one too; the harness and the folder still work.`, w).map((l) => line(l, C.dim))
   if (!t) {
-    const idle = wrap("No test running. Ask your harness to test a bot on paper: candle-harness build test <folder> runs it for 30 minutes at most.", w).map((l) => line(l, C.dim))
-    // The test that ended last: what it said as it ended, and what it left open in the paper book.
+    const idle = wrap("No test running. Ask your harness to dry-test a bot: candle-harness build test <folder> validates it for 30 minutes at most without placing orders.", w).map((l) => line(l, C.dim))
+    // The test that ended last: what it said as it ended.
     const ended = topic?.testsEnded?.slice().sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0]
     if (!ended) return idle
     return [...wrap(`${clock(ended.at)} ${ended.said}`, w).map((l) => line(l, C.ink)), blank(), ...idle]
@@ -129,10 +121,10 @@ export function testLines(input: { topic: BotsTopic | undefined; width: number; 
   const left = minutes(Date.parse(t.endsAt) - now)
   const book = topic?.books?.[t.name]
   const out: Line[] = [
-    { segs: [{ text: `paper · ${left}m left`, fg: C.ink }, { text: t.connected ? " · connected" : " · not connected", fg: t.connected ? C.dim : C.look }] },
+    { segs: [{ text: `dry test · ${left}m left`, fg: C.ink }, { text: t.connected ? " · connected" : " · not connected", fg: t.connected ? C.dim : C.look }] },
     { segs: [{ ...chip("stop test", "build"), ref: `stopTest:${t.name}` }] },
     blank(),
-    line("the core's count · from its paper fills", C.head),
+    line("dry validation · no orders placed", C.head),
   ]
   for (const p of book?.open ?? []) {
     const change = p.entryUsd && p.nowUsd ? ((p.nowUsd - p.entryUsd) / p.entryUsd) * 100 : undefined
@@ -174,7 +166,7 @@ export function foldWords(input: { folder: BuildFolder | undefined; topic: BotsT
   const t = shownTest(input.topic)
   if (t) {
     const folder = t.folderShown.split("/").filter(Boolean).at(-1) ?? t.name
-    return { text: `● ${folder} paper test · ${minutes(input.now - Date.parse(t.startedAt))}m · ${testCount(input.topic?.books?.[t.name])}`, fg: C.ink }
+    return { text: `● ${folder} dry test · ${minutes(input.now - Date.parse(t.startedAt))}m · ${testCount(input.topic?.books?.[t.name])}`, fg: C.ink }
   }
   if (!input.folder) return undefined
   return { text: `${input.folder.shown} · ${plural(input.folder.subs.length, "bot folder")}`, fg: C.dim }

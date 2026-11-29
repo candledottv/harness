@@ -17,7 +17,6 @@ const card = { cardId: "c1", display: {} } as unknown as ViewCard
 const ctx: UiContext = {
   cards: [card],
   seenAt: { c1: -10_000 },
-  mode: "live",
   agents: ["momentum", "scout"],
   activeAgent: "momentum",
   commands: { agents: ["momentum", "scout"], knownTokens: new Map() },
@@ -105,19 +104,19 @@ describe("what reads the table", () => {
 
   test("the hint line says what Enter and Esc do here", () => {
     const empty = hereOf(INITIAL_UI, ctx)
-    expect(hintsHere(empty).map((h) => `${h.chord} ${h.words}`)).toEqual(["⏎ approve", "esc stop momentum's turn", "ctrl-k palette"])
+    expect(hintsHere(empty).map((h) => `${h.chord} ${h.words}`)).toEqual(["⏎ approve", "esc stop momentum's turn", "ctrl-k palette", "tab market"])
     expect(hintsHere(hereOf({ ...INITIAL_UI, input: "what's moving?" }, ctx)).map((h) => `${h.chord} ${h.words}`)).toEqual(["⏎ to momentum", "ctrl-k palette"])
-    expect(hintsHere(hereOf({ ...INITIAL_UI, input: "paper" }, ctx)).map((h) => h.words)).toEqual(["runs it", "palette"])
+    expect(hintsHere(hereOf({ ...INITIAL_UI, input: "help" }, ctx)).map((h) => h.words)).toEqual(["runs it", "palette"])
     expect(hintsHere(hereOf({ ...INITIAL_UI, input: "buy $1 ZZZ" }, ctx)).map((h) => h.words)).toEqual(["says why", "palette"])
-    expect(hintsHere(hereOf(INITIAL_UI, { ...ctx, cards: [], working: false })).map((h) => h.words)).toEqual(["palette"])
+    expect(hintsHere(hereOf(INITIAL_UI, { ...ctx, cards: [], working: false })).map((h) => h.words)).toEqual(["palette", "market"])
   })
 
   test("with the tab bar focused the hint line says a digit picks a tab there; anywhere else a digit types, and it says nothing of digits", () => {
     const quiet = { ...ctx, cards: [], working: false }
-    expect(hintsHere(hereOf({ ...INITIAL_UI, focus: "tabs" }, quiet)).map((h) => `${h.chord} ${h.words}`)).toEqual(["ctrl-k palette", "1-9 a tab"])
+    expect(hintsHere(hereOf({ ...INITIAL_UI, focus: "tabs" }, quiet)).map((h) => `${h.chord} ${h.words}`)).toEqual(["ctrl-k palette", "tab market", "1-9 a tab"])
     expect(hintsHere(hereOf(INITIAL_UI, quiet)).map((h) => h.chord)).not.toContain("1-9")
     // Help's row says how to get there.
-    expect(KEYMAP.find((d) => d.id === "tabDigit")!.words).toContain("press tab until the tab bar has the keys")
+    expect(KEYMAP.find((d) => d.id === "tabDigit")!.words).toContain("tab bar has the keys")
   })
 
   test("a card that slid in under another: the hint line says Enter takes it in a moment, then that it approves", () => {
@@ -129,7 +128,7 @@ describe("what reads the table", () => {
   test("short of room, the hint line keeps what Enter does, then the palette, then Esc, then help", () => {
     const here = hereOf(INITIAL_UI, ctx)
     const ids = (room: number) => hintParts(here, room, { palette: true, help: true }).map((p) => p.id)
-    expect(ids(200)).toEqual(["approve", "stop", "palette", "help"])
+    expect(ids(200)).toEqual(["approve", "stop", "market", "palette", "help"])
     expect(ids(40)).toEqual(["approve", "palette", "help"])
     expect(ids(30)).toEqual(["approve", "palette"])
     expect(ids(12)).toEqual(["approve"])

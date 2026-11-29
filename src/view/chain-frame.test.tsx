@@ -40,7 +40,6 @@ let clock = 1_000_000
 const status = (over: Partial<StatusView> = {}): StatusView => ({
   agents: [{ name: "momentum", candle: "ready", spentTodayUsd: 0, limits: { perTradeUsd: 25, perDayUsd: 100 } }],
   activeAgent: "momentum",
-  mode: "live",
   paused: false,
   ...over,
 })
@@ -54,7 +53,7 @@ const card = (cardId: string, state: string, side: "buy" | "sell" = "buy", over:
   state,
   side,
   expiresAt: new Date(clock + 60_000).toISOString(),
-  display: { title: `${side.toUpperCase()} JUP`, agent: "momentum", wallet: "WalletFake", mode: "live", expiresAt: new Date(clock + 60_000).toISOString(), mint: JUP, mintLabel: "JUP" },
+  display: { title: `${side.toUpperCase()} JUP`, agent: "momentum", wallet: "WalletFake", expiresAt: new Date(clock + 60_000).toISOString(), mint: JUP, mintLabel: "JUP" },
   ...over,
 })
 const op = (cardId: string, state: string, over: Partial<ViewOperation> = {}): ViewOperation => ({ opId: `op-${cardId}`, cardId, agent: "momentum", state, ...over })
@@ -74,6 +73,9 @@ async function start(session: FakeSession, config?: string, over: Partial<Status
   setup = await testRender(app, { width: 140, height: 36, exitOnCtrlC: false })
   await setup.renderOnce()
   await input(() => session.push("status", status(over), true))
+  await input(() => setup!.mockInput.pressArrow("up"))
+  await input(() => setup!.mockInput.pressKey("3"))
+  await input(() => setup!.mockInput.pressArrow("down"))
   // JUP is known once a card has shown it.
   await input(() => session.push("cards", [card("seen", "rejected")], true))
 }
@@ -190,14 +192,6 @@ test("a chain refused whole sends nothing, and the line stays to fix", async () 
   expect(frame()).toContain("› buy $1 of JUP; and then tell me how it went")
 })
 
-test("paper parts run in the call, one after another", async () => {
-  const session = new FakeSession((method) => (method === "cards.propose" ? { paper: { content: [{ text: "{}" }] } } : {}))
-  await start(session, undefined, { mode: "paper" })
-  await send("buy $1 of JUP; sell 100% of JUP")
-  expect(session.proposals().map((r) => (r.params.args as { side: string }).side)).toEqual(["buy", "sell"])
-  expect(frame()).toContain("Chain done: 2 of 2 sent")
-})
-
 test("a second chain while one runs isn't sent, and stays on the line", async () => {
   const session = new FakeSession(proposing)
   await start(session)
@@ -285,20 +279,4 @@ test("an alias's line refused for an unknown name asks the agent in its words, a
   await input(() => setup!.mockInput.pressKey("t", { ctrl: true }))
   expect(session.requests.at(-1)).toEqual({ method: "agent.send", params: { text: "buy $1 of WOOF" } })
   expect(frame()).not.toContain("› b1 WOOF")
-})
-
-test("a typed paper trade the core refuses stays on screen as an error past a passing note's 6 s, and the line comes back to fix", async () => {
-  const MINT = "JUPyiwrYJFskUPiHa7hkeR8VLUAvNHpoo2DM8aGTnCB"
-  const refusal = { success: false, error: { code: "TOKEN_UNKNOWN", message: "Candle doesn't know this token." } }
-  const session = new FakeSession((method) => (method === "cards.propose" ? { paper: { isError: true, content: [{ type: "text", text: JSON.stringify(refusal) }] } } : {}))
-  await start(session, undefined, { mode: "paper" })
-  await send(`buy $1 of ${MINT}`)
-  expect(session.proposals().map((r) => r.params)).toEqual([{ tool: "candle_trade", args: { mint: MINT, side: "buy", amountUsd: "1" }, typed: true }])
-  // The message wraps under the agent pane: its two rows.
-  expect(frame()).toContain("(paper): refused. Candle")
-  expect(frame()).toContain("doesn't know this token. (TOKEN_UNKNOWN)")
-  expect(frame()).toContain(`› buy $1 of ${MINT}`)
-  clock += 10_000
-  await input(() => {})
-  expect(frame()).toContain("doesn't know this token. (TOKEN_UNKNOWN)")
 })

@@ -90,12 +90,11 @@ describe("the fast path: one build, the decimal as given, no market read", () =>
     expect(builds(row("fast-buy-hide"))[0]!.hide).toBe(true)
     expect(body(row("fast-buy-hide")).api.hide).toBe(true)
   })
-  test("the Candle Harness reads each as a trade that went through, a paper one as paper", () => {
+  test("the Candle Harness reads each as a trade that went through", () => {
     for (const r of fast) {
       const { outcome, mapped } = reading(r)
       expect(outcome.kind).toBe("ok")
       expect(mapped.state).toBe("succeeded")
-      expect(Boolean(mapped.paper)).toBe(r.args!.paper === true)
     }
   })
 })

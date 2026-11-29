@@ -2,7 +2,7 @@
 // (cards, fills, refusals, the kill switch, CLI runs, leftover processes), from the core's `activity`
 // topic. The time dim; the outcome word in its colour (filled green, refused red, something to look at
 // amber); the rest in the content colour.
-import type { ActivityEntry } from "../../core/trade-log"
+import type { ActivityEntry } from "../../shared/view-topics"
 import { cellWidth, firingMark, wrap } from "../format"
 import { C } from "../theme"
 import { askAbout } from "../ask"
@@ -36,7 +36,7 @@ export function activityLines(entries: readonly ActivityEntry[], width: number, 
     // Before the first line: Hacc's tape, dim, newest at the foot as Activity's
     // own lines will be, its label under it so it's always on screen. Its rows still pick their tokens.
     const dim = tape.map((l): Line => ({ ...l, segs: l.segs.map((seg) => ({ ...seg, fg: C.dim })) }))
-    return [...dim, ...wrap("↑ Hacc's tape, until your first card", Math.max(10, width)).map((t) => line(t, C.ink))]
+    return [...dim, ...wrap("↑ Candle Intelligence tape, until your first card", Math.max(10, width)).map((t) => line(t, C.ink))]
   }
   // A Hacc change the person can undo ends in an undo chip, until a later line undid it.
   const undone = new Set(entries.flatMap((e) => (e.undoes ? [e.undoes] : [])))

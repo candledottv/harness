@@ -1,5 +1,5 @@
- candle  agent-a ▾  LIVE  today $12.00 / $100.00  exposure $412.50  P&L 24h +$3.40  ● 0 cards waiting  ⚡ 4 triggers                             ctrl-x ×2 kill 
- 1 Trade  2 Cockpit  3 Research  4 Bots  5 Build   settings ▾                                                                                                   
+ candle  [SOL · Hood] | Hyperliquid  agent-a ▾  today $12.00 / $100.00  exposure $412.50  P&L 24h +$3.40  ⚡ 4 triggers          key & safety ▾  ctrl-x ×2 kill 
+ 1 Research  2 Build  3 Live   settings ▾                                                                                                                       
                                                                                                                                                                 
 ╭─ agent-a ────────────────────────────────────────────────────────── Claude Code · sonnet ▾ ─╮ ╭─ Token · JUPF · follows the agent ──────────────────── pin ──╮
 │ you › how's JUPF looking?                                                                   │ │ JUPF  Jupiter Fake                                           │
@@ -13,8 +13,8 @@
 │   Liquidity   $18.4M   $18.1M                                                               │ │       ╻ ┃ ┃ ┃ ╹ ╵ ╵ ╹ ╹ ┃ ╹ ╹ ╵             ╿                │
 │                                                                                             │ │ ┃ ┃ ┃ ╹                                             $0.412   │
 │   Mint JupF…1111. Want a small buy?  ⧉                                                      │ │ −50m                   −25m                     now          │
-│                                                                                             │ │ JUPF in USD · 2m candles, last 50m: Hacc's history, then     │
-│ ⚡ woke › the trigger "conf": a confluence signal on BONKF at 07:58                         │ │ samples every 5s                                             │
+│                                                                                             │ │ JUPF in USD · 2m candles, last 50m: Candle Intelligence      │
+│ ⚡ woke › the trigger "conf": a confluence signal on BONKF at 07:58                         │ │ history, then samples every 5s                               │
 │                                                                                             │ ╰─ ⇱ ──────────────────────────────────────────────────────────╯
 │   Woke on conf: BONKF fits your rule (mcap under $500k, 3 smart wallets). Bought $1 of      │                                                                 
 │   BONKF without a card.  ⧉                                                                  │ ╭─ Positions ────────────────────────────────── all agents ▾ ──╮
@@ -42,11 +42,11 @@
 │                                                                                             │ │ 07:59  ⚡ jupf stop JUPF was $0.3990, under $0.40 → filled   │
 ╰─────────────────────────────────────────────────────────────────────────────────────────────╯ │        SELL 50% of JUPF in 5.0 s, without a card             │
                                                                                                 │                                                              │
-› type a command or ask the agent                                   ctrl-k palette    ? help    ╰─ ⇱ ──────────────────────────────────────────────────────────╯
+› type a command or ask Quant                          tab market   ctrl-k palette    ? help    ╰─ ⇱ ──────────────────────────────────────────────────────────╯
 
 --- colours ---
-0: ffffff/0e0e10×1 f6f8fb/0e0e10×6 ffffff/0e0e10×1 6cb6ff/16263a×11 0a0a0a/32d583×6 ffffff/0e0e10×1 959dab/0e0e10×6 f6f8fb/0e0e10×6 959dab/0e0e10×10 ffffff/0e0e10×2 959dab/0e0e10×9 f6f8fb/0e0e10×7 ffffff/0e0e10×2 959dab/0e0e10×8 32d583/0e0e10×6 ffffff/0e0e10×2 959dab/0e0e10×17 ffffff/0e0e10×1 6cb6ff/16263a×15 ffffff/0e0e10×27 f2536d/3a1619×16
-1: ffffff/0a0a0a×1 f6f8fb/0a0a0a+9×7 ffffff/0a0a0a×2 6cb6ff/0a0a0a×9 ffffff/0a0a0a×2 6cb6ff/0a0a0a×10 ffffff/0a0a0a×2 6cb6ff/0a0a0a×6 ffffff/0a0a0a×2 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×98
+0: ffffff/0e0e10×1 32fe9f/0e0e10×6 ffffff/0e0e10×1 6cb6ff/16263a×39 ffffff/0e0e10×1 959dab/0e0e10×6 f6f8fb/0e0e10×6 959dab/0e0e10×10 ffffff/0e0e10×2 959dab/0e0e10×9 f6f8fb/0e0e10×7 ffffff/0e0e10×2 959dab/0e0e10×8 32d583/0e0e10×6 ffffff/0e0e10×1 6cb6ff/16263a×15 ffffff/0e0e10×8 6cb6ff/16263a×16 f2536d/3a1619×16
+1: ffffff/0a0a0a×1 6cb6ff/0a0a0a×10 ffffff/0a0a0a×2 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 f6f8fb/0a0a0a+9×6 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×118
 2: ffffff/0a0a0a×160
 3: 32fe9f/111113×2 f6f8fb/111113×9 32fe9f/111113×58 6cb6ff/16263a×24 32fe9f/111113×2 ffffff/0a0a0a×1 252a33/111113×2 f6f8fb/111113×34 252a33/111113×20 6cb6ff/16263a×5 252a33/111113×3
 4: 32fe9f/111113×1 ffffff/111113×1 959dab/111113×6 f6f8fb/111113×19 ffffff/111113×67 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 f6f8fb/111113+1×4 959dab/111113×14 ffffff/111113×43 252a33/111113×1
@@ -60,8 +60,8 @@
 12: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×29 ffffff/111113×63 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×6 32d583/111113×1 959dab/111113×1 32d583/111113×1 959dab/111113×1 32d583/111113×1 959dab/111113×1 f2536d/111113×1 959dab/111113×1 f2536d/111113×1 959dab/111113×1 32d583/111113×1 959dab/111113×1 32d583/111113×1 959dab/111113×1 32d583/111113×1 959dab/111113×1 32d583/111113×1 959dab/111113×1 f2536d/111113×1 959dab/111113×1 32d583/111113×1 959dab/111113×1 32d583/111113×1 959dab/111113×1 32d583/111113×1 959dab/111113×13 f2536d/111113×1 959dab/111113×7 ffffff/111113×9 252a33/111113×1
 13: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×2 ffffff/111113×90 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 32d583/111113×1 959dab/111113×1 32d583/111113×1 959dab/111113×1 f2536d/111113×1 959dab/111113×1 32d583/111113×1 959dab/111113×51 ffffff/111113×3 252a33/111113×1
 14: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×7 f6f8fb/111113×9 dde2ea/111113×19 959dab/111113×1 6cb6ff/16263a×3 ffffff/111113×53 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×51 ffffff/111113×10 252a33/111113×1
-15: 32fe9f/111113×1 ffffff/111113×93 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×56 ffffff/111113×5 252a33/111113×1
-16: 32fe9f/111113×1 ffffff/111113×1 f6f8fb/111113×10 dde2ea/111113×57 ffffff/111113×25 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×16 ffffff/111113×45 252a33/111113×1
+15: 32fe9f/111113×1 ffffff/111113×93 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×55 ffffff/111113×6 252a33/111113×1
+16: 32fe9f/111113×1 ffffff/111113×1 f6f8fb/111113×10 dde2ea/111113×57 ffffff/111113×25 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×30 ffffff/111113×31 252a33/111113×1
 17: 32fe9f/111113×1 ffffff/111113×93 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×2 6cb6ff/16263a×3 252a33/111113×59
 18: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×86 ffffff/111113×6 32fe9f/111113×1 ffffff/0a0a0a×65
 19: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×23 959dab/111113×1 6cb6ff/16263a×3 ffffff/111113×65 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×2 f6f8fb/111113×11 252a33/111113×34 6cb6ff/16263a×14 252a33/111113×3
@@ -89,4 +89,4 @@
 41: 32fe9f/111113×1 ffffff/111113×93 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×7 f6f8fb/111113×12 32d583/111113×39 ffffff/111113×3 252a33/111113×1
 42: 32fe9f/111113×95 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 32d583/111113×48 ffffff/111113×13 252a33/111113×1
 43: 959dab/0a0a0a×1 ffffff/0a0a0a×95 252a33/111113×1 ffffff/111113×62 252a33/111113×1
-44: f6f8fb/0e0e10×2 959dab/0e0e10×31 ffffff/0e0e10×34 6cb6ff/16263a×16 959dab/0e0e10×2 6cb6ff/16263a×8 959dab/0e0e10×2 ffffff/0a0a0a×1 252a33/111113×2 6cb6ff/16263a×3 252a33/111113×59
+44: f6f8fb/0e0e10×2 959dab/0e0e10×27 ffffff/0e0e10×26 dde2ea/0e0e10×3 959dab/0e0e10×9 6cb6ff/16263a×16 959dab/0e0e10×2 6cb6ff/16263a×8 959dab/0e0e10×2 ffffff/0a0a0a×1 252a33/111113×2 6cb6ff/16263a×3 252a33/111113×59

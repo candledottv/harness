@@ -10,17 +10,17 @@ import type { Line } from "./panes/lines"
 process.env.TZ = "UTC"
 const text = (l: { segs: { text: string }[] }) => l.segs.map((s) => s.text).join("")
 
-test("a name as long as its column keeps a space before its mode", () => {
-  const b = { ...BOTS.bots[0]!, name: "confluence-paper", mode: "paper" as const }
+test("a name as long as its column keeps a space before the next column", () => {
+  const b = { ...BOTS.bots[0]!, name: "confluence-live" }
   const row = text(botListLines(b, undefined, 52, botNameWidth([b]))[0]!)
-  expect(row).toContain("confluence-paper paper")
+  expect(row).toContain("confluence-live ")
 })
 
 test("the name column fits the longest name, and a longer one than 24 is cut", () => {
   expect(botNameWidth([{ name: "conf" }, { name: "fresh" }])).toBe(5)
-  const long = { ...BOTS.bots[0]!, name: "a-very-long-bot-name-for-the-tape", mode: "live" as const }
+  const long = { ...BOTS.bots[0]!, name: "a-very-long-bot-name-for-the-tape" }
   const row = text(botListLines(long, undefined, 52, botNameWidth([long]))[0]!)
-  expect(row).toMatch(/^● a-very-long-bot-name-fo… live/)
+  expect(row).toMatch(/^● a-very-long-bot-name-fo… /)
 })
 
 test("a position Candle has had no price for says since when, not a stale figure", () => {
@@ -63,7 +63,7 @@ test("the tab lists rules bots, then code bots; a pick by index or name reaches 
   expect(listed[0]).toBe("Bots need a Pro or Max plan: their buys are held, and their")
   expect(listed[2]).toMatch(/candle plan buy +goes on the input line/)
   expect(listed.findIndex((l) => l.includes("conf"))).toBeGreaterThan(2)
-  expect(botsCountWords(BOTS_CODE)).toBe("4 on · 2 live")
+  expect(botsCountWords(BOTS_CODE)).toBe("4 on")
   expect(botTitle(momentum)).toBe("momentum · agent-a's · code bot")
 })
 
@@ -84,8 +84,8 @@ test("a code bot whose process ended on its own, or was stopped, is on but not r
     const ended = { ...momentum, process: { ...momentum.process!, state, words: "ended on its own at 02:58 (exit 0)" } }
     const row = botListLines(ended, BOTS_CODE.books!.momentum, 70)
     expect(row[0]!.segs[0]).toEqual({ text: "○ ", fg: C.dim })
-    const only = { ...BOTS_CODE, bots: [], code: [ended, { ...relay, mode: "paper" as const }] }
-    expect(botsCountWords(only)).toBe("1 on · 1 live")
+    const only = { ...BOTS_CODE, bots: [], code: [ended, relay] }
+    expect(botsCountWords(only)).toBe("1 on")
   }
 })
 
@@ -94,9 +94,9 @@ test("a code bot that crashed and isn't started again: a red dot in the list, an
   const row = botListLines(crashed, BOTS_CODE.books!.momentum, 70)
   expect(row[0]!.segs[0]).toEqual({ text: "● ", fg: C.bad })
   expect(flat(row)).toContain("crashed, not started again")
-  const only = { ...BOTS_CODE, bots: [], code: [crashed, { ...relay, mode: "paper" as const }] }
-  expect(botsCountWords(only)).toBe("1 on · 1 crashed · 1 live")
-  expect(botsCountWords({ ...only, code: [crashed] })).toBe("1 crashed · 1 live")
+  const only = { ...BOTS_CODE, bots: [], code: [crashed, relay] }
+  expect(botsCountWords(only)).toBe("1 on · 1 crashed")
+  expect(botsCountWords({ ...only, code: [crashed] })).toBe("1 crashed")
   expect(botsCountWords({ ...only, code: [crashed, { ...relay, state: "paused" as const }] })).toMatch(/^1 paused · 1 crashed/)
 })
 
@@ -120,8 +120,8 @@ test("a paused code bot whose process is up doesn't read as running: the line sa
   // On, it's the green dot and "running here", as before.
   expect(botDetailLines(momentum, BOTS_CODE.books!.momentum, { width: 90, now: CLOCK }).flatMap((l) => l.segs).find((sg) => sg.text === "● ")?.fg).toBe(C.good)
   const only = { ...BOTS_CODE, bots: [], code: [paused] }
-  expect(botsCountWords(only)).toBe("1 paused · 1 live")
-  expect(botsCountWords({ ...only, code: [paused, { ...relay, state: "stopped" as const }] })).toBe("1 paused · 1 stopped · 1 live")
+  expect(botsCountWords(only)).toBe("1 paused")
+  expect(botsCountWords({ ...only, code: [paused, { ...relay, state: "stopped" as const }] })).toBe("1 paused · 1 stopped")
   expect(botsCountWords({ ...only, code: [paused, relay] })).toMatch(/^1 on/)
 })
 

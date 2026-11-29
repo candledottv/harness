@@ -8,13 +8,12 @@ import { testRender } from "@opentui/react/test-utils"
 import { act } from "react"
 import { CLOCK, SceneSession } from "../../test/frame-scenes"
 import type { AutonomyTopic } from "../core/autonomy"
-import { freshState, onboardingProgress, type OnboardingFacts, type OnboardingState, type OnboardingView } from "../setup/onboarding"
-import { App } from "./app"
 import { INITIAL_UI, step, type UiContext } from "./keys"
 import { memoryStore } from "./layouts-store"
 import type { EngineTopic } from "./panes/engines"
-import { TOUR_STOPS, tourBox, tourRect } from "./tour"
 import { AGENT_FIRST, place } from "./layout"
+import { TOUR_STOPS, tourBox, tourRect } from "./tour"
+import { App } from "./app"
 
 process.env.TZ = "UTC"
 const DIR = join(import.meta.dir, "../../test/fixtures/frames")
@@ -30,26 +29,6 @@ afterEach(async () => {
 
 const ACCOUNT = "WalletFake111111111111111111111111111111111"
 const EMBEDDED = "EmbedFake1111111111111111111111111111111111"
-const FACTS: OnboardingFacts = {
-  signIn: { state: "signed-in", account: ACCOUNT, profile: "candle-harness" },
-  profile: "candle-harness",
-  vault: "missing",
-  key: { state: "stored", prefix: "FakeKey1" },
-  wallet: { state: "payable", count: 1, address: EMBEDDED, kind: "embedded", name: "main" },
-}
-const STATE = (passed: OnboardingState["passed"] = []): OnboardingState => ({
-  ...freshState(CLOCK),
-  passed: ["welcome", "engine", "limits", "approvals", "fund", ...passed],
-  engine: "claude-code",
-  model: "sonnet",
-  tested: { engine: "claude-code", model: "sonnet", at: new Date(CLOCK).toISOString() },
-  vaultChoice: "later",
-  agent: { name: "agent-a", askedAt: new Date(CLOCK).toISOString() },
-})
-const atTour = () => onboardingProgress(STATE(), FACTS)
-const atStart = () => onboardingProgress(STATE(["tour"]), FACTS)
-const atDone = () => onboardingProgress(STATE(["tour", "start"]), FACTS)
-
 const caps = { webSearch: false, webFetch: false, files: "own" as const, shellList: true, deltas: true }
 const ENGINES: EngineTopic = {
   agents: { "agent-a": { engine: "claude-code", model: "sonnet", from: "saved" } },
@@ -68,36 +47,22 @@ const AUTONOMY = { wallets: [{ wallet: EMBEDDED, name: "main", kind: "embedded",
 const PORTFOLIO = { readAt: CLOCK, wallets: [{ address: EMBEDDED, chain: "solana", kind: "embedded", name: "main", agents: ["agent-a"], active: true, nativeSymbol: "SOL", native: null, tokens: [] }], readOnly: [], paper: [] }
 
 /** A session that answers onboarding's methods as a core would, and keeps what it was asked. */
-class SetupSession extends SceneSession {
-  view: OnboardingView
-  constructor(view: OnboardingView) {
-    super()
-    this.view = view
-  }
-  override async request<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
-    if (!method.startsWith("onboarding.")) return super.request<T>(method, params)
-    this.requests.push({ method, params })
-    if (method === "onboarding.set" && "passed" in params) this.view = onboardingProgress({ ...this.view.state, passed: [...this.view.state.passed, params.passed as never] }, this.view.facts)
-    return this.view as T
-  }
-}
+class SetupSession extends SceneSession {}
 
-async function draw(width: number, height: number, view: OnboardingView | undefined, opts: { store?: ReturnType<typeof memoryStore> } = {}) {
-  const session = new SetupSession(view ?? atDone())
-  // Where a real install keeps it, so step 5 names the files as a person sees them.
+async function draw(width: number, height: number, opts: { store?: ReturnType<typeof memoryStore> } = {}) {
+  const session = new SetupSession()
   const store = opts.store ?? { ...memoryStore(), path: join(homedir(), ".config", "candle", "harness", "layouts.toml") }
-  const s = await testRender(<App session={session} onQuit={() => {}} now={() => CLOCK} tickMs={0} layouts={store} {...(view ? { onboarding: { straightIn: false, asked: false } } : {})} />, { width, height, exitOnCtrlC: false })
+  const s = await testRender(<App session={session} onQuit={() => {}} now={() => CLOCK} tickMs={0} layouts={store} />, { width, height, exitOnCtrlC: false })
   setup = s
   const push = async (topic: string, data: unknown) => {
     await act(async () => session.push(topic, data, true))
     await s.renderOnce()
   }
   await s.renderOnce()
-  await push("status", { agents: [AGENT], activeAgent: "agent-a", mode: "live", paused: false })
+  await push("status", { agents: [AGENT], activeAgent: "agent-a", paused: false })
   await push("engine", ENGINES)
   await push("autonomy", AUTONOMY)
   await push("portfolio", PORTFOLIO)
-  if (view) await push("onboarding", view)
   await settle(s)
   return { s, session, store }
 }
@@ -149,9 +114,10 @@ const SIZES = [
 
 const asked = (session: SetupSession, method: string) => session.requests.filter((r) => r.method === method).map((r) => r.params)
 
-test("setup's step 4 opens the tour over the real Trade tab, and → walks its six stops, one lit at a time, at three sizes", async () => {
+test("the tour opens over the main tab, and → walks its six stops, one lit at a time, at three sizes", async () => {
   for (const [w, h] of SIZES) {
-    const { s, session } = await draw(w, h, atTour())
+    const { s, session } = await draw(w, h)
+    await press(s, "ctrl-k", "t", "o", "u", "r", "enter")
     for (const [i, stop] of TOUR_STOPS.entries()) {
       const frame = s.captureCharFrame()
       expect(frame).toContain(`${i + 1} of 6 · ${stop.title}`)
@@ -159,18 +125,15 @@ test("setup's step 4 opens the tour over the real Trade tab, and → walks its s
       await compare(`tour-${w}x${h}-${i + 1}-${stop.id}`, s)
       await press(s, "right")
     }
-    // Past the last stop it ends, and the step is gone past: where to start is next.
-    expect(asked(session, "onboarding.set")).toEqual([{ passed: "tour" }])
-    // The card was drawn, never proposed: nothing went to the core but onboarding's own calls and the topics.
     expect(session.requests.some((r) => r.method.startsWith("cards.") || r.method === "agent.send")).toBe(false)
-    expect(s.captureCharFrame()).toContain("Where do you want to start?")
     await act(async () => s.dispose())
     setup = undefined
   }
 })
 
 test("the card stop draws a card with its keys, marked as the tour's; ← goes back, a letter does nothing, Esc ends the tour", async () => {
-  const { s, session } = await draw(120, 30, atTour())
+  const { s } = await draw(120, 30)
+  await press(s, "ctrl-k", "t", "o", "u", "r", "enter")
   await press(s, "right", "right")
   let frame = s.captureCharFrame()
   expect(frame).toContain("BUY $5.00 of JUP")
@@ -181,79 +144,13 @@ test("the card stop draws a card with its keys, marked as the tour's; ← goes b
   await press(s, "x")
   frame = s.captureCharFrame()
   expect(frame).toContain("2 of 6 · Positions")
-  expect(asked(session, "onboarding.set")).toEqual([])
   await press(s, "escape")
-  expect(asked(session, "onboarding.set")).toEqual([{ passed: "tour" }])
-  expect(s.captureCharFrame()).toContain("Where do you want to start?")
-})
-
-test("where to start: Trade or Cockpit, every tab on, the files; Cockpit opens the Candle Harness on it and is kept for next time", async () => {
-  for (const [w, h] of SIZES) {
-    const { s } = await draw(w, h, atStart())
-    const frame = s.captureCharFrame()
-    expect(frame).toContain("Where do you want to start?")
-    expect(frame).toContain("5 of your 10 tabs are on.")
-    expect(frame).toContain("layouts.toml")
-    await compare(`onboarding-${w}x${h}-start`, s)
-    await act(async () => s.dispose())
-    setup = undefined
-  }
-  // At 160 wide, so the Cockpit isn't collapsed and its Feed shows.
-  const { s, session, store } = await draw(160, 45, atStart())
-  await press(s, "down", "enter")
-  expect(asked(session, "onboarding.set")).toEqual([{ passed: "start" }])
-  expect(store.opensOn()).toBe("Cockpit")
-  // The Candle Harness, on the Cockpit: its feed beside the agent.
-  const frame = s.captureCharFrame()
-  expect(frame).not.toContain("Where do you want to start?")
-  expect(frame).toContain("Feed")
-  await act(async () => s.dispose())
-  setup = undefined
-  // A later start opens on it, with no setup.
-  const again = await draw(160, 45, undefined, { store })
-  expect(again.s.captureCharFrame()).toContain("Feed")
-})
-
-test("a layouts.toml with a tab ticked off says how many are on; one that names neither Trade nor Cockpit offers its first tab", async () => {
-  const shown = memoryStore(['[[tabs]]', 'name = "Trade"', 'layout = "Agent-first"', "", "[[tabs]]", 'name = "Cockpit"', 'layout = "Cockpit"', "shown = false"].join("\n"))
-  let d = await draw(120, 30, atStart(), { store: shown })
-  let frame = d.s.captureCharFrame()
-  expect(frame).toMatch(/1 of your \d+ tabs are on\./)
-  expect(frame).toContain("Trade")
-  expect(frame).not.toContain("feed, signals and the token")
-  await act(async () => d.s.dispose())
-  const own = memoryStore(['[[tabs]]', 'name = "Desk"', 'layout = "Agent-first"'].join("\n"))
-  d = await draw(120, 30, atStart(), { store: own })
-  frame = d.s.captureCharFrame()
-  expect(frame).toContain("Open the Candle Harness")
-  expect(frame).toContain("on Desk, your first tab")
-  await press(d.s, "enter")
-  expect(own.opensOn()).toBe("Desk")
-})
-
-test("the welcome after setup says what was set up, then Try: and the one risk notice; a later start has the plain welcome", async () => {
-  for (const [w, h] of SIZES) {
-    const { s } = await draw(w, h, atDone())
-    const frame = s.captureCharFrame()
-    expect(frame).toContain("Set up, and ready")
-    expect(frame).toContain("Claude Code · sonnet")
-    expect(frame).toContain("main, asking every time")
-    expect(frame).toContain("Try:")
-    await compare(`welcome-${w}x${h}-after-setup`, s)
-    await act(async () => s.dispose())
-    setup = undefined
-  }
-  const { s } = await draw(120, 30, undefined)
-  const frame = s.captureCharFrame()
-  expect(frame).not.toContain("Set up, and ready")
-  expect(frame).toContain("Try:")
-  expect(frame).toContain("Nothing here is financial advice.")
+  expect(s.captureCharFrame()).not.toContain("2 of 6 · Positions")
 })
 
 test("the palette's row runs the tour again, on the first tab with the agent pane; ending it asks nothing of setup", async () => {
-  const { s, session } = await draw(120, 30, undefined)
-  // From the P&L tab: the tour moves to Trade, so every stop is on screen.
-  await act(async () => s.mockInput.pressKey("5", { ctrl: false }))
+  const { s, session } = await draw(120, 30)
+  await press(s, "up", "2")
   await press(s, "ctrl-k", "t", "o", "u", "r", "enter")
   const frame = s.captureCharFrame()
   expect(frame).toContain("1 of 6 · Your agent")

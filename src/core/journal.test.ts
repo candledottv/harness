@@ -77,11 +77,16 @@ describe("Journal", () => {
     await journal.close()
   })
 
-  test("a row with no mode is refused: every row says paper or live", async () => {
+  test("every row written carries live mode even if callers omit it or pass a legacy mode", async () => {
     const journal = await openJournal(await freshPath())
-    await expect(journal.append({ type: "paper.call" } as never)).rejects.toThrow(/paper or live/)
-    await expect(journal.append({ type: "x", mode: "sim" as never })).rejects.toThrow(/paper or live/)
-    await journal.close()
+    try {
+      const a = await journal.append({ type: "card.created" } as never)
+      const b = await journal.append({ type: "x", mode: "sim" as never })
+      expect(a.mode).toBe("live")
+      expect(b.mode).toBe("live")
+    } finally {
+      await journal.close()
+    }
   })
 
   test("an error carrying an agent key is written with the redaction marker, never the key", async () => {
@@ -89,12 +94,15 @@ describe("Journal", () => {
     const redactor = new Redactor()
     redactor.add(FAKE_KEY)
     const journal = await openJournal(path, { redactor })
-    await journal.append({ type: "operation.failed", error: `upstream 500: key ${FAKE_KEY} rejected`, mode: "paper" })
-    await journal.close()
+    try {
+      await journal.append({ type: "operation.failed", error: `upstream 500: key ${FAKE_KEY} rejected` })
+    } finally {
+      await journal.close()
+    }
     const text = await readFile(path, "utf8")
     expect(text).not.toContain(FAKE_KEY)
     expect(text).toContain(REDACTED)
-    expect(JSON.parse(text.trim()).mode).toBe("paper")
+    expect(JSON.parse(text.trim()).mode).toBe("live")
   })
 
   test("an agent key is redacted in every field of a row, nested ones and field names that hold keys included", async () => {

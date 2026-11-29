@@ -317,7 +317,7 @@ describe("candle-harness cards", () => {
     expect(words.text()).toMatch(new RegExp(`^${card.cardId}  trade  momentum  .*MOON.*  ·  waiting for a press in the Candle Harness, until \\d\\d:\\d\\d:\\d\\d\\n$`))
     const json = io()
     expect(await cardsCommand(["--json", card.cardId], json.io, envOf(c))).toBe(EXIT.done)
-    expect((JSON.parse(json.text()) as { cards: unknown[] }).cards).toEqual([expect.objectContaining({ cardId: card.cardId, state: "waiting", final: false, proposedBy: "momentum", mode: "live" })])
+    expect((JSON.parse(json.text()) as { cards: unknown[] }).cards).toEqual([expect.objectContaining({ cardId: card.cardId, state: "waiting", final: false, proposedBy: "momentum" })])
     expect(c.core.cards.get(card.cardId)!.state).toBe("awaiting_approval")
     expect(trades(c)).toHaveLength(0)
     const missing = io()

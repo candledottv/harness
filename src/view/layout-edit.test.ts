@@ -116,16 +116,16 @@ describe("the tab set", () => {
     const f = parseLayouts("")
     const off = tabShownIn(f, "Research", false)
     if ("refused" in off) throw new Error(off.refused)
-    expect(off.tabs.map((t) => t.name)).toEqual(["Trade", "Cockpit", "Bots", "Build"])
-    expect(off.hidden).toContainEqual({ tab: { name: "Research", layout: "Research" }, at: 2 })
+    expect(off.tabs.map((t) => t.name)).toEqual(["Build", "Live"])
+    expect(off.hidden).toContainEqual({ tab: { name: "Research", layout: "Research" }, at: 0 })
     const back = tabShownIn(off, "Research", true)
     if ("refused" in back) throw new Error(back.refused)
     expect(back.tabs).toEqual(f.tabs)
     expect(allTabs(back)).toEqual(allTabs(f))
-    // One a fresh install has ticked off comes on where it sits among the known tabs: Signals after the Cockpit.
+    // One a fresh install has ticked off comes on where it sits among the known tabs: Signals after Live.
     const signals = tabShownIn(f, "Signals", true)
     if ("refused" in signals) throw new Error(signals.refused)
-    expect(signals.tabs.map((t) => t.name)).toEqual(["Trade", "Cockpit", "Signals", "Research", "Bots", "Build"])
+    expect(signals.tabs.map((t) => t.name)).toEqual(["Research", "Build", "Live", "Signals"])
     expect(tabShownIn(f, "Nope", false)).toEqual({ refused: "There's no tab called Nope." })
     const one = parseLayouts('tabs = [{ name = "Trade", layout = "Agent-first" }]\n')
     expect(tabShownIn(one, "Trade", false)).toEqual({ refused: "Trade is the only tab shown, and one always is: tick another on first." })
@@ -140,6 +140,6 @@ describe("the tab set", () => {
       if ("refused" in next) throw new Error(next.refused)
       f = next
     }
-    expect(f.tabs).toHaveLength(8)
+    expect(f.tabs).toHaveLength(6)
   })
 })

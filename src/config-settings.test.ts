@@ -55,8 +55,6 @@ describe("the settings table", () => {
     const words = (key: string) => SETTINGS.find((s) => s.key === key)!
     expect(words("agents.<name>.wallet").words).toContain("a trade on the other chain pays as if none were set: from the embedded wallet there where the key may pay from it, else from its only TEE wallet there.")
     expect(words("agents.<name>.wallet.hood").default).toBe("the embedded wallet, when the agent's key may pay from it; else its only Hood TEE wallet")
-    expect(words("mode").words).toContain("a run of setup again keeps the mode you're on")
-    expect(words("mode").words).toContain("ends live unless you picked paper during it")
   })
 
   test("each setting is listed once, with a type, a default, words and an example", () => {
@@ -117,7 +115,7 @@ describe("the settings table", () => {
       expect(`${s.key}: ${same ? "same" : `${s.default} in the table, ${JSON.stringify(value)} read`}`).toBe(`${s.key}: same`)
       checked.push(s.key)
     }
-    expect(checked).toEqual(expect.arrayContaining(["mode", "engine.stepCap", "pnl.window", "skills.from", "hacc.enabled", "trade.spendAsset"]))
+    expect(checked).toEqual(expect.arrayContaining(["engine.stepCap", "pnl.window", "skills.from", "hacc.enabled", "trade.spendAsset"]))
   })
 
   test("each reader's tables are read from it", () => {
@@ -128,8 +126,8 @@ describe("the settings table", () => {
     expect(keysIn("layouts.toml", "tabs[]")).toEqual(["name", "layout", "shown"])
     expect(keysIn("wallets.toml", "groups.<group>")).toEqual(["prefix", "wallets"])
     expect(keysIn("triggers.toml", "")).toEqual(["triggers"])
-    expect(keysIn("triggers.toml", "triggers.<name>")).toEqual(["agent", "line", "expansion", "on", "again", "cooldown", "mode", "chain"])
+    expect(keysIn("triggers.toml", "triggers.<name>")).toEqual(["agent", "line", "expansion", "on", "again", "cooldown", "chain"])
     expect(keysIn("bots.toml", "")).toEqual(["bots"])
-    expect(keysIn("bots.toml", "bots.<name>")).toEqual(["agent", "wallet", "mode", "state", "maxSlippageBps", "definition", "kind", "folder", "command", "perTradeUsd", "perDayUsd", "maxOpen"])
+    expect(keysIn("bots.toml", "bots.<name>")).toEqual(["agent", "wallet", "state", "maxSlippageBps", "definition", "kind", "folder", "command", "perTradeUsd", "perDayUsd", "maxOpen"])
   })
 })

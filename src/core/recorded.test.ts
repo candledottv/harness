@@ -11,7 +11,6 @@ import fixture from "../../test/fixtures/candle-tools.json"
 import { parseExecutionStatus } from "./agent-status"
 import { joinTee, parseProfileWallets } from "./agent-wallets"
 import { CandleMcpPool, candleConfigDir, type ToolOutcome } from "./candle-mcp"
-import { resultWasPaper } from "./classify"
 import { holdingFrom } from "./portfolio-wallets"
 import { outcomeOf } from "./execute"
 import { Markets } from "./markets"
@@ -53,11 +52,10 @@ describe("the core reads the real answers", () => {
     expect(denied.wallets.solana).toBe(FAKE_WALLET)
   })
 
-  test("a paper buy's answer is a success, marked paper", () => {
+  test("a paper buy's recorded answer still parses as an ok outcome", () => {
     const { outcome } = recorded("cli-agent-a-candle_trade-paper-buy")
     expect(outcome.kind).toBe("ok")
-    expect(resultWasPaper((outcome as { result: unknown }).result)).toBe(true)
-    expect(outcomeOf("trade", outcome)).toMatchObject({ state: "succeeded", paper: true })
+    expect(outcomeOf("trade", outcome)).toMatchObject({ state: "succeeded" })
   })
 
   test("a paper trade is never found by its id: paper writes no ledger row (docs.candle.tv/developers/agent-trading, Paper mode)", async () => {

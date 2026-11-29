@@ -12,8 +12,6 @@
 // floor of its own in the same words, so nothing meaningless runs. The entry sources a bot can't run, and a
 // ladder, are read only as far as Hacc's required fields: their other fields are left for Hacc to check when
 // they're replayed.
-import { createHash } from "node:crypto"
-import { canonicalJson } from "./canonical-json"
 import type { TapeFilters, TriggerWhen } from "./trigger-grammar"
 
 export const CHAINS = ["solana", "hood", "any"] as const
@@ -420,12 +418,12 @@ const HAS_DIRECTION: readonly EntryPattern[] = ["large_move", "deployer", "intra
 const BACKTEST_ONLY = "so this can be backtested, not run"
 
 const SOURCE_WHY: Record<Exclude<EntrySource, "pattern">, string> = {
-  trade_signal: `Hacc has no live read of its trade signals yet, ${BACKTEST_ONLY}.`,
-  conviction: `Hacc has no live read of its conviction scores yet, ${BACKTEST_ONLY}.`,
-  manual: `A manual desk is Hacc's lab's own, ${BACKTEST_ONLY}.`,
-  levels: `A bot enters on Hacc's tape, ${BACKTEST_ONLY}. A trigger on a price level does this live.`,
-  launch_fingerprint: `Hacc has no live read of launch fingerprints, ${BACKTEST_ONLY}.`,
-  schedule: `A bot enters on Hacc's tape, ${BACKTEST_ONLY}. A trigger on a schedule does this live.`,
+  trade_signal: `Candle Intelligence has no live read of its trade signals yet, ${BACKTEST_ONLY}.`,
+  conviction: `Candle Intelligence has no live read of its conviction scores yet, ${BACKTEST_ONLY}.`,
+  manual: `A manual desk is Candle Intelligence's lab's own, ${BACKTEST_ONLY}.`,
+  levels: `A bot enters on Candle Intelligence's tape, ${BACKTEST_ONLY}. A trigger on a price level does this live.`,
+  launch_fingerprint: `Candle Intelligence has no live read of launch fingerprints, ${BACKTEST_ONLY}.`,
+  schedule: `A bot enters on Candle Intelligence's tape, ${BACKTEST_ONLY}. A trigger on a schedule does this live.`,
 }
 
 /**
@@ -451,23 +449,23 @@ export function liveMarks(d: Definition): LiveMark[] {
     for (const k of ["groups", "groups_all"] as const) {
       if (f[k] === undefined) continue
       if (ONE_WALLET.includes(pattern)) run(at(k))
-      else refuse(at(k), `A ${pattern} signal's wallets carry no groups on Hacc's tape, so ${k} can't be checked live, ${BACKTEST_ONLY}.`)
+      else refuse(at(k), `A ${pattern} signal's wallets carry no groups on Candle Intelligence's tape, so ${k} can't be checked live, ${BACKTEST_ONLY}.`)
     }
-    if (f.min_group_wallets !== undefined) refuse(at("min_group_wallets"), `Hacc's tape doesn't say how many of a group's wallets are in a signal, so min_group_wallets can't be checked live, ${BACKTEST_ONLY}.`)
+    if (f.min_group_wallets !== undefined) refuse(at("min_group_wallets"), `Candle Intelligence's tape doesn't say how many of a group's wallets are in a signal, so min_group_wallets can't be checked live, ${BACKTEST_ONLY}.`)
     if (f.min_usd !== undefined) {
       if (HAS_USD.includes(pattern)) run(at("min_usd"))
-      else refuse(at("min_usd"), `A ${pattern} signal carries no dollar size on Hacc's tape, so min_usd can't be checked live, ${BACKTEST_ONLY}.`)
+      else refuse(at("min_usd"), `A ${pattern} signal carries no dollar size on Candle Intelligence's tape, so min_usd can't be checked live, ${BACKTEST_ONLY}.`)
     }
     if (f.direction !== undefined) {
       if (HAS_DIRECTION.includes(pattern)) run(at("direction"))
-      else refuse(at("direction"), `A ${pattern} signal doesn't say which way the tokens moved on Hacc's tape, so direction can't be checked live, ${BACKTEST_ONLY}.`)
+      else refuse(at("direction"), `A ${pattern} signal doesn't say which way the tokens moved on Candle Intelligence's tape, so direction can't be checked live, ${BACKTEST_ONLY}.`)
     }
-    if (f.min_score_1h !== undefined) refuse(at("min_score_1h"), `Hacc's tape carries no score, so min_score_1h can't be checked live, ${BACKTEST_ONLY}.`)
+    if (f.min_score_1h !== undefined) refuse(at("min_score_1h"), `Candle Intelligence's tape carries no score, so min_score_1h can't be checked live, ${BACKTEST_ONLY}.`)
   }
   const x = d.exit ?? {}
   for (const k of ["take_profit_pct", "stop_loss_pct", "max_hold_hours", "trailing"] as const) if (x[k] !== undefined) run(`exit.${k}`)
-  if (x.exit_on_signal === true) refuse("exit.exit_on_signal", `Hacc's replay hasn't shown what this exits on, ${BACKTEST_ONLY}.`)
-  if (x.ladder !== undefined) refuse("exit.ladder", `Hacc hasn't documented how a ladder sells, ${BACKTEST_ONLY}.`)
+  if (x.exit_on_signal === true) refuse("exit.exit_on_signal", `Candle Intelligence's replay hasn't shown what this exits on, ${BACKTEST_ONLY}.`)
+  if (x.ladder !== undefined) refuse("exit.ladder", `Candle Intelligence hasn't documented how a ladder sells, ${BACKTEST_ONLY}.`)
   for (const k of ["usd_per_trade", "max_concurrent", "base_usd", "max_usd"] as const) if (d.sizing[k] !== undefined) run(`sizing.${k}`)
   d.sizing.rules?.forEach((r, i) => {
     const unread = Object.keys(r.when).filter((f) => f !== "mcap_at_entry")
@@ -489,20 +487,8 @@ export interface BotRunSettings {
   agent: string
   /** The paying wallet's address, or `embedded`. */
   wallet: string
-  mode: "paper" | "live"
   /** Its own slippage bound, where it has one; the route's default otherwise. */
   maxSlippageBps?: number
-}
-
-/**
- * The hash a bot is approved as: canonical JSON of the definition and its run settings. A field written in
- * another order, or a number written another way, hashes the same; anything that changes what the bot does
- * doesn't. Its name isn't in it: renaming a bot changes nothing it does.
- */
-export function botHash(d: Definition, run: BotRunSettings): string {
-  return createHash("sha256")
-    .update(canonicalJson({ definition: d, agent: run.agent, wallet: run.wallet, mode: run.mode, maxSlippageBps: run.maxSlippageBps ?? null }), "utf8")
-    .digest("hex")
 }
 
 // ---- A tape trigger, promoted ----
@@ -514,9 +500,9 @@ export type EntryRead = { ok: true; chain: DefinitionChain; entry: PatternEntry 
  * sizing are the bot's own, asked for when it's proposed. A trigger with no chain watches both, so its bot does.
  */
 export function entryFromTape(when: TriggerWhen): EntryRead {
-  if (when.kind !== "tape") return { ok: false, message: "Only a trigger on Hacc's tape can become a bot: a bot enters on the tape's signals." }
+  if (when.kind !== "tape") return { ok: false, message: "Only a trigger on Candle Intelligence's tape can become a bot: a bot enters on the tape's signals." }
   if (!(ENTRY_PATTERNS as readonly string[]).includes(when.pattern)) {
-    return { ok: false, message: `Hacc's lab doesn't enter on ${when.pattern} signals, so this trigger can't become a bot. It can stay a trigger.` }
+    return { ok: false, message: `Candle Intelligence's lab doesn't enter on ${when.pattern} signals, so this trigger can't become a bot. It can stay a trigger.` }
   }
   const f: TapeFilters = when.filters
   const filters: Filters = {}

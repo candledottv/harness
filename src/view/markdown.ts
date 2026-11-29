@@ -4,7 +4,7 @@
 // style and rules dim (each style a theme's role), and tables as aligned columns, or as one block per row
 // when they're wider than the pane. Every address shows short (4…4), bright; the line under the reply
 // lists each in full with its source and a ⧉ chip. Pure, so a test can read it.
-import { addressSpellings } from "../engine/gate"
+import { addressSpellings } from "../shared/engines"
 import { shortAddress } from "./format"
 
 export type Style = "ink" | "hi" | "bold" | "head" | "dim" | "code" | "quote"

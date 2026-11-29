@@ -89,7 +89,7 @@ const text = (lines: readonly { segs: readonly { text: string }[] }[]) => lines.
 test("the Wallets pane's lines on two chains: Solana, then Hood, the embedded wallet under each in its own asset", () => {
   const p = hoodWallets(CLOCK - 3_000).portfolio
   for (const rows of [undefined, 4]) {
-    const t = text(walletLines(p, { mode: "live", now: CLOCK, width: 46, ...(rows ? { rows } : {}) }))
+    const t = text(walletLines(p, { now: CLOCK, width: 46, ...(rows ? { rows } : {}) }))
     expect(t.indexOf("Solana")).toBeLessThan(t.indexOf("Hood"))
     expect(t.slice(0, t.indexOf("Hood"))).not.toContain("ETH")
     expect(t.slice(t.indexOf("Hood"))).not.toMatch(/\bSOL\b/)
@@ -102,7 +102,7 @@ test("the Wallets pane's lines on two chains: Solana, then Hood, the embedded wa
 })
 
 test("Positions' lines on two chains: a heading per chain over its holdings", () => {
-  const t = text(positionLines(hoodWallets(CLOCK - 3_000).portfolio, { mode: "live", now: CLOCK, width: 46, market: undefined }))
+  const t = text(positionLines(hoodWallets(CLOCK - 3_000).portfolio, { now: CLOCK, width: 46, market: undefined }))
   expect(t.split("\n").slice(0, 5)).toEqual(["Solana", "embedded wallet · agent-a, agent-b", expect.stringContaining("JUPF"), expect.stringContaining("LUMEN"), "Hood"])
   expect(t.slice(t.indexOf("Hood"))).toMatch(/KITE[\s\S]*bot-1-h · TEE wallet[\s\S]*MOON/)
 })
@@ -110,8 +110,8 @@ test("Positions' lines on two chains: a heading per chain over its holdings", ()
 test("on one chain, neither pane draws a heading", () => {
   const p = hoodWallets(CLOCK - 3_000).portfolio
   const solana = { ...p, wallets: p.wallets.filter((w) => w.chain === "solana") }
-  expect(text(walletLines(solana, { mode: "live", now: CLOCK, width: 46 }))).not.toContain("Solana")
-  expect(text(positionLines(solana, { mode: "live", now: CLOCK, width: 46, market: undefined }))).not.toContain("Solana")
+  expect(text(walletLines(solana, { now: CLOCK, width: 46 }))).not.toContain("Solana")
+  expect(text(positionLines(solana, { now: CLOCK, width: 46, market: undefined }))).not.toContain("Solana")
 })
 
 for (const [width, height] of SIZES) {

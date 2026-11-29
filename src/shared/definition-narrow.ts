@@ -13,7 +13,7 @@
 //     a card: it would turn every entry into a buy and a sell;
 //   - the sizing: a smaller stake, fewer at once, a lower cap, and a skip rule added. Any other change to its
 //     rules is a new card;
-//   - the run settings: the same agent, wallet and mode, and a slippage bound tightened no further than the
+//   - the run settings: the same agent and wallet, and a slippage bound tightened no further than the
 //     route's default. A bound under the default binds its sells too, which may then not fill, so that's a card.
 import { canonicalJson } from "./canonical-json"
 import type { BotRunSettings, Definition, Exit, Filters, Sizing } from "./definition"
@@ -69,7 +69,6 @@ export function narrowing(was: BotShape, now: BotShape, defaultSlippageBps: numb
 function runSettings(was: BotRunSettings, now: BotRunSettings, fallback: number, what: string[]): void {
   if (now.agent !== was.agent) throw new Wider("a bot keeps its agent: one for another agent is a new bot")
   if (now.wallet !== was.wallet) throw new Wider("a bot keeps the wallet it pays from: another wallet is a new card")
-  if (now.mode !== was.mode) throw new Wider(now.mode === "live" ? "taking a bot live is a new card" : "a bot keeps its mode: pause it, or ask for a paper bot of its own")
   const a = was.maxSlippageBps ?? fallback
   const b = now.maxSlippageBps ?? fallback
   if (b > a) throw new Wider(`a slippage bound of ${pct(b / 100)} is looser than its ${pct(a / 100)}`)
@@ -160,7 +159,7 @@ function filters(was: Filters, now: Filters, what: string[]): void {
   higher(was.min_group_wallets, now.min_group_wallets, "at least", (n) => `${n} of a group's wallets`, what)
   anyOf(was.groups, now.groups, "groups", what)
   allOf(was.groups_all, now.groups_all, "groups to match all of", what)
-  anyOf(was.wallet_ids, now.wallet_ids, "Hacc wallets", what)
+  anyOf(was.wallet_ids, now.wallet_ids, "Candle Intelligence wallets", what)
   anyOf(was.venues, now.venues, "venues", what)
   allOf(was.exclude_venues, now.exclude_venues, "venues left out", what)
   if (now.direction !== was.direction) {
@@ -246,7 +245,6 @@ export function changes(was: BotShape, now: BotShape, defaultSlippageBps: number
     if (a === b) return
     out.push(b === undefined ? `${label} ${show(a!)}, dropped` : a === undefined ? `${label} ${show(b)}, added` : `${label} ${show(b)}, from ${show(a)}`)
   }
-  if (now.run.mode !== was.run.mode) out.push(now.run.mode === "live" ? "live, from paper" : "paper, from live")
   if (now.run.wallet !== was.run.wallet) out.push("another wallet pays")
   const sa = was.run.maxSlippageBps ?? defaultSlippageBps
   const sb = now.run.maxSlippageBps ?? defaultSlippageBps

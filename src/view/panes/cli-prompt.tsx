@@ -7,7 +7,7 @@
 //     Closing drops its screen: no scrollback, no copy. A step's next steps are chips on that line too
 //     (on the card alone, behind the pane, nobody saw them): a click closes the pane and puts the
 //     command on the input line.
-import { asSentence } from "../../core/pane-plan"
+import { asSentence } from "../../shared/refusals"
 import type { PaneNextStep } from "../store"
 import { shortAddress } from "../format"
 import type { Rect } from "../layout"

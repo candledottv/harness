@@ -4,11 +4,9 @@
 // `name N…` asks for the new names, one start changed for all (`bot-` → `grid-`) or each typed. They go
 // to the core as one `wallets.name`, which checks every name before anything runs and sends Candle's to
 // the prompt pane as one `tee rename --pairs-from`, its dry run first. Pure, so keys and tests read it.
-import type { AutonomyWallet } from "../core/autonomy"
-import type { PortfolioView } from "../core/portfolio-view"
-import { viewName } from "../core/portfolio-view"
-import { groupsOf, type WalletGroup } from "../core/wallet-groups"
-import { addressKey, fold, type WalletNameEntry } from "../core/wallet-names"
+import { type AutonomyWallet, type PortfolioView, viewName } from "../shared/wallets-view"
+import { groupsOf, type WalletGroup } from "../shared/wallet-groups"
+import { addressKey, fold, type WalletNameEntry } from "../shared/wallet-names"
 import { groupedWallets, NO_GROUP } from "./wallet-list"
 
 type W = PortfolioView["wallets"][number]

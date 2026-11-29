@@ -4,7 +4,7 @@ import { describe, expect, test } from "bun:test"
 import type { AutonomyTopic } from "../core/autonomy"
 import type { LimitLine } from "../core/limits"
 import { type AgentLimits, bindsFirst, dayCapsFirst, detailRows, limitRows, parseFigure, uncappedLines } from "./approvals"
-import { type Effect, INITIAL_UI, type Key, SETTINGS, step, type UiAction, type UiContext, type UiState } from "./keys"
+import { type Effect, INITIAL_UI, type Key, SAFETY_MENU, step, type UiAction, type UiContext, type UiState } from "./keys"
 import { approvalsDetail, listRowSegs } from "./panes/approvals"
 import { textOf } from "./panes/lines"
 
@@ -31,7 +31,7 @@ const LIMITS: AgentLimits[] = [
 ]
 
 function ctx(over: Partial<UiContext> = {}): UiContext {
-  return { cards: [], seenAt: {}, mode: "live", agents: ["agent-a", "agent-b"], activeAgent: "agent-a", commands: { agents: ["agent-a", "agent-b"], knownTokens: new Map() }, autonomy: AUTONOMY, limits: LIMITS, ...over }
+  return { cards: [], seenAt: {}, agents: ["agent-a", "agent-b"], activeAgent: "agent-a", commands: { agents: ["agent-a", "agent-b"], knownTokens: new Map() }, autonomy: AUTONOMY, limits: LIMITS, ...over }
 }
 
 function run(actions: UiAction[], c: UiContext = ctx(), start: UiState = INITIAL_UI): { state: UiState; effects: Effect[] } {
@@ -46,11 +46,11 @@ function run(actions: UiAction[], c: UiContext = ctx(), start: UiState = INITIAL
 }
 const key = (name: string, extra: Partial<Key> = {}): UiAction => ({ type: "key", key: { name, sequence: name.length === 1 ? name : undefined, ...extra }, now: 0 })
 const type = (text: string): UiAction[] => [...text].map((ch) => key(ch, { sequence: ch }))
-const open: UiAction = { type: "pickSettings", index: SETTINGS.findIndex((r) => r.id === "approvals"), now: 0 }
+const open: UiAction = { type: "pickSafety", index: SAFETY_MENU.findIndex((r) => r.id === "approvals"), now: 0 }
 
 describe("opening it", () => {
-  test("settings ▾ has an approvals row, which opens the menu on the first wallet", () => {
-    expect(run([{ type: "clickSettings", now: 0 }, open]).state.overlay).toEqual({ kind: "approvals", wallet: 0, side: "wallets", row: 0 })
+  test("key & safety ▾ has an approvals row, which opens the menu on the first wallet", () => {
+    expect(run([{ type: "clickSafety", now: 0 }, open]).state.overlay).toEqual({ kind: "approvals", wallet: 0, side: "wallets", row: 0 })
   })
 
   test("the palette has a row for it", () => {

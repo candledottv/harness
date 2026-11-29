@@ -16,19 +16,16 @@
 // kept or discarded with chips under the agent's reply; a tab change, and a theme the agent made (used at
 // once), have an undo there. Without the agent pane on the tab, the chips sit on the tab bar.
 // The person's click is told to the core, for Activity.
-import { runOn } from "../engine/tools"
-import type { OnboardingView } from "../setup/onboarding"
-import { agentNameOf, codeFrom, fieldTakes, fieldValue, fundWallet, HARNESS_SIGN_INS, keyArgv, type ObAction, type ObContext, type ObLocal, obPaneRect, OnboardingScreen, SCREEN_STEPS, stepRows, stepRect } from "./onboarding"
+import { ENGINE_LABELS, type EngineId, type EngineModel, PRESET_LABELS, runOn } from "../shared/engines"
+import { HARNESS_SIGN_INS, type OnboardingView, validateKeyPaste } from "../shared/onboarding"
+import { codeFrom, fieldTakes, fieldValue, type ObAction, type ObContext, type ObLocal, obPaneRect, OnboardingScreen, SCREEN_STEPS, stepRows, stepRect } from "./onboarding"
 import { parseFigure } from "./approvals"
-import { freshTeeStep } from "../core/owner-rows"
 import type { OnboardingOpen } from "./run"
 import { memoryRows } from "./panes/memory"
 import type { KeyEvent, PasteEvent } from "@opentui/core"
 import { useKeyboard, usePaste, useRenderer, useTerminalDimensions } from "@opentui/react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import type { CoreEventParams } from "../core/client"
-import { PRESET_LABELS } from "../engine/preset"
-import { ENGINE_LABELS, type EngineId, type EngineModel } from "../engine/engine"
+import type { AwaySummary, CoreEventParams, JournalKind } from "../shared/view-topics"
 import { type Aliases, NO_ALIASES, parseAliases } from "../shared/aliases"
 import { doneWords, judge, requestOf, type RunningChain, startedFrom, stopWords } from "../shared/chain"
 import type { Command } from "../shared/commands"
@@ -41,7 +38,7 @@ import { activityTape, paneLines, tokenShown } from "./panes/registry"
 import { InputLine, MessageLine, messageRows } from "./input-line"
 import { AGENT_FIRST, BUILD_ALONE, shownOf, type Gap, gapFor, type Layout, NO_GAP, onScreen as panesOnScreen, type PaneId, type PaneNav, panesOf, paneNav, place, type Rect, roomy } from "./layout"
 import { isTokenPane, type TokenPane } from "../shared/panes"
-import { type Pin, pinPane } from "../core/view-state"
+import { type Pin, pinPane } from "../shared/view-state"
 import { feedBuckets, feedPanesLeftOut } from "./panes/feed"
 import { researchParts } from "./panes/research"
 import { type PnlSpan, pnlWindowWords } from "./panes/pnl"
@@ -50,7 +47,7 @@ import { closed as closedPane, dragged, type LayoutOp, moved, opened, resized, t
 import type { LayoutInfo } from "./layout-menu"
 import { allLayouts, allTabs, type HiddenTab, isPreset, layoutNamed, layoutOf as treeLayout, type LayoutsFile, layoutsText, parseLayouts, PRESETS, rootText, type Tab, tabShows, treeOf } from "./layouts-file"
 import { newPanes, presetOf, withNewPane } from "./new-panes"
-import { type Adjusted, type LayoutStore, memoryStore } from "./layouts-store"
+import { type Adjusted, type LayoutStore, memoryStore, rpcLayoutStore } from "./layouts-store"
 import { type Edge, type PaneEdges, setPanePadding } from "./panes/pane"
 import type { PaneSpawner } from "./pane-process"
 import type { Popper } from "./popout"
@@ -65,31 +62,29 @@ import { EmbeddedTerminal } from "./embedded-terminal"
 import { BuildCardOverlay, buildCardRows, PaneOverlay } from "./pane-overlay"
 import { cardLines } from "./panes/card"
 import { journalContext, readJournalRows, useJournal } from "./journal-feed"
-import type { JournalKind } from "../core/journal-query"
+
 import { copiedMessage, makeCopier } from "./clipboard"
 import { chainChipLabel, chainInForce, chainsInUse, signalsFold } from "./chain-filter"
 import type { ChainSlug } from "../shared/chains"
 import { StatusBar, staleCoreVersion } from "./status-bar"
-import { VERSION } from "../version"
+import { VERSION } from "../shared/version"
 import { applyEvent, type CoreView, EMPTY_VIEW, lostCore, namesOnTwoChains, openCards, paneNext, paneWords, unanswered, type ViewOperation } from "./store"
 import { settingsColumn, type TabOffer, Tabs } from "./tabs"
 import { type AgentPreview, planView, type ViewPlan } from "./view-tool"
 import { C, fit as fitText, money, type TerminalColours } from "./theme"
 import { walletWords } from "./approvals"
-import { paperRefusal } from "./format"
 import { runnableCards, type TriggersAct } from "./triggers-view"
 import { type BotLogHeld, botLogLines, parseBotRef } from "./bots-view"
 
 /** The Triggers overlay's chips that act on the picked trigger; any other chip there puts its line on the input line. */
 const TRIGGERS_ACTS: ReadonlySet<string> = new Set(["toggle", "remove", "removeYes", "removeNo", "ask", "keepAwake", "list", "planBuy"])
-import type { ThemeStore } from "./themes"
+import { rpcThemeStore, type ThemeStore } from "./themes"
 import { useTheme } from "./use-theme"
 import { TourOverlay } from "./tour"
 import { engineChipText } from "./engine-chip"
 import { resentWords, type SetUpSummary } from "./panes/agent"
-import { homedir } from "node:os"
-import { dirname, join as joinPath } from "node:path"
-import type { AwaySummary } from "../core/away"
+import type { WorkspaceSnapshot } from "../shared/workspace"
+
 import { AWAY_ASK, awayMaxScroll } from "./panes/away"
 import { CardStrip, inlineCards, requotable, stripLines, stripRows, TabBody } from "./trade-tab"
 import { liveGaps } from "./live-gaps"
@@ -140,6 +135,8 @@ export interface AppProps {
   terminal?: TerminalColours
   /** Opened for setting up: a fresh machine's `candle-harness`, or `candle-harness setup`. */
   onboarding?: OnboardingOpen
+  /** Pre-loaded workspace snapshot from Core's workspace.get (CLI/Web launcher). */
+  workspace?: WorkspaceSnapshot
   /** Reads the terminal's colours, when Terminal is picked. Without it, Terminal can't be drawn. */
   readTerminal?: () => Promise<TerminalColours | undefined>
   /** Each paste into the input line as the terminal delivered it, for checking long pastes arrive whole (CANDLE_HARNESS_PASTE_LOG); off unless set. Never the prompt pane's or setup's. */
@@ -236,23 +233,11 @@ const adjustedText = (adjusted: Record<string, Layout>): Record<string, Adjusted
 /** The other tabs that show the layout `name`, as saved: an edit to it from `tabName` would change them too. */
 /** Said under a setup step while a press waits on the core. A press that opens a pane says so until it opens. */
 const OB_WAIT_WORDS: Partial<Record<ObAction["kind"], string>> = {
-  welcome: "One moment…",
-  useProfile: "Using that account…",
-  signIn: "Opening the pane…",
-  engine: "Picking it…",
-  harness: "Opening the pane…",
-  continue: "Going on…",
-  stepBack: "Going back…",
-  vault: "One moment…",
-  securityKey: "Opening the pane…",
-  makeKey: "Opening the pane…",
-  revoke: "Revoking it…",
-  allowEmbedded: "Opening the pane…",
-  ownWallet: "Opening the pane…",
-  keepLimits: "Keeping the limits…",
-  approvals: "Keeping the approvals…",
-  later: "Going on…",
-  start: "Opening the Candle Harness…",
+  oauthStart: "Starting Candle sign-in…",
+  pasteKey: "Connecting live key…",
+  explore: "Opening 1 Research…",
+  harness: "Opening sign-in pane…",
+  engine: "Switching engine…",
 }
 
 function othersShowing(held: Held, tabName: string, name: string): string[] {
@@ -345,9 +330,35 @@ function staleCoreProps(session: Session, restart: (() => Promise<void>) | undef
   }
 }
 
-export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250, configChangedAt, spawnPane, spawnBuild, stopAfterMs = 1_000, layouts, configText, popOut, themes, terminal, readTerminal, onboarding, onPaste }: AppProps) {
+export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250, configChangedAt, spawnPane, spawnBuild, stopAfterMs = 1_000, layouts, configText, popOut, themes, terminal, readTerminal, onboarding, onPaste, workspace }: AppProps) {
+  const rpcLayouts = useMemo(
+    () =>
+      layouts
+        ? undefined
+        : rpcLayoutStore(
+            workspace?.layouts ?? { path: "layouts.toml", choices: {}, told: [], adjusted: {}, dismissedPanes: {} },
+            (params) => void session.request("workspace.save", params as Record<string, unknown>).catch(() => {}),
+          ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [layouts, session],
+  )
+  const rpcThemes = useMemo(
+    () =>
+      themes
+        ? undefined
+        : rpcThemeStore(
+            workspace?.theme ?? { dir: "themes", own: [], files: {} },
+            (params) => void session.request("workspace.save", params as Record<string, unknown>).catch(() => {}),
+            () => session.request<WorkspaceSnapshot>("workspace.get", {}).then((w) => w.theme),
+          ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [themes, session],
+  )
+  const activeThemes = themes ?? rpcThemes!
+  const workspaceRef = useRef<WorkspaceSnapshot | undefined>(workspace)
+  const effectiveConfigText = configText ?? (() => workspaceRef.current?.aliases.configText)
   // The theme goes on before the first frame.
-  const theme = useTheme({ store: themes, config: configText, terminal, readTerminal })
+  const theme = useTheme({ store: activeThemes, config: effectiveConfigText, terminal, readTerminal })
   const themeRef = useRef(theme)
   themeRef.current = theme
   const { width, height } = useTerminalDimensions()
@@ -362,7 +373,7 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
   const copier = useMemo(() => makeCopier(renderer), [renderer])
   useEffect(() => () => void copier.dispose(), [copier])
   const [view, setView] = useState<CoreView>(EMPTY_VIEW)
-  const [ui, setUi] = useState<UiState>(() => ({ ...INITIAL_UI, tab: openingTab(layouts) }))
+  const [ui, setUi] = useState<UiState>(() => ({ ...INITIAL_UI, tab: openingTab(layouts ?? rpcLayouts) }))
   const [clock, setClock] = useState(now())
   // The step always runs on the latest state, whatever React has drawn.
   const viewRef = useRef(view)
@@ -395,7 +406,7 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
   const agentRectRef = useRef(agentRectOf(AGENT_FIRST, bodyArea(width, height)))
 
   // The tabs and layouts: read once, again from the menu's reload, and written whole on an edit.
-  const store = useMemo(() => layouts ?? memoryStore(), [layouts])
+  const store = useMemo(() => layouts ?? rpcLayouts ?? memoryStore(), [layouts, rpcLayouts])
   const readHeld = (): Held => {
     const file = parseLayouts(store.read() ?? "", "layouts.toml")
     return { file, choices: store.choices(), adjusted: adjustedOf(store.adjusted(), file) }
@@ -409,7 +420,7 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
   // config.toml's aliases: read once, and again from the palette's reload.
   const readAliases = (): Aliases => {
     try {
-      return parseAliases(configText?.(), "config.toml")
+      return parseAliases(effectiveConfigText?.(), "config.toml")
     } catch (error) {
       return { map: new Map(), problems: [`config.toml couldn't be read for its aliases: ${message(error)}`] }
     }
@@ -603,18 +614,19 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
 
   // Onboarding: while there's no agent, or for `candle-harness setup`, the steps are read from the
   // core, which reads each back from where it lives, and again whenever a step in the pane ends.
-  const inSetup = onboarding !== undefined || view.status?.setup === true
+  const [connectModal, setConnectModal] = useState(false)
+  const inSetup = connectModal || onboarding !== undefined || view.status?.setup === true
   const panesEnded = Object.values(view.operations).filter((o) => (o.kind === "owner" || o.kind === "ceremony") && o.settledAt !== undefined).length
   useEffect(() => {
     if (!inSetup || !view.connected) return
     void session
-      .request<OnboardingView>("onboarding.get", { straightIn: onboarding?.straightIn === true, ...(onboarding?.asked ? { again: true } : {}) })
+      .request<OnboardingView>("onboarding.get", { straightIn: onboarding?.straightIn === true, ...(onboarding?.asked || connectModal ? { again: true } : {}) })
       .then((got) => {
         viewRef.current = { ...viewRef.current, onboarding: got }
         setView(viewRef.current)
       })
       .catch(() => {})
-  }, [session, inSetup, view.connected, panesEnded, onboarding?.straightIn])
+  }, [session, inSetup, connectModal, view.connected, panesEnded, onboarding?.straightIn])
 
   // Onboarding's screen: steps 0 to 2 full screen, with the prompt pane inside the step.
   const [ob, setObState] = useState<ObLocal>({ sel: 0 })
@@ -628,92 +640,44 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
   const obShownRef = useRef(obShown)
   obShownRef.current = obShown
   const obItemsRef = useRef<ObAction[]>([])
-  // A held highlight follows its row as the rows change (a signed-in engine's models landing above the test message).
-  useEffect(() => {
-    if (obRef.current.hold !== "test") return
-    const i = obItemsNow().findIndex((a) => a.kind === "test")
-    if (i >= 0 && obRef.current.sel !== i) setOb((o) => ({ ...o, sel: i }))
-  })
   const setOnboarding = (got: OnboardingView) => {
     viewRef.current = { ...viewRef.current, onboarding: got }
     setView(viewRef.current)
   }
-  // A new step starts with its first choice highlighted and nothing said; what was typed on step 3 is kept.
-  useEffect(() => setOb((o) => ({ sel: 0, ...(o.models ? { models: o.models } : {}), ...(o.test ? { test: o.test } : {}), ...(o.fields ? { fields: o.fields } : {}) })), [obView?.at])
-  // Step 3's reads besides onboarding's own: the agents' limits, each wallet's setting, the wallets' balances.
+  useEffect(() => {
+    setOb((o) => ({ sel: 0, ...(o.fields ? { fields: o.fields } : {}), ...(o.showHarnesses ? { showHarnesses: o.showHarnesses } : {}) }))
+  }, [obView?.at])
   const obCtx: ObContext = { ...(view.status?.agents ? { agents: view.status.agents } : {}), ...(view.autonomy ? { autonomy: view.autonomy } : {}), ...(view.portfolio ? { portfolio: view.portfolio } : {}), start: startContext() }
-  // The wallet's name, typed on the wallet part, goes on once it's payable and its address is known.
-  const payableAt = obView?.facts.wallet.state === "payable" && obView.facts.wallet.kind === "embedded" ? obView.facts.wallet.address : undefined
-  const namedRef = useRef<string | undefined>(undefined)
+
+  // Poll Track 1 OAuth device-token flow when waiting for browser consent.
+  const oauthFlowId = obShown && ob.oauth?.status === "pending" ? ob.oauth.flowId : undefined
+  const oauthIntervalMs = Math.max(500, ((ob.oauth?.interval ?? 2) * 1000))
   useEffect(() => {
-    const name = obRef.current.fields?.walletName?.trim()
-    if (!inSetup || !payableAt || !name || namedRef.current === payableAt) return
-    namedRef.current = payableAt
-    void session
-      .request<{ said: string }>("wallets.name", { wallet: payableAt, name })
-      .then((r) => setOb((o) => ({ ...o, said: { text: r.said, level: "info" } })))
-      .catch((error) => setOb((o) => ({ ...o, said: { text: `Its name wasn't kept: ${message(error)} Name it later from the Wallets pane.`, level: "error" } })))
-  }, [session, inSetup, payableAt])
-  // A deposit landing while the fund part is open moves it on by itself. A wallet that held SOL already when
-  // the part opened shows funded, with Continue: nothing goes past a screen the person hasn't seen.
-  const onFund = obView?.at === "fund"
-  const funded = onFund && (fundWallet(obView, obCtx)?.sol ?? 0) > 0
-  // The balance counts as read once the portfolio holds the wallet: before that, SOL showing up isn't a deposit.
-  const fundRead = onFund && obView.facts.wallet.state === "payable" && (view.portfolio?.wallets.some((w) => w.address === (obView.facts.wallet as { address?: string }).address) ?? false)
-  const fundOpenedRef = useRef<{ funded: boolean } | undefined>(undefined)
-  useEffect(() => {
-    if (!onFund) {
-      fundOpenedRef.current = undefined
-      return
-    }
-    if (!fundRead) return
-    if (fundOpenedRef.current === undefined) {
-      fundOpenedRef.current = { funded }
-      return
-    }
-    if (!funded || fundOpenedRef.current.funded || !obShownRef.current) return
-    fundOpenedRef.current = { funded: true }
-    void session.request<OnboardingView>("onboarding.set", { passed: "fund" }).then(setOnboarding).catch(() => {})
-  }, [session, onFund, fundRead, funded])
-  // Step 4, the tour: opened over the real screen once, on the first tab with the agent pane.
-  // However it ends (past the last stop, Esc, its chip, ctrl-c, the palette, the kill switch), the step is gone past.
-  const onTour = inSetup && obView?.at === "tour"
-  const tourShown = ui.overlay?.kind === "tour"
-  const tourOpenedRef = useRef(false)
-  useEffect(() => {
-    if (!onTour) {
-      tourOpenedRef.current = false
-      return
-    }
-    if (!tourOpenedRef.current) {
-      tourOpenedRef.current = true
-      if (!tourShown) dispatch({ type: "openTour", now: now() })
-      return
-    }
-    if (tourShown) return
-    void session.request<OnboardingView>("onboarding.set", { passed: "tour" }).then(setOnboarding).catch(() => {})
-  }, [session, onTour, tourShown])
-  // On the engine step, a harness that isn't installed is checked again every few seconds (else one
-  // installed in another tab stays "not installed" until the core restarts). The core re-checks only what failed.
-  const missingEngines = obShown && obView?.at === "engine" ? (Object.entries(view.engine?.engines ?? {}) as [EngineId, NonNullable<typeof view.engine>["engines"][EngineId]][]).filter(([, info]) => info?.check && !info.check.ok && info.check.version === undefined).map(([id]) => id) : []
-  const missingKey = missingEngines.join(",")
-  useEffect(() => {
-    if (!missingKey) return
-    const ids = missingKey.split(",") as EngineId[]
+    if (!oauthFlowId) return
+    let stopped = false
     const timer = setInterval(() => {
-      for (const id of ids) void session.request("engine.check", { engine: id }).catch(() => {})
-    }, ENGINE_RECHECK_MS)
-    return () => clearInterval(timer)
-  }, [session, missingKey])
-  // The engine picked lists its models, as the picker reads them.
-  const chosenEngine = obView?.state.engine
-  useEffect(() => {
-    if (!obShown || !chosenEngine || obRef.current.models?.engine === chosenEngine) return
-    void session
-      .request<{ engine: EngineId; models: EngineModel[] }>("engine.models", { engine: chosenEngine })
-      .then((r) => setOb((o) => ({ ...o, models: { engine: chosenEngine, list: r.models } })))
-      .catch(() => {})
-  }, [session, obShown, chosenEngine])
+      void session
+        .request<{ status: "pending" | "authorized" | "expired" | "denied"; agent?: string; prefix?: string; message?: string }>("auth.pollOAuth", { flowId: oauthFlowId })
+        .then(async (res) => {
+          if (stopped || obRef.current.oauth?.flowId !== oauthFlowId) return
+          if (res.status === "authorized") {
+            setConnectModal(false)
+            setOb((o) => ({ ...o, oauth: undefined, said: { text: `Connected ${res.agent ?? "agent"} (${res.prefix ?? "live"}).`, level: "info" } }))
+            await session.request<OnboardingView>("onboarding.get", {}).then(setOnboarding).catch(() => {})
+          } else if (res.status === "expired" || res.status === "denied") {
+            setOb((o) => ({
+              ...o,
+              oauth: o.oauth ? { ...o.oauth, status: res.status as "expired" | "denied", ...(res.message ? { message: res.message } : {}) } : undefined,
+            }))
+          }
+        })
+        .catch(() => {})
+    }, oauthIntervalMs)
+    return () => {
+      stopped = true
+      clearInterval(timer)
+    }
+  }, [session, oauthFlowId, oauthIntervalMs])
 
   // The core sends the agent's harness_view to the main view used last: said at most once a second.
   const usedAtRef = useRef(0)
@@ -739,7 +703,6 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
       cards: openCards(v),
       seenAt: v.seenAt,
       ...(v.behind ? { behind: v.behind } : {}),
-      mode: v.status?.mode,
       agents: v.status?.agents.map((a) => a.name) ?? [],
       activeAgent: v.status?.activeAgent,
       engines: {
@@ -765,7 +728,7 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
         agents: v.status?.agents.map((a) => a.name) ?? [],
         knownTokens: v.knownTokens,
         ...(v.tokenChains ? { onTwoChains: namesOnTwoChains(v) } : {}),
-        ...(v.status ? { activeAgent: v.status.activeAgent, mode: v.status.mode } : {}),
+        ...(v.status ? { activeAgent: v.status.activeAgent } : {}),
         ...(v.wallets ? { wallets: v.wallets } : {}),
         aliases: aliasesRef.current.map,
       },
@@ -795,7 +758,14 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
       ...(v.away ? { away: v.away } : {}),
       ...(uiRef.current.overlay?.kind === "botLog" ? { botLogMax: frameMaxScroll(botLogLines(v.botLog?.name === uiRef.current.overlay.name ? v.botLog : undefined, uiRef.current.overlay.only), sizeRef.current.width, sizeRef.current.height, 16, v.botLog?.lines?.length ? 1 : 0) } : {}),
       ...(uiRef.current.overlay?.kind === "away" ? { awayMax: awayMaxScroll(v.away, sizeRef.current.width, sizeRef.current.height, now(), inFullOf(uiRef.current)) } : {}),
-      tourTab: heldRef.current.file.tabs.findIndex((_, i) => panesOf(tabLayout(heldRef.current, i).layout.root).includes("agent")),
+      tourTab: (() => {
+        const tabs = heldRef.current.file.tabs
+        const full = tabs.findIndex((_, i) => {
+          const ps = panesOf(tabLayout(heldRef.current, i).layout.root)
+          return ps.includes("agent") && ps.includes("positions")
+        })
+        return full >= 0 ? full : tabs.findIndex((_, i) => panesOf(tabLayout(heldRef.current, i).layout.root).includes("agent"))
+      })(),
     }
   }
 
@@ -912,6 +882,25 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
     if (problems.length) say(`${problems[0]}${problems.length > 1 ? ` (and ${problems.length - 1} more: the layout menu lists them)` : ""}`, "error")
     else if (themeProblems.length) say(`${themeProblems[0]}${themeProblems.length > 1 ? ` (and ${themeProblems.length - 1} more: the doctor lists them)` : ""}`, "error")
     else sayAliasProblems()
+    if (!workspace && (!layouts || !themes || !configText)) {
+      void session
+        .request<WorkspaceSnapshot>("workspace.get", {})
+        .then((w) => {
+          if (!w?.layouts) return
+          workspaceRef.current = w
+          if (rpcLayouts) {
+            rpcLayouts.apply(w.layouts)
+            const file = parseLayouts(w.layouts.text ?? "", "layouts.toml")
+            setHeld({ file, choices: rpcLayouts.choices(), adjusted: adjustedOf(rpcLayouts.adjusted(), file) })
+            setDismissedPanes(rpcLayouts.dismissedPanes())
+            const told = rpcLayouts.told()
+            setFreshTabs(file.added.filter((name) => !told.includes(name)))
+          }
+          if (!configText) aliasesRef.current = readAliases()
+          rpcThemes?.apply(w.theme)
+        })
+        .catch(() => {})
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -1047,6 +1036,21 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
         return say(op.kind === "addTab" ? `Added the tab ${op.name.trim()}, showing ${next.tabs.at(-1)!.layout}.` : op.kind === "renameTab" ? `${tab.name} is now ${op.name.trim()}.` : `Removed the tab ${tab.name}; its layout is still in the menu.`)
       }
       case "reload": {
+        if (rpcLayouts) {
+          void session
+            .request<WorkspaceSnapshot>("workspace.get", {})
+            .then((w) => {
+              workspaceRef.current = w
+              rpcLayouts.apply(w.layouts)
+              const file = parseLayouts(w.layouts.text ?? "", "layouts.toml")
+              setHeld({ ...heldRef.current, file })
+              return file.problems.length
+                ? say(`${file.problems[0]}${file.problems.length > 1 ? ` (and ${file.problems.length - 1} more)` : ""}`, "error")
+                : say(`Read layouts.toml: ${file.tabs.length} tabs, ${file.own.length} ${file.own.length === 1 ? "layout" : "layouts"} of yours.`)
+            })
+            .catch((error: unknown) => say(`layouts.toml couldn't be read: ${message(error)}`, "error"))
+          return
+        }
         const file = parseLayouts(store.read() ?? "", "layouts.toml")
         setHeld({ ...heldRef.current, file })
         return file.problems.length
@@ -1214,7 +1218,7 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
 
   /** Re-sends or abandons an operation Candle didn't answer, and says what came of it. */
   const resolve = (op: ViewOperation, action: "resend" | "abandon") =>
-    call<{ state: string; paper?: boolean }>("operations.resolve", { opId: op.opId, action }, (r) =>
+    call<{ state: string }>("operations.resolve", { opId: op.opId, action }, (r) =>
       action === "abandon" ? "Abandoned: the core stops following it. Check candle.tv for whether it ran." : resentWords(op, r),
     )
 
@@ -1224,6 +1228,19 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
     return problems.length > 0
   }
   const reloadAliases = () => {
+    if (!configText) {
+      void session
+        .request<WorkspaceSnapshot>("workspace.get", {})
+        .then((w) => {
+          workspaceRef.current = w
+          aliasesRef.current = readAliases()
+          if (sayAliasProblems()) return
+          const n = aliasesRef.current.map.size
+          say(n === 0 ? "config.toml has no aliases: add an [aliases] table, such as b5 = \"buy $5 of\"." : `Read ${n} ${n === 1 ? "alias" : "aliases"} from config.toml.`)
+        })
+        .catch((error: unknown) => say(`config.toml couldn't be read for its aliases: ${message(error)}`, "error"))
+      return
+    }
     aliasesRef.current = readAliases()
     if (sayAliasProblems()) return
     const n = aliasesRef.current.map.size
@@ -1344,9 +1361,9 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
         return r.used ? reply({ ok: true, text: r.text, words: `switched the theme to ${plan.name}` }) : reply({ ok: false, code: "THEME_REFUSED", text: r.text })
       }
       case "makeTheme": {
-        if (!themes?.write) return reply({ ok: false, code: "NOT_WRITTEN", text: "This view has nowhere to write a theme." })
+        if (!activeThemes.write) return reply({ ok: false, code: "NOT_WRITTEN", text: "This view has nowhere to write a theme." })
         try {
-          themes.write(plan.name, plan.source)
+          activeThemes.write(plan.name, plan.source)
         } catch (error) {
           return reply({ ok: false, code: "NOT_WRITTEN", text: `themes/${plan.name}.toml couldn't be written: ${message(error)}` })
         }
@@ -1608,14 +1625,10 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
       case "chain":
         return startChain(c, line)
       case "trade":
-        return call<{ instant?: { kind: string; operation?: { state: string } }; paper?: { isError?: boolean; content?: { text?: string }[] } }>(
+        return call<{ instant?: { kind: string; operation?: { state: string } } }>(
           "cards.propose",
           { tool: c.tool, args: c.args, typed: true, ...(c.agent ? { agent: c.agent } : {}) },
           (r) => {
-            // A paper trade refused is an error, as any refused line is: it stays 20 s and the line comes back to fix
-            // (said as a passing note, it was gone in 6 s with the line cleared, and read as nothing having happened).
-            if (r.paper?.isError) throw new Error(`${c.echo} (paper): refused. ${paperRefusal(r.paper.content?.[0]?.text ?? "")}`)
-            if (r.paper) return `${c.echo}: paper trade recorded at the quoted price.`
             return r.instant ? `${c.echo}: ${r.instant.operation?.state ?? r.instant.kind}` : undefined
           },
           line,
@@ -1708,11 +1721,6 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
         return buildRef.current.act(effect.ref)
       case "kill":
         return call("kill", {}, () => "Kill switch on: buys paused, the agent's turn stopped. Sells still work.")
-      case "mode":
-        // The mode it's already in: the line already said so, and the core keeps the pick. A view that may not switch
-        // modes keeps quiet, as the line said all there is.
-        if (effect.kept) return void session.request("mode.set", { mode: effect.mode }).catch(() => {})
-        return call<{ said?: string }>("mode.set", { mode: effect.mode }, (r) => `Now in ${effect.mode} mode.${r?.said ? ` ${r.said}` : ""}`)
       case "setAgent":
         return call("agent.setActive", { agent: effect.agent })
       case "requote":
@@ -1850,6 +1858,17 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
       }
       case "popOut":
         return popOutPane(effect.pane)
+      case "openConnect": {
+        setConnectModal(true)
+        setOb((was) => ({ ...was, sel: 0 }))
+        return void session
+          .request<OnboardingView>("onboarding.get", { again: true })
+          .then(setOnboarding)
+          .catch((error) => {
+            setConnectModal(false)
+            say(`Could not open Connect Candle: ${message(error)}`, "error")
+          })
+      }
       case "quit":
         return onQuit()
     }
@@ -1948,32 +1967,26 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
     const v = viewRef.current
     const worked = harness ? v.engine?.engines[harness]?.signedIn === true : v.onboarding?.at !== openedAt
     if (!worked) {
-      // What the pane did can take Candle's reads a moment longer to show: looked at again before it's left open.
       if (tries < 3) setTimeout(() => setupPaneDone(ticketId, harness, openedAt, tries + 1), SETUP_PANE_SETTLE_MS)
       return
     }
     closePrompt(ticketId)
     if (harness) {
-      // Signed in to use it: it's picked, and the highlight goes to its test message.
       const label = v.engine?.engines[harness]?.label ?? harness
       void session
         .request<OnboardingView>("onboarding.set", { engine: harness })
         .then(setOnboarding)
         .catch(() => {})
-        .finally(() => setOb((o) => ({ ...o, hold: "test", said: { text: `Signed in to ${label}. ⏎ sends a test message.`, level: "info" } })))
+        .finally(() => setOb((o) => ({ ...o, said: { text: `Connected ${label}.`, level: "info" } })))
       return
     }
-    setOb((o) => ({ ...o, sel: 0, said: { text: "Done in the pane: the highlighted line says where ⏎ goes.", level: "info" } }))
+    setOb((o) => ({ ...o, sel: 0, said: { text: "Connected.", level: "info" } }))
   }
 
-  /** A choice on onboarding's screen, picked by ⏎ or a click. Each answer is said on the screen itself. */
+  /** Single-screen Connect Candle actions (OAuth, inline live key paste, explore 1 Research, BYO coding agent). */
   async function obAct(action: ObAction) {
-    // A press while the last one is still with the core is dropped, so nothing acts twice; a copy needs no core.
     if (obRef.current.busy && action.kind !== "copy") return
     const fail = (error: unknown) => setOb((o) => ({ ...o, busy: undefined, said: { text: message(error), level: "error" } }))
-    const set = (params: Record<string, unknown>) => session.request<OnboardingView>("onboarding.set", params).then(setOnboarding)
-    // What a press waits on is said at once: on a slow machine the core's reads can take seconds, and a screen
-    // that doesn't change reads as a press that was lost.
     const word = OB_WAIT_WORDS[action.kind]
     setOb((o) => {
       const { said: _gone, hold: _held, ...rest } = o
@@ -1981,30 +1994,73 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
     })
     try {
       switch (action.kind) {
-        case "welcome":
-          if (action.straightIn) await set({ straightIn: true })
-          return void (await set({ passed: "welcome" }))
-        case "useProfile":
-          return void (await set({ profile: action.profile }))
-        case "reread":
-          return setOnboarding(await session.request<OnboardingView>("onboarding.get", {}))
-        case "signIn": {
-          const r = await session.request<{ opened: Omit<PaneOpened, "kind">; warning?: string }>("onboarding.signIn", {})
-          setOb((o) => ({ ...o, paneFor: "candle", ...(r.warning ? { said: { text: r.warning, level: "error" as const } } : {}) }))
-          const failed = openPrompt({ kind: "pane", ...r.opened })
-          return failed ? fail(failed) : undefined
-        }
-        case "engine": {
-          await set({ engine: action.engine, ...(action.model ? { model: action.model } : {}) })
-          // Picking a model would look like it did nothing, so the highlight goes to the test message, which is
-          // what moves setup on.
-          // Held there: the engine's models land above it a moment later, and would otherwise slide the highlight onto one.
-          const at = obItemsNow().findIndex((i) => i.kind === "test")
-          if (at >= 0) setOb((o) => ({ ...o, sel: at, hold: "test", said: { text: "⏎ sends one word to test it, then you go on.", level: "info" } }))
+        case "oauthStart": {
+          const started = await session.request<{
+            flowId: string
+            agent: string
+            verificationUri: string
+            verificationUriComplete?: string
+            userCode?: string
+            interval: number
+            opened: boolean
+          }>("auth.startOAuth", {})
+          setOb((o) => ({
+            ...o,
+            oauth: {
+              flowId: started.flowId,
+              agent: started.agent,
+              verificationUri: started.verificationUri,
+              ...(started.verificationUriComplete ? { verificationUriComplete: started.verificationUriComplete } : {}),
+              ...(started.userCode ? { userCode: started.userCode } : {}),
+              interval: started.interval,
+              status: "pending",
+            },
+            said: {
+              text: started.opened ? "Opened Candle in your browser. Approve to connect." : "Open the sign-in link below in your browser to approve.",
+              level: "info",
+            },
+          }))
           return
         }
+        case "field": {
+          const draft = fieldValue(obRef.current, action.id, "")
+          if (draft.trim()) {
+            return await obAct({ kind: "pasteKey" })
+          }
+          const count = obItemsRef.current.length
+          return setOb((o) => ({ ...o, sel: o.sel + 1 < count ? o.sel + 1 : 0 }))
+        }
+        case "pasteKey": {
+          const raw = fieldValue(obRef.current, "liveKey", "")
+          const validated = validateKeyPaste(raw)
+          if (!validated.ok) return fail(validated.message)
+          const res = await session.request<{ ok: boolean; agent: string; prefix: string }>("keys.paste", { key: validated.key })
+          setConnectModal(false)
+          setOb((o) => ({
+            ...o,
+            fields: { ...o.fields, liveKey: "" },
+            said: { text: `Connected ${res.agent} (${res.prefix}).`, level: "info" },
+          }))
+          await session.request<OnboardingView>("onboarding.get", {}).then(setOnboarding).catch(() => {})
+          return
+        }
+        case "explore": {
+          setConnectModal(false)
+          if (viewRef.current.status?.activeAgent) return
+          const next = await session.request<OnboardingView>("onboarding.fundLater", {})
+          setOnboarding(next)
+          return
+        }
+        case "toggleHarness":
+          return setOb((o) => ({ ...o, showHarnesses: !o.showHarnesses }))
+        case "engine": {
+          const next = await session.request<OnboardingView>("onboarding.set", { engine: action.engine, ...(action.model ? { model: action.model } : {}) })
+          setOnboarding(next)
+          const active = viewRef.current.status?.activeAgent
+          if (active) await session.request("engine.choose", { agent: active, engine: action.engine, ...(action.model ? { model: action.model } : {}) }).catch(() => {})
+          return setOb((o) => ({ ...o, said: { text: `Default engine set to ${viewRef.current.engine?.engines[action.engine]?.label ?? action.engine}.`, level: "info" } }))
+        }
         case "harness": {
-          // OpenCode's and Pi's say first what to pick there.
           if (HARNESS_SIGN_INS[action.engine].before && obRef.current.before !== action.engine) return setOb((o) => ({ ...o, before: action.engine, sel: 0 }))
           setOb((o) => {
             const { before: _gone, ...rest } = o
@@ -2018,120 +2074,11 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
         case "copy":
           dispatch({ type: "clickCopy", text: action.text, what: action.what, now: now() })
           return setOb((o) => ({ ...o, said: { text: `Copied ${action.what}.`, level: "info" } }))
-        case "test": {
-          const st = viewRef.current.onboarding?.state
-          if (!st?.engine) return
-          const engine = st.engine
-          const label = viewRef.current.engine?.engines[engine]?.label ?? engine
-          setOb((o) => {
-            const { test: _gone, ...rest } = o
-            return { ...rest, busy: `sending one word to ${label}${st.model ? ` · ${st.model}` : ""}…` }
-          })
-          const r = await session.request<{ ok: boolean; words?: string; reply?: string; ms?: number; view?: OnboardingView }>("onboarding.test", {})
-          if (r.view) setOnboarding(r.view)
-          // Answered, the highlight goes to the last choice, Continue.
-          return setOb((o) => ({ ...o, busy: undefined, ...(r.ok ? { sel: 999 } : {}), test: r.ok ? { ok: true, engine, ...(st.model ? { model: st.model } : {}), reply: r.reply ?? "", ms: r.ms ?? 0 } : { ok: false, words: r.words ?? "it didn't answer." } }))
-        }
-        case "continue":
-          return void (await set({ passed: action.step ?? "engine" }))
-        case "field": {
-          // ⏎ on a field goes on to the next choice; after a step's last field, back to its main control, first.
-          const count = obItemsRef.current.length
-          return setOb((o) => ({ ...o, sel: o.sel + 1 < count ? o.sel + 1 : 0 }))
-        }
-        case "vault": {
-          await set({ vaultChoice: action.now ? "now" : "later" })
-          if (!action.now) return
-          return runPane(["vault", "init"], { line: "The CLI makes a passphrase or takes your own, then offers your 24 recovery words once.", wait: "answer the CLI in the pane; write the words down" })
-        }
-        case "securityKey":
-          return runPane(["vault", "enroll", "security-key"], { line: "Your factor first, then touch the security key when the CLI asks.", wait: "answer the CLI in the pane" })
-        case "makeKey": {
-          const st = viewRef.current.onboarding
-          if (!st) return
-          const name = agentNameOf(st, obRef.current, obCtx)
-          const made = keyArgv(name, fieldValue(obRef.current, "cap", "50"))
-          if ("problem" in made) return fail(made.problem)
-          // The name is asked for first, so a key made under it and not stored is found on the way back.
-          await set({ agent: name })
-          return runPane(made.argv, { line: `The key goes straight into the Candle Harness as ${name}, never on screen.`, wait: "answer the CLI in the pane" })
-        }
-        case "revoke": {
-          // Narrowing access runs at once in the core, with no pane (a pane would say "didn't open the pane" after
-          // the revoke had gone through). What it said is shown, and setup reads the keys again.
-          const r = await session.request<{ kind?: string; exitCode?: number; error?: { message?: string } }>("cli.run", { argv: ["keys", "revoke", action.prefix] })
-          if (r.kind === "pane") return void openPrompt(r as unknown as PaneOpened)
-          await session.request<OnboardingView>("onboarding.get", {}).then(setOnboarding).catch(() => {})
-          const failed = r.exitCode !== 0
-          return setOb((o) => ({ ...o, said: { text: failed ? `Revoking ${action.prefix} didn't go through${r.error?.message ? `: ${r.error.message}` : ""}. candle keys list says whether it's still live.` : `Revoked ${action.prefix}.`, level: failed ? "error" : "info" } }))
-        }
-        case "allowEmbedded": {
-          const f = viewRef.current.onboarding?.facts
-          if (f?.key.state !== "stored") return fail("Make the key first.")
-          return runPane(["keys", "update", f.key.prefix, "--embedded-wallet", "allow"], { line: "Candle asks you to type the key's prefix back to allow it.", wait: `type ${f.key.prefix} at the CLI's prompt` })
-        }
-        case "ownWallet": {
-          const st = viewRef.current.onboarding
-          if (!st || st.facts.key.state !== "stored" || !st.facts.vaultKey || !st.state.agent) return
-          const name = obRef.current.fields?.walletName?.trim()
-          // The fresh TEE route the chips take: promoted from the vault key, its name as Candle's label.
-          const words = freshTeeStep(1, st.state.agent.name, { prefix: st.facts.key.prefix, vaultKey: st.facts.vaultKey }).line.split(" ").slice(1)
-          const argv = name ? words.map((w, i) => (words[i - 1] === "--label" ? name : w)) : words
-          if (argv.some((w) => /\s/.test(w))) return fail("A wallet's name for Candle has no spaces in it: leave it empty, or name it without one.")
-          return runPane(argv, { line: `A TEE wallet of ${st.state.agent.name}'s own, promoted from your vault key.`, wait: "answer the CLI in the pane" })
-        }
-        case "keepLimits": {
-          const st = viewRef.current.onboarding
-          if (!st) return
-          const own = viewRef.current.status?.agents.find((a) => a.name === st.state.agent?.name)?.limits
-          const t = parseFigure(fieldValue(obRef.current, "perTrade", String(own?.perTradeUsd ?? 10)))
-          const d = parseFigure(fieldValue(obRef.current, "perDay", String(own?.perDayUsd ?? 50)))
-          if (!t.ok) return fail(`Per trade: ${t.why}`)
-          if (!d.ok) return fail(`Per day: ${d.why}`)
-          return setOnboarding(await session.request<OnboardingView>("onboarding.limits", { perTradeUsd: t.usd, perDayUsd: d.usd }))
-        }
-        case "inside":
-          return setOb((o) => ({ ...o, inside: action.on }))
-        case "approvals": {
-          const st = viewRef.current.onboarding
-          const agent = st?.state.agent?.name
-          const w = viewRef.current.autonomy?.wallets.find((x) => agent !== undefined && x.agents.includes(agent) && !x.gone)
-          if (obRef.current.inside && w) {
-            const t = parseFigure(fieldValue(obRef.current, "autoTrade", ""))
-            const d = parseFigure(fieldValue(obRef.current, "autoDay", ""))
-            if (!t.ok) return fail(`Per trade: ${t.why}`)
-            if (!d.ok) return fail(`Per day: ${d.why}`)
-            // The approvals menu's own call: the person's, from the main view.
-            await session.request("autonomy.set", { wallet: w.wallet, setting: "inside", perTradeUsd: t.usd, perDayUsd: d.usd })
-          }
-          return void (await set({ passed: "approvals" }))
-        }
-        case "later":
-          return setOnboarding(await session.request<OnboardingView>("onboarding.fundLater", {}))
-        case "start": {
-          // Step 5: the tab kept as the one the Candle Harness opens on, shown now, then setup's end.
-          const at = heldRef.current.file.tabs.findIndex((t) => t.name === action.tab)
-          try {
-            store.saveOpensOn(action.tab)
-          } catch {
-            // Not kept: the Candle Harness opens on its first tab next time, and this time on the one picked.
-          }
-          if (at >= 0) dispatch({ type: "showTab", tab: at, now: now() })
-          return void (await set({ passed: "start" }))
-        }
         case "back":
           return setOb((o) => {
             const { before: _gone, ...rest } = o
             return { ...rest, sel: 0 }
           })
-        case "stepBack":
-          try {
-            await set({ back: true })
-            return setOb((o) => ({ ...o, sel: 0 }))
-          } catch (error) {
-            // Nothing to go back to is said plainly, not as a failure.
-            return setOb((o) => ({ ...o, said: { text: message(error), level: "info" } }))
-          }
       }
     } catch (error) {
       fail(error)
@@ -2148,9 +2095,12 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
   /** Step 5's: the tabs shown, how many there are in all, and the files, as the person would type them. */
   function startContext(): NonNullable<ObContext["start"]> {
     const h = heldRef.current
-    const home = homedir()
-    const tilde = (p: string) => (p === home || p.startsWith(`${home}/`) ? `~${p.slice(home.length)}` : p)
-    return { tabs: h.file.tabs.map((t) => t.name), total: allTabs(h.file).length, files: [tilde(joinPath(dirname(store.path), "config.toml")), tilde(store.path)] }
+    const paths = workspaceRef.current?.paths
+    return {
+      tabs: h.file.tabs.map((t) => t.name),
+      total: allTabs(h.file).length,
+      files: paths ? [paths.config, paths.layouts] : ["~/.config/candle-harness/config.toml", store.path],
+    }
   }
 
   /**
@@ -2170,7 +2120,7 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
     const own = view.status?.agents.find((a) => a.name === agent)
     const candle = (own?.limitLines ?? []).filter((l) => l.by === "Candle" && !l.wallet).map((l) => l.words.replace(/^Candle · /, "").replace(/ · \$[\d.,]+ used$/, ""))
     const limits = own?.limits ? [`Harness ${money(own.limits.perTradeUsd)} a trade, ${money(own.limits.perDayUsd)} a day`, ...candle.map((c) => `Candle ${c}`)].join(" · ") : undefined
-    return { agent, ...(engine ? { engine } : {}), ...(ob.facts.profile ? { profile: ob.facts.profile } : {}), ...(wallet ? { wallet } : {}), ...(w ? { asksEveryTime: !inside } : {}), ...(limits ? { limits } : {}), ...(view.status?.mode ? { mode: view.status.mode } : {}) }
+    return { agent, ...(engine ? { engine } : {}), ...(ob.facts.profile ? { profile: ob.facts.profile } : {}), ...(wallet ? { wallet } : {}), ...(w ? { asksEveryTime: !inside } : {}), ...(limits ? { limits } : {}) }
   }
 
   /** An owner step of setup's, typed by the person as the line would be: the pane opens at once. */
@@ -2206,36 +2156,50 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
     return stepRows({ view: v.onboarding, ...(v.engine ? { engine: v.engine } : {}), local, width: stepRect(width, height).w - 6, paneOpen: promptsRef.current.some((x) => !x.hidden), ctx }).items.map((i) => i.action)
   }
 
-  /** Typed into the highlighted field, if it is one: its own characters only (fieldTakes). */
+  /** Typed or pasted into the inline liveKey field. */
   function obType(chars: string, back = false): boolean {
     const now_ = obItemsNow()
-    const action = now_[Math.min(obRef.current.sel, now_.length - 1)]
+    let action = now_[Math.min(obRef.current.sel, now_.length - 1)]
+    const trimmed = chars.trim()
+    // Pasting a cndl_ key anywhere on the Connect Candle screen focuses the inline key field directly.
+    if (action?.kind !== "field" && !back && /^cndl_/i.test(trimmed)) {
+      const idx = now_.findIndex((a) => a.kind === "field")
+      if (idx >= 0) {
+        action = now_[idx]
+        setOb((o) => ({ ...o, sel: idx }))
+      }
+    }
     if (action?.kind !== "field") return false
-    const st = viewRef.current.onboarding
-    const fallback = st && action.id === "agentName" ? agentNameOf(st, obRef.current, obCtx) : action.id === "cap" ? "50" : ""
-    let value = fieldValue(obRef.current, action.id, action.id === "perTrade" || action.id === "perDay" ? currentLimit(action.id) : fallback)
+    let value = fieldValue(obRef.current, action.id, "")
     if (back) value = value.slice(0, -1)
-    else for (const ch of chars) value = fieldTakes(action.id, value, ch) ?? value
+    else value = fieldTakes(action.id, value, chars) ?? value
     setOb((o) => {
       const { said: _gone, ...rest } = o
       return { ...rest, fields: { ...o.fields, [action.id]: value } }
     })
     return true
   }
-  const currentLimit = (id: "perTrade" | "perDay") => {
-    const own = viewRef.current.status?.agents.find((a) => a.name === viewRef.current.onboarding?.state.agent?.name)?.limits
-    return String(id === "perTrade" ? (own?.perTradeUsd ?? 10) : (own?.perDayUsd ?? 50))
-  }
 
-  /** Onboarding's keys: ↑/↓ move the highlight, ⏎ picks, ctrl-] shows a pane left behind. ctrl-c still quits. */
+  /** Onboarding's keys: ↑/↓ move, typing/pasting fills liveKey, ⏎ picks, Esc explores 1 Research, ctrl-] shows prompt pane. */
   function obKey(key: KeyEvent) {
-    // A key pressed: the highlight is the person's again.
     if (obRef.current.hold) setOb((o) => {
       const { hold: _gone, ...rest } = o
       return rest
     })
     if (key.name === "backspace" && obType("", true)) return
-    if (!key.ctrl && !key.meta && key.sequence.length === 1 && key.sequence >= " " && key.sequence !== "\x7f" && obType(key.sequence)) return
+    const navKeys = new Set(["up", "down", "left", "right", "return", "enter", "escape", "tab", "pageup", "pagedown", "home", "end"])
+    if (
+      !key.ctrl &&
+      !key.meta &&
+      !navKeys.has(key.name ?? "") &&
+      !key.sequence.startsWith("\x1b") &&
+      key.sequence.length >= 1 &&
+      key.sequence !== "\r" &&
+      key.sequence !== "\n" &&
+      key.sequence !== "\x7f" &&
+      obType(key.sequence)
+    )
+      return
     const items = obItemsNow()
     const count = items.length
     if (key.sequence === "\x1d") {
@@ -2243,8 +2207,7 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
       if (last) showPrompt(last.ticketId)
       return
     }
-    // Esc goes back: out of a harness's sign-in screen first, else to the step before.
-    if (key.name === "escape") return void obAct(obRef.current.before ? { kind: "back" } : { kind: "stepBack" })
+    if (key.name === "escape") return void obAct(obRef.current.before ? { kind: "back" } : { kind: "explore" })
     if (count === 0) return
     if (key.name === "up" || key.name === "down") return setOb((o) => ({ ...o, sel: (Math.min(o.sel, count - 1) + (key.name === "up" ? count - 1 : 1)) % count }))
     if (key.name === "return" || key.name === "enter" || key.name === "kpenter") {
@@ -2575,9 +2538,12 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
         cardsWaiting={cards.length}
         killArmed={ui.killArmedAt !== undefined}
         oneAgent={ui.oneAgent}
+        market={ui.market}
+        onMarket={() => dispatch({ type: "clickMarket", now: now() })}
+        safetyChip={status?.activeAgent ? "key & safety ▾" : "Connect Candle"}
+        onSafety={() => dispatch({ type: "clickSafety", now: now() })}
         onAgent={() => dispatch({ type: "clickAgent", now: now() })}
         {...(chainsInUse(view.portfolio).length > 1 ? { chain: chainChipLabel(view.views?.chain ?? null), onChain: (x: number) => dispatch({ type: "clickChain", x, now: now() }) } : {})}
-        onMode={() => dispatch({ type: "clickMode", now: now() })}
         onKill={() => dispatch({ type: "clickKill", now: now() })}
         onResume={() => dispatch({ type: "clickResume", now: now() })}
         onTriggers={() => dispatch({ type: "openTriggers", now: now() })}
@@ -2700,7 +2666,7 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
       <InputLine left={lineAt.x} width={lineAt.w} top={inputTop} ui={ui} here={{ ...hereOf(ui, ctxNow, now()), ...(ui.focus === "build" && ui.overlay?.kind === "card" && ui.overlay.waiting ? { build: "card" as const } : ui.focus === "build" && !ui.overlay ? (build.stage === "running" ? { build: "running" as const } : build.stage === "loading" || build.stage === "starting" ? {} : { build: "start" as const }) : {}) }} onHelp={() => dispatch({ type: "clickHelp", now: now() })} onPalette={() => dispatch({ type: "clickPalette", now: now() })} />
       {ui.overlay?.kind === "pane" && ui.overlay.pane !== "agent" && !obShown ? (() => {
         const o = ui.overlay
-        const drawnPane = paneLines(o.pane as Exclude<PaneId, "agent">, { view, rect: { x: 0, y: 0, w: Math.min(72, width - 4), h: height - 4 }, now: clock, only: undefined, ...(build.folder ? { buildFolder: build.folder } : {}), ...(build.daemons.length ? { daemons: build.daemons } : {}) })
+        const drawnPane = paneLines(o.pane as Exclude<PaneId, "agent">, { view, rect: { x: 0, y: 0, w: Math.min(72, width - 4), h: height - 4 }, now: clock, only: undefined, market: ui.market, ...(build.folder ? { buildFolder: build.folder } : {}), ...(build.daemons.length ? { daemons: build.daemons } : {}) })
         return <PaneOverlay title={drawnPane.title} lines={[...(drawnPane.head ?? []), ...drawnPane.lines]} scroll={o.scroll ?? 0} width={width} height={height} onAct={act} onScroll={(delta) => dispatch({ type: "scrollAway", delta, now: now() })} />
       })() : null}
       {ui.overlay?.kind === "card" && ui.overlay.build && !obShown ? (() => {
@@ -2721,7 +2687,6 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
         />
       ) : null}
       <Overlays
-        {...(ui.overlay?.kind === "confirmLive" ? { liveGaps: liveGaps(view) } : {})}
         overlay={ui.overlay}
         width={width}
         height={height}
@@ -2732,6 +2697,7 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
         onClose={() => dispatch({ type: "closeOverlay", now: now() })}
         onPickAgent={(agent) => dispatch({ type: "pickAgent", agent, now: now() })}
         onPickSettings={(index) => dispatch({ type: "pickSettings", index, now: now() })}
+        onPickSafety={(index) => dispatch({ type: "pickSafety", index, now: now() })}
         settingsAt={settingsColumn(held.file.tabs.map((t) => t.name), shown.at, width, held.file.tabs.map((t) => previews[t.name] !== undefined))}
         tabTicks={allTabs(held.file).map((t) => ({ name: t.tab.name, shown: t.shown }))}
         oneAgent={ui.oneAgent}

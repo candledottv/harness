@@ -26,7 +26,7 @@ const def = (d: Record<string, unknown>): Definition => {
   if (!read.ok) throw new Error(read.message)
   return read.definition
 }
-const BOT: BotEntry = { name: "conf", agent: "momentum", wallet: "embedded", mode: "live", state: "on", definition: def({}) }
+const BOT: BotEntry = { name: "conf", agent: "momentum", wallet: "embedded", state: "on", definition: def({}) }
 
 let nextId = 1000
 const row = (o: Partial<SignalRow> & { mint?: string; at?: number } = {}): SignalRow => {
@@ -38,7 +38,7 @@ const market = (mint: string, priceUsd: number | null, marketCap: number | null 
 interface Harness {
   e: BotEntries
   rows: JournalRow[]
-  sent: { args: Record<string, unknown>; client: FaceClient; mode: string }[]
+  sent: { args: Record<string, unknown>; client: FaceClient }[]
   bots: BotEntry[]
   held: Set<string>
   open: Map<string, number>
@@ -49,7 +49,7 @@ interface Harness {
   tick(ms: number): Promise<void>
   types(): string[]
   of(type: string): JournalRow[]
-  set: { paused: boolean; mode: "paper" | "live"; sol: number | undefined; eth?: number; send: (args: Record<string, unknown>) => unknown; wrongChain?: (wallet: string, chain: string) => string | undefined }
+  set: { paused: boolean; sol: number | undefined; eth?: number; send: (args: Record<string, unknown>) => unknown; wrongChain?: (wallet: string, chain: string) => string | undefined }
   /** Each budget read: the wallet word and the token's chain. */
   spendReads: { wallet: string; chain: string }[]
 }
@@ -59,7 +59,7 @@ function harness(o: { bots?: BotEntry[]; onSince?: number; journal?: JournalRow[
   const now = { at: T0 }
   const timers: { at: number; run: () => void; live: boolean }[] = []
   const h = {} as Harness
-  const set: Harness["set"] = { paused: false, mode: "live", sol: 100, send: () => ({ cardId: "card_1", state: "approved", instant: { ok: true } }) }
+  const set: Harness["set"] = { paused: false, sol: 100, send: () => ({ cardId: "card_1", state: "approved", instant: { ok: true } }) }
   const prices = new Map<string, ToolOutcome | undefined>([
     [MOON, market(MOON, 0.001)],
     [WIFZ, market(WIFZ, 0.002)],
@@ -93,7 +93,6 @@ function harness(o: { bots?: BotEntry[]; onSince?: number; journal?: JournalRow[
         }
       },
     },
-    mode: () => set.mode,
     market: async (_chain, mint) => prices.get(mint),
     hacc: async (_agent, route, query) => {
       hacc.push({ route, query })
@@ -107,8 +106,8 @@ function harness(o: { bots?: BotEntry[]; onSince?: number; journal?: JournalRow[
     feeBps: () => 25,
     wrongChain: (_agent, wallet, chain) => set.wrongChain?.(wallet, chain),
     paused: () => set.paused,
-    send: async (trade, client, mode) => {
-      sent.push({ args: trade.args, client, mode })
+    send: async (trade, client) => {
+      sent.push({ args: trade.args, client })
       return set.send(trade.args)
     },
     card: () => ({ display: { cardBecause: "over the embedded wallet's $1.00 a trade without a card: this one is $2.01 with Candle's fee" } }),
@@ -232,8 +231,8 @@ describe("an entry", () => {
     const r = row()
     await h.e.onTape([r])
     expect(order).toEqual(["send after bot.entering"])
-    expect(h.of("bot.entering")[0]).toMatchObject({ name: "conf", agent: "momentum", signalId: r.id, mint: MOON, usd: 2, botMode: "live", wallet: "embedded" })
-    expect(h.sent[0]).toMatchObject({ mode: "live", args: { mint: MOON, side: "buy", amountUsd: "2.00", wallet: "embedded" }, client: { clientId: `${BOT_CLIENT_PREFIX}conf`, role: "core", agent: "momentum", bot: { name: "conf", act: "entry", signal: r.id } } })
+    expect(h.of("bot.entering")[0]).toMatchObject({ name: "conf", agent: "momentum", signalId: r.id, mint: MOON, usd: 2, wallet: "embedded" })
+    expect(h.sent[0]).toMatchObject({ args: { mint: MOON, side: "buy", amountUsd: "2.00", wallet: "embedded" }, client: { clientId: `${BOT_CLIENT_PREFIX}conf`, role: "core", agent: "momentum", bot: { name: "conf", act: "entry", signal: r.id } } })
   })
 
   test("a signal from before the bot went on, or heard over 10 minutes after it happened, isn't one", async () => {
@@ -441,8 +440,8 @@ describe("an entry", () => {
     expect(h.hacc[0]).toMatchObject({ route: "/v1/signals", query: { asset: MOON, pattern: "confluence", quality: "all", max_age_minutes: 60, venues: "pump" } })
     await h.e.flush()
     expect(h.of("bot.skipped").map((r) => [r.reason, r.words])).toEqual([
-      ["tape_filter", "Hacc's tape says WIFZ is outside its age and venue filters"],
-      ["tape_unread", `Hacc's tape couldn't be read for its age and venue filters: Hacc didn't answer.`],
+      ["tape_filter", "Candle Intelligence's tape says WIFZ is outside its age and venue filters"],
+      ["tape_unread", `Candle Intelligence's tape couldn't be read for its age and venue filters: Hacc didn't answer.`],
     ])
   })
 
@@ -513,12 +512,6 @@ describe("an entry", () => {
     await h.e.flush()
     expect(h.of("bot.skipped")[0]).toMatchObject({ reason: "wallet_chain" })
     expect(String(h.of("bot.skipped")[0]!.words)).toContain("tee-one is a Solana wallet, and this trade is on Hood")
-    // On paper it pays from the paper book on either chain: not skipped.
-    const paper = harness({ bots: [{ ...both, mode: "paper" }] })
-    paper.prices.set(TOKEN, market(TOKEN, 0.001))
-    paper.set.wrongChain = h.set.wrongChain
-    await paper.e.onTape([row({ mint: TOKEN, asset_chain: "hood" })])
-    expect(paper.sent.map((s) => s.args.mint)).toEqual([TOKEN])
   })
 
   test("the kill switch holds every entry", async () => {
@@ -529,18 +522,6 @@ describe("an entry", () => {
     await h.e.flush()
     expect(h.of("bot.skipped")[0]).toMatchObject({ reason: "paused" })
     expect(h.of("bot.entering")).toEqual([])
-  })
-
-  test("a live bot enters live while the Candle Harness is on paper: the bot's mode is its own", async () => {
-    const h = harness()
-    h.set.mode = "paper"
-    await h.e.onTape([row()])
-    expect(h.sent).toHaveLength(1)
-    expect(h.sent[0]!.mode).toBe("live")
-    expect(h.sent[0]!.client.bot?.mode).toBe("live")
-    expect(h.sent[0]!.args.wallet).toBe("embedded")
-    await h.e.flush()
-    expect(h.of("bot.skipped")).toHaveLength(0)
   })
 
   test("a bot paused while it waited for a price enters nothing", async () => {

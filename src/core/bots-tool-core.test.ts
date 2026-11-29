@@ -5,6 +5,7 @@ import { afterAll, afterEach, describe, expect, test } from "bun:test"
 import { cleanupHomes, prefixedKey, startTestCore, type TestCore, until } from "../../test/core-fixture"
 import type { AutonomyTopic } from "./autonomy"
 import type { BotsTopic } from "./bots"
+import { botClient } from "./bot-trades"
 
 const FAKE_WALLET = "WalletFake111111111111111111111111111111111"
 const MOON = "MoonFake11111111111111111111111111111111111"
@@ -49,42 +50,38 @@ describe("harness_bots through a real core", () => {
     const free = await core("free")
     await until(() => free.c.core.plans.planFor("momentum").plan === "free")
     expect(await free.tools()).not.toContain("harness_bots")
-    expect(await free.call({ action: "propose", name: "conf", definition: DEFINITION, wallet: "embedded", mode: "paper" })).toMatchObject({ success: false, error: { code: "BOTS_NEED_PLAN" } })
+    expect(await free.call({ action: "propose", name: "conf", definition: DEFINITION, wallet: "embedded" })).toMatchObject({ success: false, error: { code: "BOTS_NEED_PLAN" } })
   })
 
   test("a proposal is a card: nothing saved until the person's press, which saves exactly what it bound; another card's hash approves nothing", async () => {
     const { c, view, call } = await core()
-    const a = await call({ action: "propose", name: "conf", definition: DEFINITION, wallet: "embedded", mode: "paper", reason: "your confluence idea" })
-    expect(a).toMatchObject({ success: false, error: { code: "APPROVAL_REQUIRED" }, kind: "bot", bot: { name: "conf", mode: "paper", runs: expect.stringContaining("On paper"), worst: expect.stringContaining("$8.00 at risk") } })
-    expect(a.tell).toContain("paper or live")
-    const b = await call({ action: "propose", name: "other", definition: DEFINITION, wallet: "embedded", mode: "live" })
+    const a = await call({ action: "propose", name: "conf", definition: DEFINITION, wallet: "embedded", reason: "your confluence idea" })
+    expect(a).toMatchObject({ success: false, error: { code: "APPROVAL_REQUIRED" }, kind: "bot", bot: { name: "conf", worst: expect.stringContaining("$8.00 at risk") } })
+    const b = await call({ action: "propose", name: "other", definition: DEFINITION, wallet: "embedded", maxSlippageBps: 500 })
     expect(c.core.bots.entries()).toEqual([])
     const cardA = c.core.cards.get(a.cardId)!
     const cardB = c.core.cards.get(b.cardId)!
-    expect(cardA.display).toMatchObject({ title: 'NEW BOT "conf"', modeNote: "paper bot", botCard: { name: "conf", words: expect.stringContaining("Buys $2 when several tracked wallets"), runs: { kind: "paper" } }, why: "your confluence idea" })
-    // A live bot on the embedded wallet leads with a wallet of its own.
-    expect(cardB.display).toMatchObject({ modeNote: "live bot", warning: expect.stringContaining("A wallet of its own is the better way") })
+    expect(cardA.display).toMatchObject({ title: 'NEW BOT "conf"', warning: expect.stringContaining("A wallet of its own is the better way"), botCard: { name: "conf", words: expect.stringContaining("Buys $2 when several tracked wallets") }, why: "your confluence idea" })
     expect(cardA.cardHash).not.toBe(cardB.cardHash)
 
     expect((await view.request("cards.approve", { cardId: cardA.cardId, cardHash: cardB.cardHash })).error?.data?.code).toBe("CARD_HASH_MISMATCH")
     expect(c.core.bots.entries()).toEqual([])
     await view.request("cards.approve", { cardId: cardA.cardId, cardHash: cardA.cardHash, how: "enter" })
     await until(() => c.core.operations.get(cardA.opId)?.state === "succeeded")
-    expect(c.core.bots.entries().map((x) => [x.name, x.agent, x.mode, x.state])).toEqual([["conf", "momentum", "paper", "on"]])
-    expect(await call({ action: "read" })).toMatchObject({ success: true, bots: [{ name: "conf", state: "on", mode: "paper", positions: [] }] })
+    expect(c.core.bots.entries().map((x) => [x.name, x.agent, x.state])).toEqual([["conf", "momentum", "on"]])
+    expect(await call({ action: "read" })).toMatchObject({ success: true, bots: [{ name: "conf", state: "on", positions: [] }] })
   })
 
-  test("a live bot on young tokens with no slippage bound has the agent ask about one; a wallet of its own is the person's chip, never tee new", async () => {
+  test("a bot on young tokens with no slippage bound has the agent ask about one; a wallet of its own is the person's chip, never tee new", async () => {
     const { c, view, call } = await core()
-    const live = await call({ action: "propose", name: "young", definition: DEFINITION, wallet: "embedded", mode: "live" })
+    const live = await call({ action: "propose", name: "young", definition: DEFINITION, wallet: "embedded" })
     expect(live.note).toContain("no slippage bound of its own")
     expect(live.note).toContain("set it only if they agree")
     expect(live.note).toContain("never propose `candle tee new`, `tee enable` or a rebind")
-    // With a bound, or on paper, or on tokens over $5M, there's nothing to ask.
-    expect((await call({ action: "propose", name: "bound", definition: DEFINITION, wallet: "embedded", mode: "live", maxSlippageBps: 800 })).note ?? "").not.toContain("slippage")
-    expect((await call({ action: "propose", name: "paper", definition: DEFINITION, wallet: "embedded", mode: "paper" })).note).toBeUndefined()
+    // With a bound, or on tokens over $5M, there's nothing to ask.
+    expect((await call({ action: "propose", name: "bound", definition: DEFINITION, wallet: "embedded", maxSlippageBps: 800 })).note ?? "").not.toContain("slippage")
     const big = { ...DEFINITION, entry: { ...DEFINITION.entry, filters: { min_mcap_usd: 10_000_000 } } }
-    expect((await call({ action: "propose", name: "big", definition: big, wallet: "embedded", mode: "live" })).note ?? "").not.toContain("slippage")
+    expect((await call({ action: "propose", name: "big", definition: big, wallet: "embedded" })).note ?? "").not.toContain("slippage")
     // Once it runs on a wallet that's shared, its read says how a wallet of its own is made.
     const card = c.core.cards.get(live.cardId)!
     await view.request("cards.approve", { cardId: card.cardId, cardHash: card.cardHash, how: "enter" })
@@ -95,7 +92,7 @@ describe("harness_bots through a real core", () => {
 
   test("stop all my bots pauses them at once; a trigger on a bot fires on its pause and on its entry's fill", async () => {
     const { c, view, call } = await core()
-    const a = await call({ action: "propose", name: "conf", definition: DEFINITION, wallet: "embedded", mode: "paper" })
+    const a = await call({ action: "propose", name: "conf", definition: DEFINITION, wallet: "embedded" })
     const card = c.core.cards.get(a.cardId)!
     await view.request("cards.approve", { cardId: card.cardId, cardHash: card.cardHash, how: "enter" })
     await until(() => c.core.bots.entries().length === 1)
@@ -103,8 +100,11 @@ describe("harness_bots through a real core", () => {
       const check = c.core.triggers.check(line, "momentum")
       await c.core.triggers.save(line, "momentum", { expansion: check.trigger.expansion })
     }
-    // A bot's paper entry, as its own row says it filled.
-    await c.core.journal.append({ type: "paper.call", mode: "paper", agent: "momentum", clientId: "core:bot:conf", role: "core", bot: "conf", botAct: "entry", botSignal: 1, tool: "candle_trade", args: { mint: MOON, side: "buy", amountUsd: "2", paper: true }, isError: false, answer: "{}" })
+    // A bot's entry, as its card's operation succeeds.
+    const entryClient = botClient({ name: "conf", agent: "momentum" }, { act: "entry", signal: 1 })
+    const entryArgs = { mint: MOON, side: "buy", amountUsd: "2", wallet: "embedded" }
+    const entryCard = await c.core.cards.propose({ client: entryClient, agent: "momentum", tool: "candle_trade", args: entryArgs, params: entryArgs, kind: "trade", idKey: "clientTradeId", reason: "entry" })
+    await view.request("cards.approve", { cardId: entryCard.cardId, cardHash: entryCard.cardHash, how: "enter" })
     await until(() => c.core.journal.rows().some((r) => r.type === "trigger.fired" && r.name === "conf-in"))
 
     expect(await call({ action: "pause", all: true })).toMatchObject({ success: true, done: expect.stringContaining('"conf" is paused') })

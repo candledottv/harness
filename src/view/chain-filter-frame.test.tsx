@@ -8,6 +8,7 @@ import type { CoreEventParams } from "../core/client"
 import type { PortfolioView } from "../core/portfolio-view"
 import { App, type Session } from "./app"
 import type { StatusView, ViewCard } from "./store"
+import { everyTab } from "../../test/frame-scenes"
 
 const MOON = "MoonFake11111111111111111111111111111111111"
 const W = "WalletFake111111111111111111111111111111111"
@@ -48,7 +49,6 @@ const status = (over: Partial<StatusView> = {}): StatusView => ({
     { name: "swing", candle: "ready", spentTodayUsd: 0, limits: { perTradeUsd: 10, perDayUsd: 50 } },
   ],
   activeAgent: "momentum",
-  mode: "live",
   paused: false,
   exposureUsd: 140,
   pnl: null,
@@ -66,7 +66,7 @@ const card = (cardId: string, over: Partial<ViewCard> = {}, display: Partial<Vie
   expiresAt: new Date(clock + 60_000).toISOString(),
   side: "buy",
   params: { mint: MOON, side: "buy", amount: "0.1" },
-  display: { title: "BUY 0.1 SOL (≈$15.00) → MOON", agent: "momentum", wallet: W, mode: "live", expiresAt: new Date(clock + 60_000).toISOString(), mint: MOON, mintLabel: "MOON", price: "MOON $0.63", why: "momentum on the 5m", ...display },
+  display: { title: "BUY 0.1 SOL (≈$15.00) → MOON", agent: "momentum", wallet: W, expiresAt: new Date(clock + 60_000).toISOString(), mint: MOON, mintLabel: "MOON", price: "MOON $0.63", why: "momentum on the 5m", ...display },
   ...over,
 })
 
@@ -92,11 +92,14 @@ function find(label: string): { x: number; y: number } {
   }
   throw new Error(`"${label}" not on screen:\n${frame()}`)
 }
-async function attached(over: Partial<StatusView> = {}, width = 140, height = 40): Promise<FakeSession> {
+async function attached(over: Partial<StatusView> = {}, width = 140, height = 40, layouts?: ReturnType<typeof everyTab>): Promise<FakeSession> {
   const session = new FakeSession()
-  setup = await testRender(<App session={session} onQuit={() => {}} now={() => clock} tickMs={0} />, { width, height, exitOnCtrlC: false })
+  setup = await testRender(<App session={session} onQuit={() => {}} now={() => clock} tickMs={0} {...(layouts ? { layouts } : {})} />, { width, height, exitOnCtrlC: false })
   await setup.renderOnce()
   await input(() => session.push("status", status(over), true))
+  await input(() => setup!.mockInput.pressArrow("up"))
+  await input(() => setup!.mockInput.pressKey("3"))
+  await input(() => setup!.mockInput.pressArrow("down"))
   return session
 }
 
@@ -104,21 +107,21 @@ async function attached(over: Partial<StatusView> = {}, width = 140, height = 40
 const HOOD_W = "0x00000000000000000000000000000000000E1b01"
 const embeddedSol = { address: W, chain: "solana" as const, kind: "embedded" as const, agents: ["momentum", "swing"], nativeSymbol: "SOL", native: { amount: 2.184, usd: 328 }, tokens: [] }
 const embeddedHood = { address: HOOD_W, chain: "hood" as const, kind: "embedded" as const, agents: ["momentum", "swing"], nativeSymbol: "ETH", native: { amount: 0.05, usd: 150 }, tokens: [] }
-const portfolio = (wallets: PortfolioView["wallets"]): PortfolioView => ({ readAt: clock - 3_000, wallets, readOnly: [], paper: {}, deposit: W })
+const portfolio = (wallets: PortfolioView["wallets"]): PortfolioView => ({ readAt: clock - 3_000, wallets, readOnly: [], deposit: W })
 const views = (chain: "solana" | "hood" | null) => ({ link: null, pins: [], signals: [], popped: [], chain })
 
 test("a Solana-only account has no chain chip, and its status bar is as it was", async () => {
   const session = await attached({}, 120, 30)
   await input(() => session.push("portfolio", portfolio([embeddedSol])))
   expect(frame().split("\n")[0]).not.toContain("all chains")
-  expect(frame().split("\n")[0]).toContain("momentum ▾  LIVE")
+  expect(frame().split("\n")[0]).toContain("momentum ▾")
 })
 
 test("with wallets on two chains, the chip sits beside the agent's; its menu picks the chain every pane shows, and the chip then says it", async () => {
   const session = await attached({}, 120, 30)
   await input(() => session.push("portfolio", portfolio([embeddedSol, embeddedHood])))
   const top = frame().split("\n")[0]!
-  expect(top).toContain("momentum ▾   all chains ▾  LIVE")
+  expect(top).toContain("momentum ▾   all chains ▾")
   const at = find("all chains ▾")
   await input(() => setup!.mockMouse.click(at.x + 2, at.y))
   expect(frame()).toContain(" chain ")
@@ -128,7 +131,7 @@ test("with wallets on two chains, the chip sits beside the agent's; its menu pic
   await input(() => setup!.mockMouse.click(hood.x, hood.y))
   expect(session.requests.filter((r) => r.method === "view.chain")).toEqual([{ method: "view.chain", params: { chain: "hood" } }])
   await input(() => session.push("views", views("hood")))
-  expect(frame().split("\n")[0]).toContain("momentum ▾   Hood ▾  LIVE")
+  expect(frame().split("\n")[0]).toContain("momentum ▾   Hood ▾")
   expect(frame()).not.toContain(" chain ")
 })
 
@@ -165,10 +168,10 @@ test("Hood picked: Wallets, Positions and Activity show Hood's rows, and lines a
 })
 
 test("with the chip on screen, Signals' tape is asked for on the filter's chain; on one chain, as the tab kept it", async () => {
-  const session = await attached({}, 160, 45)
+  const session = await attached({}, 160, 45, everyTab())
   await input(() => session.push("portfolio", holdings()))
   await input(() => session.push("views", { ...views("hood"), signals: [{ at: "Cockpit", chain: "solana" }] }))
-  const tab = find("2 Cockpit")
+  const tab = find("4 Cockpit")
   await input(() => setup!.mockMouse.click(tab.x + 1, tab.y))
   expect(session.wanted.at(-1)?.filters?.signals).toEqual({ chain: ["hood"] })
   // An account on one chain: the chip goes, and the pane's own choice is as it was.

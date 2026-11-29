@@ -74,18 +74,6 @@ test("the core wasn't running: from its stop to the next start, or from a dead c
   expect(coreDown(journal([5, "core.stopped"], [5.5, "core.started"]), T0, T0 + HOUR)).toEqual([])
 })
 
-test("a live sell Candle closed as the key's paper position isn't filled, and its words say nothing live sold", () => {
-  const rows = journal([0, "client.detached", { clientId: "v1" }], ...trade(1, "op-paper", { side: "sell" }))
-  const end = rows.find((r) => r.type === "operation.succeeded")!
-  end.paper = true
-  const r = awayRecords(rows, T0, T0 + HOUR, symbolOf)
-  expect(r.trades).toHaveLength(1)
-  expect(r.trades[0]).toMatchObject({ outcome: "not-sold", side: "sell" })
-  // A paper-mode trade is something else: this one was live.
-  expect(r.trades[0]!.paper).toBeUndefined()
-  expect(r.trades[0]!.text).toContain("not sold live")
-})
-
 test("a turn that ran on after the close and traded without a card, and a card that waited and expired", () => {
   const rows = journal(
     [0, "client.detached", { clientId: "v1" }],
@@ -100,7 +88,6 @@ test("a turn that ran on after the close and traded without a card, and a card t
     [3, "kill.on", { by: "v2" }],
     [4, "card.refused", { agent: "agent-b", tool: "candle_trade", code: "OVER_LIMIT", message: "over agent-b's $2 a trade" }],
     [5, "hacc.change", { agent: "agent-a", action: "follow", words: "followed a wallet" }],
-    [6, "paper.call", { agent: "agent-b", tool: "candle_trade", args: { mint: PEPE, side: "buy", amount: "0.1" } }],
   )
   // The rows are as the desk reads them: from before the close.
   const r = awayRecords(
@@ -112,12 +99,11 @@ test("a turn that ran on after the close and traded without a card, and a card t
   expect(r.turns).toHaveLength(1)
   expect(r.turns[0]!.text).toContain('you asked agent-a: "buy $1 of MOON then wait"')
   const inside = r.trades.find((t) => t.withoutCard)!
-  expect(inside).toMatchObject({ outcome: "filled", agent: "agent-a", side: "buy", usd: 1, mode: "live" })
+  expect(inside).toMatchObject({ outcome: "filled", agent: "agent-a", side: "buy", usd: 1 })
   expect(inside.text).toContain("without a card, inside its wallet's limits")
   expect(r.trades.find((t) => t.outcome === "expired")).toMatchObject({ agent: "agent-b" })
-  expect(r.trades.find((t) => t.paper)).toMatchObject({ agent: "agent-b", outcome: "filled", side: "buy" })
   expect(r.trades.some((t) => t.seqs.length && t.text.includes("op-before"))).toBe(false)
-  expect(r.trades).toHaveLength(3)
+  expect(r.trades).toHaveLength(2)
   expect(r.stopped.map((s) => s.text)).toEqual([expect.stringContaining("refused"), expect.stringContaining("kill switch")])
   expect(r.changes).toHaveLength(1)
   // Newest first.
@@ -402,28 +388,25 @@ test("the bots: each one's fills, exits by why, skips and what was held, never i
     ...entry(12, "op_e2", 2, PEPE),
     ...exit(20, "op_x1", "op_e1", "stop_loss"),
     [25, "bot.waiting", { agent: "agent-a", name: "conf", signalId: 3, mint: PEPE, cardId: "card_w", words: "its buy of $1.00 of PEPE waits for you: the embedded wallet asks every time" }],
-    [30, "paper.call", { mode: "paper", agent: "agent-b", role: "core", bot: "paper-one", botAct: "entry", botSignal: 9, tool: "candle_trade", args: { mint: MOON, side: "buy" }, isError: false, answer: JSON.stringify({ api: { paper: true, side: "buy", mint: MOON, quoteAsset: "sol", amountRaw: "10000000", tokenAmount: 5 } }) }],
     // The person's own bot change is the Journal's, not the note's.
     [35, "bot.paused", { agent: "agent-a", name: "conf", how: "view" }],
   )
   const r = awayRecords(rows, T0, T0 + HOUR, symbolOf)
   expect(r.trades).toEqual([])
   const conf = r.bots.find((b) => b.name === "conf")!
-  expect(conf).toMatchObject({ mode: "live", bought: 2, sold: 1, exits: { stop: 1 }, skipped: 3 })
+  expect(conf).toMatchObject({ bought: 2, sold: 1, exits: { stop: 1 }, skipped: 3 })
   expect(conf.trades).toHaveLength(3)
   expect(conf.held.map((e) => e.text)).toEqual(['the bot "conf": its buy of $1.00 of PEPE waits for you: the embedded wallet asks every time'])
-  expect(r.bots.find((b) => b.name === "paper-one")).toMatchObject({ mode: "paper", bought: 1, sold: 0 })
   // Every bot fill is still the Candle Harness's own, so Candle's fills never call it outside.
   expect(r.harness.map((t) => t.opId)).toEqual(["op_e1", "op_e2", "op_x1"])
   // Its book: P&L over the gap and what it holds; a quiet bot shows only while it holds something.
   const merged = withBooks(r.bots, [
-    { name: "conf", agent: "agent-a", mode: "live", realizedUsd: -0.41, open: [{ mint: PEPE, symbol: "PEPE" }] },
-    { name: "idle", agent: "agent-a", mode: "live", realizedUsd: 0, open: [] },
-    { name: "holder", agent: "agent-a", mode: "paper", realizedUsd: 0, open: [{ mint: MOON }] },
+    { name: "conf", agent: "agent-a", realizedUsd: -0.41, open: [{ mint: PEPE, symbol: "PEPE" }] },
+    { name: "idle", agent: "agent-a", realizedUsd: 0, open: [] },
+    { name: "holder", agent: "agent-a", realizedUsd: 0, open: [{ mint: MOON }] },
   ])
   expect(merged.map((b) => [b.name, b.realizedUsd, b.open?.length])).toEqual([
     ["conf", -0.41, 1],
-    ["paper-one", undefined, undefined],
     ["holder", undefined, 1],
   ])
 })
@@ -444,7 +427,7 @@ test("a code bot in the gap: its requests' fills and its own sells, what waited 
   const r = awayRecords(rows, T0, T0 + HOUR, symbolOf)
   expect(r.trades).toEqual([])
   const grid = r.bots.find((b) => b.name === "grid")!
-  expect(grid).toMatchObject({ mode: "live", bought: 1, sold: 1, exits: { "its own sell": 1 } })
+  expect(grid).toMatchObject({ bought: 1, sold: 1, exits: { "its own sell": 1 } })
   expect(grid.held.map((e) => e.text)).toEqual([
     `the code bot "grid" crashed (exit 1) at 09:40: 5 crashes in 10 min, so it isn't started again until you start it`,
     'the code bot "grid" crashed (exit 1) at 09:25; it starts again in 2 s',

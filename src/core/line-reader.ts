@@ -49,24 +49,21 @@ export interface LineReaderDeps {
   agents(): readonly string[]
   /** What each agent can pay from, for `from <wallet>`; undefined before Candle's wallets are read. */
   wallets(): WalletsTopic | undefined
-  mode(): "paper" | "live"
 }
 
 export class LineReader {
   constructor(private readonly deps: LineReaderDeps) {}
 
   /**
-   * What a line is read against, for `agent`: the view's context, built from the core's state. `mode` is the
-   * Candle Harness's unless the line has one of its own (a saved trigger's, set when it was approved).
+   * What a line is read against, for `agent`: the view's context, built from the core's state.
    */
-  context(agent: string, mode: "paper" | "live" = this.deps.mode()): CommandContext {
+  context(agent: string): CommandContext {
     const wallets = this.deps.wallets()
     return {
       agents: this.deps.agents(),
       knownTokens: this.deps.names.known(),
       severalTokens: this.deps.names.several(),
       activeAgent: agent,
-      mode,
       ...(wallets ? { wallets } : {}),
       aliases: this.deps.aliases.current().map,
     }

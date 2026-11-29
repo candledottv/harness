@@ -1,5 +1,5 @@
- agent-a ▾  LIVE  ● 1 card waiting  ⚡ 4 triggers                ctrl-x ×2 kill 
- 1 Trade  2 Cockpit  3 Research  4 Bots  5 Build   settings ▾                   
+ [SOL]|HL  agent-a ▾  ● 1 card waiting  ⚡ 4 triggers            ctrl-x ×2 kill 
+ 1 Research  2 Build  3 Live   settings ▾                                       
 ╭─╭─ triggers ───────────────────────────────────────────────────────────────╮─╮
 │ │  ‹ triggers                                                              │ │
 │ │                                                                          │ │
@@ -24,8 +24,8 @@
 › type a command or ask …  ⏎ approve   ? help   ╰─ ⇱ ─────────────── ↓ 1 more ─╯
 
 --- colours ---
-0: 6cb6ff/16263a×11 0a0a0a/32d583×6 ffffff/0e0e10×1 f5a524/0e0e10×16 ffffff/0e0e10×1 6cb6ff/16263a×15 ffffff/0e0e10×14 f2536d/3a1619×16
-1: ffffff/0a0a0a×1 f6f8fb/0a0a0a+9×7 ffffff/0a0a0a×2 6cb6ff/0a0a0a×9 ffffff/0a0a0a×2 6cb6ff/0a0a0a×10 ffffff/0a0a0a×2 6cb6ff/0a0a0a×6 ffffff/0a0a0a×2 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×18
+0: 6cb6ff/16263a×21 ffffff/0e0e10×1 f5a524/0e0e10×16 ffffff/0e0e10×1 6cb6ff/16263a×15 ffffff/0e0e10×10 f2536d/3a1619×16
+1: ffffff/0a0a0a×1 6cb6ff/0a0a0a×10 ffffff/0a0a0a×2 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 f6f8fb/0a0a0a+9×6 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×38
 2: 32fe9f/111113×4 f6f8fb/111113×10 32fe9f/111113×64 252a33/111113×2
 3: 32fe9f/111113×1 ffffff/111113×1 32fe9f/111113×1 ffffff/111113×1 6cb6ff/16263a×12 ffffff/111113×61 32fe9f/111113×1 ffffff/111113×1 252a33/111113×1
 4: 32fe9f/111113×1 dde2ea/111113×1 32fe9f/111113×1 ffffff/111113×74 32fe9f/111113×1 ffffff/111113×1 252a33/111113×1

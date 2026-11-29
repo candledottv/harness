@@ -22,50 +22,48 @@
 // the CLI's own resolution of `--wallet` is the authority (TEE_WALLET_REQUIRED); this is what lets a
 // card be refused at proposal, naming the wallets the agent can pay from.
 import { terminalText } from "../shared/terminal-text"
+import {
+  type AgentWalletsView,
+  type DefaultLine,
+  defaultLineOf,
+  lineFields,
+  type Payable,
+  type PayableWallet,
+  payableWallets,
+  type PayerContext,
+  payerContextFrom,
+  type PayerResult,
+  pinKey,
+  resolvePayer,
+  type TeeWallet,
+  walletsNote,
+  WALLETS_REFRESH_MS,
+  type WalletsTopic,
+} from "../shared/wallets-view"
 import type { AgentStatus } from "./agent-status"
 import type { ToolOutcome } from "./candle-mcp"
-import type { EmptyState } from "./empty-accounts"
-import { groupLookup, type WalletGroup } from "./wallet-groups"
-import { buildNames, lookupWallet, markedWords, short, type WalletNameEntry, walletName } from "./wallet-names"
-import { addressKey, type ChainSlug, chainFromCandle, chainName, defaultEvmChain, enabledChains, maybeChain, sameAddress } from "../shared/chains"
+import type { WalletGroup } from "../shared/wallet-groups"
+import type { WalletNameEntry } from "../shared/wallet-names"
+import { addressKey, type ChainSlug, chainFromCandle, enabledChains, maybeChain, sameAddress } from "../shared/chains"
 
-/** How often the reads are repeated while a view is attached. */
-export const WALLETS_REFRESH_MS = 5 * 60_000
-
-export interface TeeWallet {
-  id: string
-  address: string
-  label?: string
-  /** The chain it's on, from Candle's answer (the key's wallet list says `evm`, the portfolio `hood`), never from its address. */
-  chain: ChainSlug
-  /** Candle's active flag from the portfolio, and the profile read's spendCapable: both, to pay from it. */
-  active: boolean
-  /**
-   * Bound to the key and not stopped, but Candle doesn't list it as able to sign (spendCapable false): a
-   * fresh wallet whose signing policy Candle hasn't recorded. Nothing pays from it, and no owner step here changes that.
-   */
-  cantSign?: true
+export {
+  type AgentWalletsView,
+  type DefaultLine,
+  defaultLineOf,
+  lineFields,
+  type Payable,
+  type PayableWallet,
+  payableWallets,
+  type PayerContext,
+  payerContextFrom,
+  type PayerResult,
+  pinKey,
+  resolvePayer,
+  type TeeWallet,
+  walletsNote,
+  WALLETS_REFRESH_MS,
+  type WalletsTopic,
 }
-
-export interface Payable {
-  /** The account's embedded Solana wallet, when this key is allowed it. */
-  embedded?: { address: string; chain: "solana" }
-  /** The account's embedded EVM wallet (Hood's), when this key is allowed the embedded wallet. */
-  embeddedEvm?: string
-  /** The TEE wallets bound to this key. */
-  tee: TeeWallet[]
-  /** When the TEE wallets were last read; undefined before the first good read. */
-  readAt: number | undefined
-  /** The reads that failed last time: what they'd say is unknown, not empty. */
-  unreadable: string[]
-  /** The account's plan, from the status read: TEE wallets need Pro or Max. */
-  tier?: string
-}
-
-export type PayerResult =
-  | { ok: true; kind: "embedded"; address: string; chain: ChainSlug; byDefault?: true }
-  | { ok: true; kind: "tee"; address: string; id: string; label?: string; chain: ChainSlug; byDefault?: true }
-  | { ok: false; code: string; message: string; canPayFrom: string[] }
 
 export interface WalletDeps {
   /** `tools`, where the client has it, says whether the agent's MCP server lists a tool, so a missing one isn't called. */
@@ -104,35 +102,6 @@ interface ProfileRow {
   chain: ChainSlug
   spendCapable: boolean
 }
-
-/**
- * The line in config.toml that sets an agent's default on a chain. `[agents.<agent>.wallet]`'s `solana` or `hood`
- * is that chain's alone: a wallet on another chain named there is refused, never passed over. The one
- * `agents.<agent>.wallet` line is the default on its own wallet's chain, and a trade on another chain pays as if none
- * were set. `word` is absent where the line sets nothing for this chain; `setting` still names where it would go.
- */
-export interface DefaultLine {
-  word?: string
-  setting: string
-  perChain?: true
-}
-
-/** An agent's default line on a chain, from its config (config.ts AgentConfig's `wallet` and `walletOn`). */
-export function defaultLineOf(agent: { name: string; wallet?: string; walletOn?: Partial<Record<ChainSlug, string>> } | undefined, chain: ChainSlug): DefaultLine | undefined {
-  if (!agent) return undefined
-  if (agent.walletOn) {
-    const word = agent.walletOn[chain]
-    return { ...(word !== undefined ? { word } : {}), setting: `agents.${agent.name}.wallet.${chain}`, perChain: true }
-  }
-  return agent.wallet !== undefined ? { word: agent.wallet, setting: `agents.${agent.name}.wallet` } : undefined
-}
-
-/** A bare word is the one wallet line's. */
-const lineOf = (agent: string, given: DefaultLine | string | undefined): DefaultLine | undefined =>
-  typeof given === "string" ? { word: given, setting: `agents.${agent}.wallet` } : given
-
-/** Where a default's address is kept (default-pins.ts): by agent for the one wallet line, by agent and chain for a line per chain. */
-export const pinKey = (agent: string, line: DefaultLine | undefined, chain: ChainSlug): string => (line?.perChain ? `${agent}.${chain}` : agent)
 
 interface Read {
   rows: ProfileRow[]
@@ -261,308 +230,9 @@ export function joinTee(rows: readonly ProfileRow[], portfolio: unknown, importe
   return out
 }
 
-export interface PayerContext {
-  agent: string
-  payable: Payable
-  /** Whether the embedded wallet is denied, or undefined before the status read. */
-  embeddedWallet: "allowed" | "denied" | undefined
-  evm?: string
-  prefix?: string
-  /** Every TEE wallet on the account, to say whose a named one is. */
-  account: TeeWallet[]
-  boundTo: (address: string) => string | undefined
-  defaultWallet?: string
-  /** The address defaultWallet was last found at, while the line is unchanged (default-pins.ts): the default pays from it. */
-  defaultPin?: string
-  /** The setting that sets the trade's chain's default (`agents.<agent>.wallet`, or `agents.<agent>.wallet.<chain>`). */
-  defaultSetting?: string
-  /** The default is its chain's own line: a wallet on another chain there is refused, not passed over. */
-  defaultPerChain?: boolean
-  chain?: ChainSlug
-  /** Every wallet the Candle Harness knows and its name (wallet-names.ts); without it, the TEE wallets' own labels. */
-  names?: readonly WalletNameEntry[]
-  /** The wallet groups: a group never pays, and naming one says so. */
-  groups?: readonly WalletGroup[]
-}
-
-/** The names a context without the core's book goes by: its wallets' own labels. */
-function namesOf(ctx: Pick<PayerContext, "agent" | "payable" | "account" | "evm">): WalletNameEntry[] {
-  const tee = [...ctx.payable.tee, ...ctx.account.filter((t) => !ctx.payable.tee.some((p) => p.address === t.address))]
-  return buildNames({
-    embedded: [ctx.payable.embedded?.address, ctx.evm].filter((a): a is string => a !== undefined),
-    tee: tee.map((t) => ({ address: t.address, ...(t.label ? { label: t.label } : {}) })),
-    linked: [],
-    vaultKeys: [],
-    other: [],
-    harness: {},
-    agents: [ctx.agent],
-  })
-}
-
-type Fail = { code: string; /** The whole sentence, for a word given. */ sentence: string; /** Why, as a clause, for a default that can't pay. */ clause: string }
-
-/** A wallet an agent can pay from: its name in messages, and the word that names it on a card (`embedded`, or the address). */
-export interface PayableWallet {
-  name: string
-  word: string
-  kind: "embedded" | "tee"
-  address: string
-}
-
-/** What the agent can pay from now on a chain (Solana unless named): the embedded wallet there when its key is allowed it, then its active TEE wallets on it (none on Free). */
-export function payableWallets(payable: Payable, names?: readonly WalletNameEntry[], chain: ChainSlug = "solana"): PayableWallet[] {
-  const tee = payable.tier === "free" ? [] : payable.tee.filter((t) => t.chain === chain && t.active)
-  const embedded = maybeChain(chain)?.family === "evm" ? payable.embeddedEvm : payable.embedded?.address
-  return [
-    ...(embedded ? [{ name: "embedded", word: "embedded", kind: "embedded" as const, address: embedded }] : []),
-    ...tee.map((t) => ({ name: walletName(names, { ...t, kind: "tee" as const }), word: t.address, kind: "tee" as const, address: t.address })),
-  ]
-}
-
-/** The wallet a trade pays from, or why not (pure: the core, the doctor and the view's input line all use it). */
-export function resolvePayer(ctx: PayerContext, word?: string): PayerResult {
-  const { agent, payable } = ctx
-  const free = payable.tier === "free"
-  const tradeChain = ctx.chain ?? "solana"
-  const evmTrade = maybeChain(tradeChain)?.family === "evm"
-  // The TEE wallets on the trade's chain: a wallet on another chain never pays, named or as the default.
-  const teeHere = payable.tee.filter((t) => t.chain === tradeChain)
-  const payableTee = free ? [] : teeHere.filter((t) => t.active)
-  const names = ctx.names ?? namesOf(ctx)
-  const wallets = payableWallets(payable, names, tradeChain)
-  const canPayFrom = wallets.map((w) => w.name)
-  // The embedded wallet by its own name where it has one, so a message names it one way.
-  const words = wallets.map((w) => {
-    if (w.kind !== "embedded") return w.name
-    const own = walletName(names, { address: w.address, kind: "embedded" })
-    return own === "embedded" ? own : `${own} (embedded)`
-  })
-  // Past eight, the first six and a count (at 50 wallets the list ran off the message); the Wallets pane lists them all.
-  const listed = words.length > 8 ? `${words.slice(0, 6).join(", ")} and ${words.length - 6} more (the Wallets pane lists them)` : words.join(", ")
-  const list = canPayFrom.length ? ` It can pay from: ${listed}.` : " It has no wallet it can pay from."
-  const no = (f: Fail): PayerResult => ({ ok: false, code: f.code, message: `${f.sentence}${list}`, canPayFrom })
-
-  if (ctx.embeddedWallet === undefined && payable.readAt === undefined) {
-    return { ok: false, code: "WALLETS_UNKNOWN", message: `Couldn't read ${agent}'s wallets from Candle yet, so no card was made. Try again in a moment.`, canPayFrom }
-  }
-  const allow = `candle keys update ${ctx.prefix ?? "<prefix>"} --embedded-wallet allow`
-  const setting = ctx.defaultSetting ?? (tradeChain === "solana" ? `agents.${agent}.wallet` : `agents.${agent}.wallet.${tradeChain}`)
-  const wrongChain = (name: string, chain: string): Fail => ({
-    code: "WRONG_CHAIN",
-    sentence: `${name} is a ${chainName(chain)} wallet, and this trade is on ${chainName(tradeChain)}: a trade pays from a wallet on its own chain.`,
-    clause: `it's a ${chainName(chain)} wallet, and this trade is on ${chainName(tradeChain)}`,
-  })
-  const embedded = (): PayerResult | Fail => {
-    if (ctx.embeddedWallet === "denied") {
-      return {
-        code: "EMBEDDED_WALLET_NOT_PERMITTED",
-        sentence: `${agent}'s key isn't allowed to trade from the account's embedded wallet. The owner allows it by typing this in the Candle Harness, where it runs in the prompt pane as them: ${allow}.`,
-        clause: `its key isn't allowed the embedded wallet (the owner allows it with ${allow})`,
-      }
-    }
-    // The account's one embedded EVM wallet pays on an EVM chain.
-    if (evmTrade) {
-      if (ctx.evm) return { ok: true, kind: "embedded", address: ctx.evm, chain: tradeChain }
-      return { code: "AGENT_WALLET_MISSING", sentence: `The account has no embedded ${chainName(tradeChain)} wallet for ${agent} to trade from.`, clause: `the account has no embedded ${chainName(tradeChain)} wallet` }
-    }
-    if (!payable.embedded) return { code: "AGENT_WALLET_MISSING", sentence: `The account has no embedded Solana wallet for ${agent} to trade from.`, clause: "the account has no embedded Solana wallet" }
-    return { ok: true, kind: "embedded", address: payable.embedded.address, chain: "solana" }
-  }
-  const tee = (t: TeeWallet): PayerResult | Fail => {
-    const name = walletName(names, { ...t, kind: "tee" })
-    if (free) return { code: "TEE_TIER_REQUIRED", sentence: `${name} is a TEE wallet, and TEE wallets are a Pro or Max feature: this account is on Free.`, clause: "TEE wallets are a Pro or Max feature, and this account is on Free" }
-    // A trade pays from a wallet on its own chain: a Solana wallet never pays for a Hood token, named or as the default.
-    if (tradeChain !== t.chain) return wrongChain(name, t.chain)
-    if (t.cantSign) return { code: "TEE_WALLET_CANT_SIGN", sentence: `Candle doesn't list ${name} as able to sign for ${agent}'s key yet, so nothing can trade from it. That's on Candle's side: no owner step here changes it, so it isn't a stopped wallet and needs no enable or rebind.`, clause: "Candle doesn't list it as able to sign yet (on Candle's side; no owner step changes it)" }
-    if (!t.active) return { code: "TEE_WALLET_INACTIVE", sentence: `${name} is stopped on Candle's side (inactive), so nothing can trade from it.`, clause: "it's stopped on Candle's side (inactive)" }
-    // `label` is what the wallet is called (its name in the book, Candle's label or the Candle Harness's stand-in): what the card says.
-    const called = names.find((e) => e.address === t.address)?.name ?? t.label
-    return { ok: true, kind: "tee", address: t.address, id: t.id, ...(called ? { label: terminalText(called, { maxLength: 64 }) } : {}), chain: t.chain }
-  }
-  const named = (raw: string, asDefault = false): PayerResult | Fail => {
-    const w = raw.trim()
-    const shown = terminalText(w, { maxLength: 64 })
-    if (w.toLowerCase() === "embedded") return embedded()
-    // The exact address first, then a name: any wallet's, by the Candle Harness's one book. A name
-    // that breaks the Candle Harness's rules, or that two wallets share, picks nothing: it's taken by address only.
-    const look = lookupWallet(names, w)
-    if (look.kind === "marked") {
-      const ambiguous = look.entries.length > 1
-      return { code: ambiguous ? "WALLET_AMBIGUOUS" : "WALLET_NAME_MARKED", sentence: markedWords(w, look.entries), clause: ambiguous ? "more than one wallet has that name, so name it by address" : "that name breaks the Candle Harness's naming rules, so name it by address" }
-    }
-    // A group organises only: it never pays, so naming one is refused with a wallet in it to name.
-    const group = look.kind === "none" && ctx.groups ? groupLookup(ctx.groups, w) : undefined
-    if (group) {
-      const first = group.members[0]
-      const such = first ? `, such as ${walletName(names, { address: first })}` : ""
-      return { code: "WALLET_IS_GROUP", sentence: `${shown} is a group, and a group never pays: name one wallet in it${such}.`, clause: "it's a group, and a group never pays" }
-    }
-    const address = look.kind === "found" ? look.entry.address : w
-    // Each embedded address is on one family's chains: named for a trade on the other, it's refused, never swapped for its twin.
-    const solanaEmbedded = payable.embedded !== undefined && address === payable.embedded.address
-    const evmEmbedded = sameAddress(address, ctx.evm)
-    // A default that lands on either embedded address (its pin is whichever one it first resolved to) is the embedded wallet on the trade's chain.
-    if (!asDefault && solanaEmbedded && evmTrade) return wrongChain(`${shown} (the embedded wallet)`, "solana")
-    if (!asDefault && evmEmbedded && !evmTrade) return wrongChain(`${shown} (the embedded wallet)`, defaultEvmChain()?.slug ?? "evm")
-    if (solanaEmbedded || evmEmbedded) return embedded()
-    // An EVM address in any case is the same wallet.
-    const byKey = payable.tee.find((t) => sameAddress(t.address, address) || t.id === w)
-    if (byKey) return tee(byKey)
-    // Not this agent's: say whose, where that's known.
-    const elsewhere = ctx.account.find((t) => sameAddress(t.address, address) || t.id === w)
-    let clause = "it isn't one of its wallets"
-    if (payable.readAt === undefined) clause = "couldn't read which TEE wallets its key holds, so try again in a moment"
-    else if (elsewhere) {
-      const other = ctx.boundTo(elsewhere.address)
-      // "and only that key": an agent once offered to bind another agent's wallet to its own key "as well".
-      clause = `${other && other !== agent ? `it's bound to ${other}'s key` : "it's bound to another key"}, and a TEE wallet is bound to one key only`
-    }
-    return { code: "WALLET_NOT_PAYABLE", sentence: `${agent} can't pay from ${shown}${clause === "it isn't one of its wallets" ? "" : `: ${clause}`}.`, clause }
-  }
-  const done = (r: PayerResult | Fail): PayerResult => ("ok" in r ? r : no(r))
-
-  if (word !== undefined && word.trim() !== "") return done(named(word))
-  // The agent's default when it's set, never quietly swapped for another wallet. Once found, by
-  // its address (default-pins.ts): a rename leaves the line's name on no wallet, or on another one.
-  if (ctx.defaultWallet !== undefined) {
-    const found = named(ctx.defaultPin ?? ctx.defaultWallet, true)
-    if ("ok" in found) return found.ok ? { ...found, byDefault: true } : found
-    const picked = found
-    // The one wallet line is the default on its own wallet's chain: a trade on another chain pays as if none were set.
-    if (picked.code !== "WRONG_CHAIN" || ctx.defaultPerChain) {
-      const line = `${setting} = "${terminalText(ctx.defaultWallet, { maxLength: 64 })}"`
-      return {
-        ok: false,
-        code: "DEFAULT_WALLET_NOT_PAYABLE",
-        message: `${agent}'s default wallet (${line}) can't pay: ${picked.clause}.${list} Change it in config.toml, or name a wallet.`,
-        canPayFrom,
-      }
-    }
-  }
-  const embeddedHere = ctx.embeddedWallet !== "denied" && (evmTrade ? ctx.evm !== undefined : payable.embedded !== undefined)
-  // On an EVM chain with no TEE wallet that pays, the embedded wallet answers: it pays, or says why it can't.
-  if (embeddedHere || (evmTrade && payableTee.length === 0)) return done(embedded())
-  if (payableTee.length === 1) return done(tee(payableTee[0]!))
-  if (payableTee.length > 1) {
-    return no({ code: "WALLET_NOT_NAMED", sentence: `${agent} can pay from more than one ${evmTrade ? `${chainName(tradeChain)} ` : ""}TEE wallet and has no default: name one, or set ${setting} in config.toml.`, clause: "" })
-  }
-  // Nothing payable: say why from the wallets it does have on the trade's chain.
-  if (free && teeHere.length > 0) return done(tee(teeHere[0]!))
-  if (ctx.embeddedWallet === "denied" && teeHere.length === 0) return done(embedded())
-  return no({ code: "NO_PAYABLE_WALLET", sentence: `${agent} has no wallet it can pay from.`, clause: "" })
-}
-
-/**
- * The `wallets` topic: what each agent can pay from, and enough besides for a view to
- * run resolvePayer itself, so a typed `from <wallet>` is refused with the core's own words before
- * anything is sent. The core checks it again when the card is proposed.
- */
-export interface WalletsTopic {
-  agents: Record<string, AgentWalletsView>
-  /** Every TEE wallet on the account, to say whose a named one is. */
-  account: TeeWallet[]
-  /** TEE wallet address to the agent whose key holds it. */
-  boundTo: Record<string, string>
-  /** Every wallet the Candle Harness knows and what it's called, so a view's `from <name>` reads as the core's. */
-  names?: WalletNameEntry[]
-  /** The wallet groups: the panes group by them, and `from <group>` is refused by the core's rule. */
-  groups?: WalletGroup[]
-  /** The last change to a group, for the undo chip under the agent's reply when it was the agent's. */
-  grouped?: { changeId: string; words: string; at: number; agent?: string }
-  /** Each TEE wallet's empty token accounts, by address, as Candle's preview last counted them. */
-  empty?: Record<string, EmptyState>
-  /** Each agent the Hood chip is offered for, and the step it types: a vault, an EVM vault key, or the promote. */
-  hoodWallet?: Record<string, { label: string; line: string }>
-}
-
-export interface AgentWalletsView {
-  payable: Payable
-  /** Whether the key is allowed the embedded wallet, or absent before the status read. */
-  embeddedWallet?: "allowed" | "denied"
-  evm?: string
-  prefix?: string
-  /** The agent's default on each chain from config, with the address each was last found at (default-pins.ts). */
-  defaults?: Partial<Record<ChainSlug, DefaultLine & { pin?: string }>>
-}
-
-/** The PayerContext a view rebuilds from the topic, for resolvePayer: for a trade on `chain`, Solana unless named. */
-export function payerContextFrom(topic: WalletsTopic, agent: string, chain?: ChainSlug): PayerContext | undefined {
-  const a = topic.agents[agent]
-  if (!a) return undefined
-  const line = a.defaults?.[chain ?? "solana"]
-  return {
-    agent,
-    payable: a.payable,
-    embeddedWallet: a.embeddedWallet,
-    ...(a.evm ? { evm: a.evm } : {}),
-    ...(a.prefix ? { prefix: a.prefix } : {}),
-    account: topic.account,
-    boundTo: (address) => topic.boundTo[address],
-    ...lineFields(line, line?.pin),
-    ...(chain ? { chain } : {}),
-    ...(topic.names ? { names: topic.names } : {}),
-    ...(topic.groups ? { groups: topic.groups } : {}),
-  }
-}
-
-/**
- * The agent's wallets in a sentence or two, ahead of each turn: what a trade naming no wallet pays from,
- * and what else it can name, since an agent once said a buy came from the embedded wallet while its
- * default, a TEE wallet, paid. Undefined before the wallets are read.
- */
-export function walletsNote(topic: WalletsTopic, agent: string, otherChains: readonly ChainSlug[] = []): string | undefined {
-  const ctx = payerContextFrom(topic, agent)
-  if (!ctx) return undefined
-  const picked = resolvePayer(ctx)
-  if (ctx.payable.readAt === undefined || (!picked.ok && picked.code === "WALLETS_UNKNOWN")) return undefined
-  // Named as the panes name it: the embedded wallet's own name, where the person gave it one.
-  const own = (w: PayableWallet) => topic.names?.find((e) => e.address === w.address && e.marked === undefined)?.name
-  /** What pays on one chain when no wallet is named, and what else the agent can name there. */
-  const onChain = (chain: ChainSlug, picked: PayerResult, defaulted: boolean) => {
-    const all = payableWallets(ctx.payable, topic.names, chain)
-    const where = chain === "solana" ? "" : ` on ${chainName(chain)}`
-    const named = (w: PayableWallet) =>
-      w.kind === "embedded" ? `the embedded wallet${where}${own(w) ? ` (named ${terminalText(own(w)!, { maxLength: 64 })})` : ""}` : `${w.name}, a TEE wallet${where} (${short(w.address)}) bound to your key alone`
-    const paying = picked.ok ? all.find((w) => sameAddress(w.address, picked.address)) : undefined
-    const head = paying
-      ? `A trade or swap that names no wallet pays from ${named(paying)}${defaulted ? ", the user's default for you" : ""}.`
-      : picked.ok
-        ? ""
-        : `A trade or swap that names no wallet is refused: ${picked.message}`
-    const others = all.filter((w) => w !== paying).map(named)
-    const also = others.length ? ` You can also pay from ${others.join(" and ")}, by passing wallet.` : ""
-    return { all, text: `${head}${also}` }
-  }
-  const solana = onChain("solana", picked, ctx.defaultWallet !== undefined)
-  // Once the account uses another chain, what pays there too: a token there never pays from a Solana wallet.
-  const others = otherChains.flatMap((chain) => {
-    if (chain === "solana") return []
-    const c = payerContextFrom(topic, agent, chain)
-    if (!c) return []
-    // The one wallet line passes over to a chain its wallet isn't on: said as the default only where it pays.
-    const r = resolvePayer(c)
-    const said = onChain(chain, r, r.ok && r.byDefault === true)
-    return [{ ...said, text: ` On ${chainName(chain)}: ${said.text.charAt(0).toLowerCase()}${said.text.slice(1)}` }]
-  })
-  const lead = others.length && solana.text ? `On Solana: ${solana.text.charAt(0).toLowerCase()}${solana.text.slice(1)}` : solana.text
-  // An agent once read candle_execution_status, saw only the embedded wallet "ready", and named it
-  // on every trade, so its TEE default never paid.
-  const tee = [solana, ...others].some((s) => s.all.some((w) => w.kind === "tee"))
-    ? " candle_execution_status lists only the embedded wallet, but your TEE wallets pay all the same. Leave wallet out unless the user names one."
-    : ""
-  return `Your wallets (${agent}): ${lead}${others.map((o) => o.text).join("")}${tee}`.trim()
-}
-
-/** A default line's fields in a PayerContext. */
-export function lineFields(line: DefaultLine | undefined, pin: string | undefined): Pick<PayerContext, "defaultWallet" | "defaultPin" | "defaultSetting" | "defaultPerChain"> {
-  if (!line) return {}
-  return {
-    ...(line.word !== undefined ? { defaultWallet: line.word } : {}),
-    ...(line.word !== undefined && pin !== undefined ? { defaultPin: pin } : {}),
-    defaultSetting: line.setting,
-    ...(line.perChain ? { defaultPerChain: true } : {}),
-  }
-}
+/** A bare word is the one wallet line's. */
+const lineOf = (agent: string, given: DefaultLine | string | undefined): DefaultLine | undefined =>
+  typeof given === "string" ? { word: given, setting: `agents.${agent}.wallet` } : given
 
 export class AgentWallets {
   private readonly reads = new Map<string, Read>()

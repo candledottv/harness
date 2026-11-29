@@ -24,7 +24,7 @@ const keyOf = (bot: string, request: string) => `${bot}\u0000${request}`
 export class HeldExits {
   /** A buy's exits, by its bot and request id, until its position exists. */
   private readonly byRequest = new Map<string, { exit: Exit; at: string }>()
-  /** Each position its request opened: an operation id, or `paper:<seq>`. */
+  /** Each position its request opened, by its operation id. */
   private readonly requestOf = new Map<string, string>()
   /** Exits set or cleared on a position after its buy: the newest wins, null when cleared. */
   private readonly set = new Map<string, { bot: string; exit: Exit | null; by: HeldBy; at: string }>()
@@ -46,7 +46,6 @@ export class HeldExits {
     const key = keyOf(row.bot, row.botRequest)
     if (!this.byRequest.has(key)) return
     if (row.type === "card.created" && typeof row.opId === "string") this.requestOf.set(row.opId, key)
-    else if (row.type === "paper.call" && row.isError !== true) this.requestOf.set(`paper:${row.seq}`, key)
   }
 
   /** What the core holds on a position now: its exits, and who set them. Undefined: none. */

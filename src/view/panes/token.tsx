@@ -4,8 +4,7 @@
 // Hacc's last hour at 1m with this Candle Harness's own price samples on top, or the samples alone, saying why, when
 // Hacc's history didn't load. Before any token, Candle's on-fire list, or where a list is already on the
 // tab, how to pick one.
-import { ONFIRE_MS } from "../../core/feeds"
-import type { TokenView } from "../../core/token-watch"
+import { ONFIRE_MS, type TokenView } from "../../shared/view-topics"
 import { priceChart, type Tone } from "../chart"
 import { ago, compactUsd, pct, shortAddress, usd, wrap } from "../format"
 import { C } from "../theme"

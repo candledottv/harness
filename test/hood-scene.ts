@@ -49,5 +49,5 @@ export function hoodWallets(readAt: number, o: { hoodBot?: "eth" | "usdg-only"; 
     // agent-b has no Hood TEE wallet of its own: the chip's step, where a test offers it.
     ...(o.hoodChip ? { hoodWallet: { "agent-b": { label: "add a Hood wallet", line: o.hoodChip } } } : {}),
   }
-  return { portfolio: { readAt, wallets: ws, readOnly: [], paper: {}, deposit: HOOD_SOL_EMBEDDED }, wallets }
+  return { portfolio: { readAt, wallets: ws, readOnly: [], deposit: HOOD_SOL_EMBEDDED }, wallets }
 }

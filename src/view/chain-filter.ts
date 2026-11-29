@@ -2,7 +2,7 @@
 // and only the wallets on those), the status bar chip's words, its menu, and whether a row on a chain shows. The choice itself is the
 // core's (view-state.ts), one for every pane of every view. Its chip shows only while the account uses more than one
 // chain, and only then does a choice hide anything: a Solana-only account's screens are as they were.
-import type { PortfolioView } from "../core/portfolio-view"
+import type { PortfolioView } from "../shared/wallets-view"
 import { addressKey, type ChainSlug, chainName, enabledChains, maybeChain, storedChain } from "../shared/chains"
 import type { CoreView } from "./store"
 
@@ -58,8 +58,7 @@ export function chainScoped(view: CoreView): CoreView {
     ...view,
     activity: view.activity.filter((e) => keep(e.chain)),
     // The deposit address is the embedded Solana wallet's: on another chain it goes with that wallet.
-    // Paper books carry no chain: each position is on its token's, by the address's family.
-    ...(view.portfolio ? { portfolio: dropUndefined({ ...view.portfolio, wallets: view.portfolio.wallets.filter((w) => keep(w.chain)), ...(view.portfolio.paper ? { paper: Object.fromEntries(Object.entries(view.portfolio.paper).map(([agent, book]) => [agent, book.filter((p) => keep(storedChain(undefined, p.mint)))] as const).filter(([, book]) => book.length > 0)) } : {}), deposit: view.portfolio.deposit !== undefined && keep(walletChain(view.portfolio.deposit)) ? view.portfolio.deposit : undefined }) } : {}),
+    ...(view.portfolio ? { portfolio: dropUndefined({ ...view.portfolio, wallets: view.portfolio.wallets.filter((w) => keep(w.chain)), deposit: view.portfolio.deposit !== undefined && keep(walletChain(view.portfolio.deposit)) ? view.portfolio.deposit : undefined }) } : {}),
     ...(feeds ? { feeds: feeds as CoreView["feeds"] } : {}),
     ...(view.signals ? { signals: { ...view.signals, rows: view.signals.rows.filter((r) => keep(signalChain(r as never))) } } : {}),
     ...(view.pnl

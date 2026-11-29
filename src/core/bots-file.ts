@@ -6,7 +6,6 @@
 //   [bots.confluence-small]
 //   agent = "agent-a"
 //   wallet = "embedded"
-//   mode = "paper"
 //   state = "on"
 //
 //   [bots.confluence-small.definition]
@@ -24,7 +23,6 @@
 //   kind = "code"
 //   agent = "agent-a"
 //   wallet = "embedded"
-//   mode = "paper"
 //   state = "on"
 //   folder = "/home/you/candle-bots/momentum"
 //   command = ["bun", "run", "bot.ts"]
@@ -46,7 +44,7 @@ import { terminalText } from "../shared/terminal-text"
 import { familyOfAddress } from "../shared/chains"
 
 export const BOTS_HEADER =
-  "# candle-harness's bots: Hacc strategy definitions the Candle Harness runs, and programs of yours it holds to their figures. It writes this file whole when you approve\n" +
+  "# candle-harness's bots: Candle Intelligence strategy definitions the Candle Harness runs, and programs of yours it holds to their figures. It writes this file whole when you approve\n" +
   "# a bot's card, or narrow, pause, stop, resume or remove one, so a comment of yours below this header won't survive\n" +
   '# that. Set state = "paused" (no new entries; its exits still sell) or "stopped" (nothing trades). Any other change\n' +
   "# holds that bot's buys until its card is approved again.\n"
@@ -60,7 +58,6 @@ export interface BotEntry {
   agent: string
   /** The paying wallet's address, or `embedded`. */
   wallet: string
-  mode: "paper" | "live"
   state: BotRunState
   /** Its own slippage bound; the route's default where it has none. */
   maxSlippageBps?: number
@@ -74,7 +71,6 @@ export interface CodeBotEntry {
   agent: string
   /** The paying wallet's address, or `embedded`. */
   wallet: string
-  mode: "paper" | "live"
   state: BotRunState
   /** Its folder, absolute. */
   folder: string
@@ -260,7 +256,7 @@ export function parseBotsFile(source: string, file = "bots.toml"): BotsFile {
     const isCode = value.kind === "code"
     const known = isCode ? CODE_KEYS : RULES_KEYS
     for (const key of Object.keys(value)) {
-      if (known.includes(key)) continue
+      if (known.includes(key) || key === "mode") continue
       const word = quote(terminalText(key, { maxLength: 40 }))
       if (!isCode && (CODE_ONLY_KEYS as readonly string[]).includes(key)) at(keyLine(source, key, start), `${word} is a code bot's (kind = "code"), not a rules bot's`)
       else if (isCode && key === "definition") at(keyLine(source, key, start), `${word} is a rules bot's, not a code bot's (kind = "code")`)
@@ -269,7 +265,7 @@ export function parseBotsFile(source: string, file = "bots.toml"): BotsFile {
     const bad: string[] = []
     if (typeof value.agent !== "string" || !AGENT_NAME.test(value.agent)) bad.push("agent names the agent it belongs to")
     if (typeof value.wallet !== "string" || !WALLET.test(value.wallet)) bad.push('wallet is "embedded" or the address of the wallet it pays from')
-    if (value.mode !== "paper" && value.mode !== "live") bad.push('mode is "paper" or "live"')
+    if (value.mode !== undefined && value.mode !== "live") bad.push("legacy non-live mode was removed; re-propose live to run")
     if (!(BOT_STATES as readonly unknown[]).includes(value.state)) bad.push('state is "on", "paused" or "stopped"')
     const bps = value.maxSlippageBps
     if (bps !== undefined && !(typeof bps === "number" && Number.isInteger(bps) && bps >= 0 && bps <= 10_000)) bad.push("maxSlippageBps is a whole number of basis points, from 0 to 10000")
@@ -284,7 +280,6 @@ export function parseBotsFile(source: string, file = "bots.toml"): BotsFile {
         name,
         agent: value.agent as string,
         wallet: value.wallet as string,
-        mode: value.mode as "paper" | "live",
         state: value.state as BotRunState,
         folder: value.folder as string,
         command: [...(value.command as string[])],
@@ -312,7 +307,6 @@ export function parseBotsFile(source: string, file = "bots.toml"): BotsFile {
       name,
       agent: value.agent as string,
       wallet: value.wallet as string,
-      mode: value.mode as "paper" | "live",
       state: value.state as BotRunState,
       ...(bps !== undefined ? { maxSlippageBps: bps as number } : {}),
       definition: read.definition,
@@ -368,12 +362,12 @@ export function serializeBotsFile(bots: readonly AnyBotEntry[]): string {
     const head = `bots.${bareKey(b.name)}`
     if (isCodeEntry(b)) {
       return (
-        `\n[${head}]\nkind = "code"\nagent = ${quote(b.agent)}\nwallet = ${quote(b.wallet)}\nmode = ${quote(b.mode)}\nstate = ${quote(b.state)}\n` +
+        `\n[${head}]\nkind = "code"\nagent = ${quote(b.agent)}\nwallet = ${quote(b.wallet)}\nstate = ${quote(b.state)}\n` +
         `folder = ${quote(b.folder)}\ncommand = ${inline(b.command)}\nperTradeUsd = ${inline(b.perTradeUsd)}\nperDayUsd = ${inline(b.perDayUsd)}\nmaxOpen = ${inline(b.maxOpen)}\n` +
         `${b.maxSlippageBps !== undefined ? `maxSlippageBps = ${b.maxSlippageBps}\n` : ""}`
       )
     }
-    const own = `\n[${head}]\nagent = ${quote(b.agent)}\nwallet = ${quote(b.wallet)}\nmode = ${quote(b.mode)}\nstate = ${quote(b.state)}\n${b.maxSlippageBps !== undefined ? `maxSlippageBps = ${b.maxSlippageBps}\n` : ""}`
+    const own = `\n[${head}]\nagent = ${quote(b.agent)}\nwallet = ${quote(b.wallet)}\nstate = ${quote(b.state)}\n${b.maxSlippageBps !== undefined ? `maxSlippageBps = ${b.maxSlippageBps}\n` : ""}`
     return own + tables(`${head}.definition`, b.definition as unknown as Record<string, unknown>)
   })
   return `${BOTS_HEADER}${out.join("")}`

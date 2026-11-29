@@ -327,7 +327,7 @@ describe("the Candle Harness and the tool", () => {
 
   test("the read is a read by class, its answer passed through whole, and `candle agent <id> --perps` pointed at it", () => {
     expect(TOOL_CLASSES.candle_get_agent_perps_summary).toEqual({ class: "read" })
-    for (const mode of ["live", "paper"] as const) expect(classify("candle_get_agent_perps_summary", { profileId: recorded.profile, window: "7d" }, mode)).toEqual({ class: "read" })
+    expect(classify("candle_get_agent_perps_summary", { profileId: recorded.profile, window: "7d" })).toEqual({ class: "read" })
     for (const id of Object.keys(ANSWERED)) {
       // Unavailable perps and no perps history are answers, not errors.
       expect(toOutcome({ content: [{ type: "text", text: JSON.stringify(answer(id)) }], isError: false })).toEqual({ kind: "ok", result: answer(id) })

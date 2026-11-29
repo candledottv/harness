@@ -7,12 +7,11 @@
 //   - `trades`: Candle's recent fills, newest first, with the Candle Harness's own swaps marked "from the Candle Harness" and a bot's
 //     fills "by bot".
 // Every figure says whose it is: Candle's, the Candle Harness's samples, a bot's own fills, or paper at quoted prices, never summed.
-import type { JournalSwap, PnlPosition, PnlTrade, PnlView, PnlWindow } from "../../core/pnl"
-import { windowLabel } from "../../core/pnl"
+import { type JournalSwap, type PnlPosition, type PnlTrade, type PnlView, type PnlWindow, windowLabel } from "../../shared/pnl"
 import { askAbout } from "../ask"
 import { bucketsOnTimeline, gappedChart, pnlRange, signedAxis } from "../chart"
 import { ago, amount, shortAddress, usd, wrap } from "../format"
-import type { WalletGroup } from "../../core/wallet-groups"
+import type { WalletGroup } from "../../shared/wallet-groups"
 import { groupedWallets } from "../wallet-list"
 import { C, fit, money, signedMoney } from "../theme"
 import { chip, type Line, line, type Seg } from "./lines"
@@ -86,11 +85,10 @@ export function walletName(wallet: string, pnl: PnlView | undefined): string {
 // --- `pnl` -----------------------------------------------------------------------------------------
 
 /** The `pnl` pane's title: whose figures and how old, the oldest book shown. */
-export function pnlTitle(pnl: PnlView | undefined, now: number, mode?: "paper" | "live"): string {
+export function pnlTitle(pnl: PnlView | undefined, now: number): string {
   const read = (pnl?.agents ?? []).flatMap((a) => (a.readAt !== null ? [a.readAt] : []))
-  const live = mode === "paper" ? "live, " : ""
-  if (read.length === 0) return `P&L · ${live}Candle's books`
-  return `P&L · ${live}Candle's books, read ${ago(Math.min(...read), now, STALE_MS).text}`
+  if (read.length === 0) return "P&L · Candle's books"
+  return `P&L · Candle's books, read ${ago(Math.min(...read), now, STALE_MS).text}`
 }
 
 /** The chip on the `pnl` pane's border: the window, which it opens a menu to pick. */
@@ -139,9 +137,9 @@ function tableHead(first: string, window: string, cols: Cols): Line {
 /**
  * The `pnl` pane: the window's figure; the Candle Harness's agents' books, summed and each (Candle's books add up
  * across a shared wallet, each round booked whole to one key, "opened by" where agents crossed); fees and
- * the swaps Candle's fills leave out; the wallets across agents; Hyperliquid; and paper, apart and ≈.
+ * the swaps Candle's fills leave out; the wallets across agents; Hyperliquid.
  */
-export function pnlLines(pnl: PnlView | undefined, opts: { width: number; now: number; mode?: "paper" | "live"; groups?: readonly WalletGroup[] }): Line[] {
+export function pnlLines(pnl: PnlView | undefined, opts: { width: number; now: number; groups?: readonly WalletGroup[] }): Line[] {
   const w = Math.max(10, opts.width)
   const say = (text: string, fg: string = C.dim) => wrap(text, w).map((t) => line(t, fg))
   // Before Candle's first answer: what's coming, and when.
@@ -152,7 +150,7 @@ export function pnlLines(pnl: PnlView | undefined, opts: { width: number; now: n
   if (booked.length === 0) {
     const failed = pnl.agents.filter((a) => a.failed)
     if (failed.length === 0) return reading()
-    return [...failed.flatMap((a) => say(`${a.agent}: couldn't read its P&L (${a.failed!.words}). Trying again shortly.`, C.look)), ...paperBlock(pnl, w)]
+    return failed.flatMap((a) => say(`${a.agent}: couldn't read its P&L (${a.failed!.words}). Trying again shortly.`, C.look))
   }
   const out: Line[] = []
   const f = pnl.figure
@@ -167,8 +165,6 @@ export function pnlLines(pnl: PnlView | undefined, opts: { width: number; now: n
   else if (f.usd === null) out.push(...say("No sample in the window yet: the figure starts with the next read."))
   else if (from) out.push(...say(`The window is ${label === "24h" ? "the last 24h" : label}; the samples in it start at ${clockWords(f.from!, opts.now)}.`))
   else out.push(...say("The change in Candle's totals, from the Candle Harness's samples."))
-  // In paper mode, paper comes first: it's what's being traded, and it's still never added to live.
-  if (opts.mode === "paper") out.push(...paperBlock(pnl, w))
   out.push(line(""))
 
   const cols = colsAt(w)
@@ -235,13 +231,12 @@ export function pnlLines(pnl: PnlView | undefined, opts: { width: number; now: n
   // Hyperliquid, where Candle read it: the account's perps, in or out of the total.
   const hl = booked.map((a) => a.book!.hyperliquid).find((h) => h.read && h.netUsd !== null)
   if (hl && (hl.netUsd !== 0 || (hl.unrealizedUsd ?? 0) !== 0)) out.push(...say(`Hyperliquid perps: ${signed(hl.netUsd)} net, ${signed(hl.unrealizedUsd)} unrealised; ${hl.inTotal ? "in" : "not in"} the totals above.`))
-  if (opts.mode !== "paper") out.push(...paperBlock(pnl, w))
   return out
 }
 
 /**
  * Each bot's figures, rules and code, its own block: the Candle Harness's count from the bot's own fills, which a shared wallet's
- * Candle books mix with everyone's; a paper bot's at quoted prices. Never added to Candle's figures.
+ * Candle books mix with everyone's. Never added to Candle's figures.
  */
 function botsBlock(pnl: PnlView, cols: Cols, w: number): Line[] {
   const bots = pnl.bots ?? []
@@ -249,28 +244,15 @@ function botsBlock(pnl: PnlView, cols: Cols, w: number): Line[] {
   const out: Line[] = [line(""), tableHead("bots", "", cols), line(fit("counted here from each bot's own fills, apart from Candle's books", w), C.dim)]
   for (const b of bots) {
     const total = b.unrealizedUsd === null ? b.realizedUsd : b.realizedUsd + b.unrealizedUsd
-    out.push(tableRow(`${b.name}${b.mode === "paper" ? " ≈" : ""}`, [null, total, b.realizedUsd, b.unrealizedUsd], cols, { skipFirst: true }))
+    out.push(tableRow(b.name, [null, total, b.realizedUsd, b.unrealizedUsd], cols, { skipFirst: true }))
     const notes = [
       b.kind === "code" ? "code bot" : "",
-      b.mode === "paper" ? "paper, at quoted prices" : "",
       `${plural(b.open, "open position")}, ${b.closed} closed`,
       b.unpriced ? `${b.unpriced} unpriced` : "",
       b.unvalued ? "some closed ones couldn't be valued" : "",
       pnl.agents.length > 1 ? b.agent : "",
     ].filter(Boolean)
     out.push(line(fit(`  ${notes.join(" · ")}`, w), C.dim))
-  }
-  return out
-}
-
-/** Paper P&L, its own block: at quoted prices, ≈, never added to Candle's figures. */
-function paperBlock(pnl: PnlView, w: number): Line[] {
-  const books = Object.entries(pnl.paper).filter(([, p]) => p.positions.length > 0 || (p.realizedUsd ?? 1) !== 0)
-  if (books.length === 0) return []
-  const out: Line[] = [line(""), line(fit("paper, at quoted prices · never added to live", w), C.dim)]
-  for (const [agent, p] of books) {
-    out.push({ segs: [{ text: fit(agent, 13).padEnd(14), fg: C.ink }, { text: approx(p.totalUsd), fg: tone(p.totalUsd) }] })
-    out.push(line(fit(`  realised ${approx(p.realizedUsd)} · unrealised ${approx(p.unrealizedUsd)}${p.unpriced ? ` · ${plural(p.unpriced, "position")} unpriced` : ""}`, w), C.dim))
   }
   return out
 }
@@ -406,8 +388,8 @@ function positionRow(agent: string, p: PnlPosition, pnl: PnlView, w: number, wit
 
 // --- `trades` --------------------------------------------------------------------------------------------
 
-/** The `trades` pane's title: Candle's live fills, and the Candle Harness's swaps where it has any, so live and paper aren't confused. */
-export const tradesTitle = (pnl: PnlView | undefined): string => (pnl?.swaps.length ? "Trades · live: Candle's fills and the Candle Harness's swaps" : "Trades · live: Candle's fills, newest first")
+/** The `trades` pane's title: Candle's live fills, and the Candle Harness's swaps where it has any. */
+export const tradesTitle = (pnl: PnlView | undefined): string => (pnl?.swaps.length ? "Trades · Candle's fills and the Candle Harness's swaps" : "Trades · Candle's fills, newest first")
 
 const OK = new Set(["confirmed", "filled", "landed", "success", "succeeded"])
 const FAILED = new Set(["failed", "error", "reverted", "rejected", "expired"])
@@ -473,7 +455,5 @@ export function tradeLines(pnl: PnlView | undefined, opts: { width: number; now:
     out.push({ segs: clipped(segs, w), pick: { id: `${t.agent}:${t.signature ?? `${t.at}:${t.mint}`}`, mint: t.mint, ask: askAbout(t.symbol, t.mint, ask) } })
     if (failed) out.push(...wrap(t.error ?? "Candle gave no reason.", Math.max(6, w - 2)).map((x) => line(`  ${x}`, C.look)))
   }
-  // Paper never reaches Candle's fills: said where there's paper to look for.
-  if (Object.values(pnl.paper).some((p) => p.positions.length > 0 || (p.realizedUsd ?? 0) !== 0)) out.push(...say("Paper trades aren't here: they're in P&L's paper lines and the Journal."))
   return out
 }

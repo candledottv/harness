@@ -1,5 +1,5 @@
 // A code bot for tests: the shipped client, used from a process of its own as a person's bot would use it. It reads
-// CANDLE_HARNESS_SOCKET and CANDLE_HARNESS_BOT_TOKEN, makes a round trip on paper (a buy, half of it sold, the rest
+// CANDLE_HARNESS_SOCKET and CANDLE_HARNESS_BOT_TOKEN, makes a round trip live (a buy, half of it sold, the rest
 // sold) and prints one JSON line per step, then exits. `FAKE_BOT_MINT` names the token.
 import { HarnessClient, HarnessRefused } from "../client/harness-client"
 

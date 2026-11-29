@@ -102,8 +102,8 @@ test("Quant's headline is the same words on one line, with no address, key or co
 
 test("a bot's exit verbs read with the token where it belongs: sold Jose at its max hold, took profit on APU", () => {
   expect(botLines([
-    { bot: "conf", verb: botVerb("exit", "max_hold"), token: "Jose", paper: true },
-    { bot: "conf", verb: botVerb("exit", "take_profit"), token: "APU", paper: true },
-    { bot: "conf", verb: botVerb("exit", "trailing_stop"), token: "MOON", paper: true },
-  ])).toEqual(["conf (paper) · sold Jose at its max hold · took profit on APU · sold MOON at its trailing stop"])
+    { bot: "conf", verb: botVerb("exit", "max_hold"), token: "Jose" },
+    { bot: "conf", verb: botVerb("exit", "take_profit"), token: "APU" },
+    { bot: "conf", verb: botVerb("exit", "trailing_stop"), token: "MOON" },
+  ])).toEqual(["conf · sold Jose at its max hold · took profit on APU · sold MOON at its trailing stop"])
 })

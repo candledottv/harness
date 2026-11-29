@@ -15,54 +15,50 @@
 //   rebuilt from the journal's bot rows, which carry each version whole.
 // - Bots need Pro or Max, as triggers do. On Free nothing is proposed, read or entered, and the topic says so.
 //   A plan that ends holds every bot's entries; its exits still sell. One that returns puts them back.
-import type { BotBookView } from "./bot-books"
-import type { CodeBotView, CodeTestEnded, CodeTestView } from "./code-bots"
+import {
+  type BotBy,
+  type BotHeld,
+  BOTS_PLAN_WORDS,
+  type BotsGate,
+  type BotState,
+  type BotsTopic,
+  type BotVersion,
+  type BotView,
+  type CodeBotView,
+  type CodeTestEnded,
+  type CodeTestView,
+  payChain,
+  routeSlippageBps,
+  sellsNowWords,
+  slippageOnCard,
+} from "../shared/view-topics"
 import { randomBytes } from "node:crypto"
 import { readFileSync, renameSync, writeFileSync } from "node:fs"
-import { type BotRunSettings, botHash, type Definition, type Exit, type LiveMark, readDefinition, refusedLive } from "../shared/definition"
+import { botHash } from "./bot-hash"
+import { type BotRunSettings, type Definition, type Exit, type LiveMark, readDefinition, refusedLive } from "../shared/definition"
 import { narrowing, slippageProblem } from "../shared/definition-narrow"
 import { definitionWords } from "../shared/definition-words"
 import type { ChainSlug } from "../shared/chains"
 import { refused } from "../shared/rpc"
 import { PLAN_FIX } from "../shared/trigger-grammar"
 import { type BotEntry, type BotRunState, type BotsFileStore, botNameProblem } from "./bots-file"
-import { CANDLE_SLIPPAGE_BPS, CLI_SLIPPAGE_BPS } from "./cards"
-import type { Mode } from "./classify"
 import type { Journal, JournalRow } from "./journal"
 import type { HaccPlan } from "./plan-state"
 import type { PayWalletInfo } from "./triggers"
 
-export const BOTS_PLAN_WORDS = "Bots need a Pro or Max plan"
-
-/** Who set a bot's state, and when: the person from a view, an agent, a card, or Candle stopping the bot's key. */
-export interface BotBy {
-  how: "view" | "agent" | "card" | "candle"
-  clientId?: string
-  agent?: string
-  at: string
-}
-
-export interface BotVersion {
-  n: number
-  hash: string
-  definition: Definition
-  run: BotRunSettings
-  at: string
-  cardId?: string
-}
-
-export interface BotState {
-  /** The hash of what was approved: its definition and run settings. */
-  approved: string
-  run: BotRunState
-  by: BotBy
-  savedAt: string
-  /** When it last went on: a signal from before it is never entered on. */
-  onSince: string
-  /** Every version approved, oldest first; the one whose hash is `approved` is what runs. */
-  versions: BotVersion[]
-  /** The newest signal it read, for a restart to read on from. */
-  lastSignal?: { id: number; at: string }
+export {
+  type BotBy,
+  type BotHeld,
+  BOTS_PLAN_WORDS,
+  type BotsGate,
+  type BotState,
+  type BotsTopic,
+  type BotVersion,
+  type BotView,
+  payChain,
+  routeSlippageBps,
+  sellsNowWords,
+  slippageOnCard,
 }
 
 interface StateFile {
@@ -71,83 +67,10 @@ interface StateFile {
   planHeld?: boolean
 }
 
-export type BotsGate = { state: "ok" } | { state: "free" | "unknown"; words: string }
-
-/** What holds a bot, and whether its exits still sell while it's held. */
-export interface BotHeld {
-  code: "NOT_APPROVED" | "CHANGED_OUTSIDE" | "AGENT_GONE" | "PLAN_FREE" | "PLAN_UNKNOWN"
-  words: string
-  exits: boolean
-}
-
-export interface BotView {
-  /** A rules bot: a definition the core runs. Code bots will sit beside them as their own kind. */
-  kind: "rules"
-  name: string
-  agent: string
-  /** The paying wallet's address, or "embedded". */
-  wallet: string
-  /** The wallet by its name, once it's read. */
-  paysFrom?: string
-  mode: "paper" | "live"
-  /** What it does, the stricter of bots.toml and the core. */
-  state: BotRunState
-  /** Whether it enters now, and whether its exits sell now. */
-  entries: boolean
-  exits: boolean
-  held?: { code: BotHeld["code"]; words: string }
-  /** Who paused or stopped it, in words: "paused by agent-a at 14:02". */
-  stateWords?: string
-  /** Paused because Candle stopped its agent's key: the owner resumes the key in the Agent Console first. */
-  byCandle?: true
-  /** Its open positions, paper and live: a stopped bot's are left to the person, with no exits. */
-  open?: number
-  words: string
-  definition: Definition
-  maxSlippageBps?: number
-  /** Its slippage bound is looser than its route's default: said in amber. */
-  slippageLooser?: true
-  /** What in its definition can't run live, where anything can't. */
-  refused?: LiveMark[]
-  /** The approved version that runs, and how many there are. */
-  version?: number
-  versions?: number
-  savedAt?: string
-  onSince?: string
-  lastSignal?: { id: number; at: string }
-  /** Its exits' sells that wait now: two failed sells of the token, Candle's pace, a failing route, a balance unread. */
-  /** A live bot's wallet is shared: who else trades from it. Its book is the Candle Harness's count from its own fills. */
-  sharedWith?: string[]
-  /**
-   * A live bot whose wallet is shared or asks every time: the steps to a wallet of its own, the same chip its card
-   * showed ("new TEE wallet for agent-a"), for the person to come back to after approving it.
-   */
-  ownWallet?: { label: string; line: string }[]
-  sellsHeld?: { mint: string; why: "failed_sells" | "unread" | "decimals" | "pace" | "route" | "unpriced"; words: string }[]
-}
-
-export interface BotsTopic {
-  /** Undefined while bots are open on this plan. */
-  gate?: { plan: "free" | "unknown"; words: string; fix?: string }
-  bots: BotView[]
-  /** Code bots: programs of the person's own, held by the core to their figures. */
-  code?: CodeBotView[]
-  /** Paper test runs from Build panes, each ending with its pane or within 30 minutes. */
-  tests?: CodeTestView[]
-  /** The newest tests that ended, newest first: what each said as it ended, its paper positions left open among it. */
-  testsEnded?: CodeTestEnded[]
-  /** Code bots' cards waiting for the person: a new bot's or a change's, by its folder. */
-  codeCards?: { name: string; folder: string; cardId: string; change: boolean }[]
-  problems: string[]
-  /** Each bot's book by name, as the Bots tab shows it: the Candle Harness's count from its own fills. */
-  books?: Record<string, BotBookView>
-}
-
-/** A bot as an agent proposes it: its name, Hacc's definition as written, and what it runs as. */
 export interface BotProposal {
   name: string
   definition: unknown
-  run: { agent: string; wallet: string; mode: "paper" | "live"; maxSlippageBps?: number }
+  run: { agent: string; wallet: string; maxSlippageBps?: number }
 }
 
 /** A proposal checked whole, as its card shows it and its hash binds it. */
@@ -172,8 +95,6 @@ export interface BotBookDeps {
   /** The configured agents that have a key. */
   agents(): string[]
   plan(agent: string): HaccPlan | undefined
-  /** The Candle Harness's mode, for the journal's rows: a bot's own is in its run settings. */
-  mode(): Mode
   now(): number
   /**
    * The wallet an agent pays from on `chain`, by "embedded", a name or an address; with no chain (a bot on both), on
@@ -182,7 +103,7 @@ export interface BotBookDeps {
   payWallet(agent: string, wallet: string, chain?: ChainSlug): PayWalletInfo | undefined
   /** Why the agent can't pay from the wallet on `chain`, in the payer's own words; undefined when that isn't known yet. */
   payRefusal?(agent: string, wallet: string, chain?: ChainSlug): string | undefined
-  /** How many positions a bot holds open, paper and live: one whose entries are held keeps the core up only while it holds some. */
+  /** How many positions a bot holds open: one whose entries are held keeps the core up only while it holds some. */
   openPositions?(name: string): number
   onChange(): void
 }
@@ -190,37 +111,16 @@ export interface BotBookDeps {
 /** What a flatten does once the bot's book is wired: sells every open position, as its exits sell. */
 export type Flattener = (bot: BotEntry, by: { clientId: string; how: "view" | "agent"; agent?: string }) => Promise<{ said: string }>
 
-/** The chain a bot's wallet must pay on: its definition's, or none for a bot on both chains. */
-export const payChain = (d: Definition): ChainSlug | undefined => (d.chain === "any" ? undefined : d.chain)
-
 const RANK: Record<BotRunState, number> = { on: 0, paused: 1, stopped: 2 }
 const stricter = (a: BotRunState, b: BotRunState): BotRunState => (RANK[a] >= RANK[b] ? a : b)
 
-/** What a change of exits that sells open positions at once is, on its refusal and its card. */
-export const sellsNowWords = (n: number) => `its new exits would sell ${n === 1 ? "its open position" : `${n} of its open positions`} now`
-
-/**
- * A bot's own slippage bound as its card says it. Amber where it's off the route's default either way: looser, its
- * trades can fill at a worse price; tighter, its sells may not fill at all.
- */
-export function slippageOnCard(bps: number, wallet: string): { words: string; looser: boolean } {
-  const route = routeSlippageBps(wallet)
-  const pct = (n: number) => `${Number((n / 100).toFixed(2))}%`
-  const off = bps > route ? `, looser than the route's ${pct(route)}` : bps < route ? `, under the route's ${pct(route)}: its sells may not fill` : ""
-  return { words: `its own slippage bound: ${pct(bps)}${off}`, looser: bps !== route }
-}
-
-/** The route's own slippage bound for a wallet: Candle's server for the embedded wallet, the CLI's for a TEE wallet. */
-export const routeSlippageBps = (wallet: string) => (wallet === "embedded" ? CANDLE_SLIPPAGE_BPS : CLI_SLIPPAGE_BPS)
-
-const runOf = (b: Pick<BotEntry, "agent" | "wallet" | "mode" | "maxSlippageBps">): BotRunSettings => ({
+const runOf = (b: Pick<BotEntry, "agent" | "wallet" | "maxSlippageBps">): BotRunSettings => ({
   agent: b.agent,
   wallet: b.wallet,
-  mode: b.mode,
   ...(b.maxSlippageBps !== undefined ? { maxSlippageBps: b.maxSlippageBps } : {}),
 })
 
-export const hashOf = (b: Pick<BotEntry, "agent" | "wallet" | "mode" | "maxSlippageBps" | "definition">) => botHash(b.definition, runOf(b))
+export const hashOf = (b: Pick<BotEntry, "agent" | "wallet" | "maxSlippageBps" | "definition">) => botHash(b.definition, runOf(b))
 
 const hhmm = (iso: string) => {
   const d = new Date(iso)
@@ -380,7 +280,6 @@ export class BotBook {
       agent: b.agent,
       wallet: b.wallet,
       ...(pays ? { paysFrom: pays.name } : {}),
-      mode: b.mode,
       state,
       entries: r.entries,
       exits: r.exits,
@@ -429,7 +328,7 @@ export class BotBook {
 
   /**
    * A bot as proposed, checked whole for a card: its agent, the plan, its name, its definition as Hacc reads it,
-   * that every part of it runs live, its mode and slippage, and the wallet it pays from. Throws a refusal in words.
+   * that every part of it runs live, its slippage, and the wallet it pays from. Throws a refusal in words.
    */
   check(p: BotProposal, proposer: string): BotCheck {
     if (!this.deps.agents().includes(proposer)) throw refused("UNKNOWN_AGENT", `${proposer} has no key here, so it can't hold a bot.`)
@@ -441,10 +340,9 @@ export class BotBook {
     if (why) throw refused("INVALID_BOT_NAME", `"${p.name}" can't name a bot: ${why}.`)
     if (this.deps.file.read().code.some((b) => b.name === p.name)) throw refused("NAME_TAKEN", `A code bot is named "${p.name}". Give this one a name of its own. Nothing was proposed.`)
     const read = readDefinition(p.definition)
-    if (!read.ok) throw refused("INVALID_DEFINITION", `Hacc's lab wouldn't take this definition: ${read.message}`)
+    if (!read.ok) throw refused("INVALID_DEFINITION", `Candle Intelligence wouldn't take this definition: ${read.message}`)
     const notLive = refusedLive(read.definition)
     if (notLive.length) throw refused("NOT_LIVE", `This can be backtested, not run as a bot: ${notLive.map((m) => `${m.path}: ${m.why}`).join(" ")}`)
-    if (p.run.mode !== "paper" && p.run.mode !== "live") throw refused("INVALID_MODE", 'A bot runs on "paper" or "live".')
     const bps = p.run.maxSlippageBps
     // A bound the bot already runs at stands as it was approved; a new one has a floor.
     const slipProblem = bps !== undefined && bps !== this.entry(p.name)?.maxSlippageBps ? slippageProblem(bps) : undefined
@@ -453,7 +351,7 @@ export class BotBook {
     const chain = payChain(read.definition)
     const pays = this.deps.payWallet(proposer, p.run.wallet, chain)
     if (!pays) throw refused("WALLET_CANT_PAY", `${this.deps.payRefusal?.(proposer, p.run.wallet, chain) ?? `${proposer} can't pay from "${p.run.wallet}", or its wallets haven't been read yet.`} Nothing was proposed.`)
-    const run: BotRunSettings = { agent: proposer, wallet: pays.name === "embedded" ? "embedded" : pays.address, mode: p.run.mode, ...(bps !== undefined ? { maxSlippageBps: bps } : {}) }
+    const run: BotRunSettings = { agent: proposer, wallet: pays.name === "embedded" ? "embedded" : pays.address, ...(bps !== undefined ? { maxSlippageBps: bps } : {}) }
     const saved = this.entry(p.name)
     const now = saved ? this.runState(saved) : "on"
     return {
@@ -497,7 +395,6 @@ export class BotBook {
     this.persist()
     await this.deps.journal.append({
       type: was ? "bot.changed" : "bot.saved",
-      mode: this.deps.mode(),
       agent: c.run.agent,
       name: c.name,
       words: c.words,
@@ -528,7 +425,7 @@ export class BotBook {
     const held = this.heldBy(b)
     if (held && (held.code === "NOT_APPROVED" || held.code === "CHANGED_OUTSIDE")) throw refused(held.code, `"${name}" can't be narrowed: ${held.words}`)
     const read = readDefinition(next.definition)
-    if (!read.ok) throw refused("INVALID_DEFINITION", `Hacc's lab wouldn't take this definition: ${read.message}`)
+    if (!read.ok) throw refused("INVALID_DEFINITION", `Candle Intelligence wouldn't take this definition: ${read.message}`)
     const notLive = refusedLive(read.definition)
     if (notLive.length) throw refused("NOT_LIVE", `That can be backtested, not run as a bot: ${notLive.map((m) => `${m.path}: ${m.why}`).join(" ")} "${name}" is unchanged.`)
     const bps = next.maxSlippageBps
@@ -552,7 +449,6 @@ export class BotBook {
     this.persist()
     await this.deps.journal.append({
       type: "bot.changed",
-      mode: this.deps.mode(),
       agent: b.agent,
       name,
       words: definitionWords(read.definition),
@@ -607,7 +503,7 @@ export class BotBook {
     s!.by = { how: "view", clientId: from.clientId, at }
     s!.onSince = at
     this.persist()
-    await this.deps.journal.append({ type: "bot.resumed", mode: this.deps.mode(), agent: b.agent, name, by: from.clientId, how: "view" })
+    await this.deps.journal.append({ type: "bot.resumed", agent: b.agent, name, by: from.clientId, how: "view" })
     this.deps.onChange()
     return { name, state: "on", said: `"${name}" is on again, as it was approved: it enters on signals from now.` }
   }
@@ -623,7 +519,6 @@ export class BotBook {
     const w = this.deps.file.write({ [b.name]: { ...b, state: to } })
     await this.deps.journal.append({
       type: to === "paused" ? "bot.paused" : "bot.stopped",
-      mode: this.deps.mode(),
       agent: b.agent,
       name: b.name,
       by: from.clientId,
@@ -663,7 +558,7 @@ export class BotBook {
     delete this.state.bots[name]
     this.persist()
     const w = b ? this.deps.file.write({ [name]: undefined }) : ({ ok: true } as const)
-    await this.deps.journal.append({ type: "bot.removed", mode: this.deps.mode(), ...(b ? { agent: b.agent } : {}), name, positions, by: from.clientId, ...(!w.ok ? { fileProblem: w.message } : {}) })
+    await this.deps.journal.append({ type: "bot.removed", ...(b ? { agent: b.agent } : {}), name, positions, by: from.clientId, ...(!w.ok ? { fileProblem: w.message } : {}) })
     this.deps.onChange()
     const left = positions === "leave" ? " Any positions it held are left in the wallet, for you." : sold
     return { name, said: w.ok ? `"${name}" is removed.${left}` : `"${name}" won't trade again. It stays in bots.toml until its problem is fixed: ${w.message}${left}` }
@@ -694,7 +589,6 @@ export class BotBook {
     if (names.length) {
       await this.deps.journal.append({
         type: held ? "bot.held" : "bot.released",
-        mode: this.deps.mode(),
         names,
         reason: "plan",
         words: held ? `the plan is Free now: ${BOTS_PLAN_WORDS} to enter, and their exits still sell` : "the plan is Pro or Max again",

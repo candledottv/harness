@@ -9,9 +9,6 @@
 //   triggers.toml can't add or widen one unseen: one that doesn't match is held until it's approved again.
 //   It also keeps whether each is switched on, armed or fired, and when it last fired. Without the file,
 //   it's rebuilt from the journal's trigger rows.
-// - Paper or live is the trigger's own, set when its card is approved and part of what's approved: its trades
-//   go so whatever mode the Candle Harness is in when it fires, so switching to paper never turns a live stop
-//   into a paper trade, nor uses it up. Taking one live is a new card.
 // - Triggers need Pro or Max. On Free nothing is proposed, read or fired, and the topic says so. A plan
 //   that ends holds every trigger as it is; one that returns puts them back.
 import { createHash, randomBytes } from "node:crypto"
@@ -39,7 +36,6 @@ import {
   triggerWords,
 } from "../shared/trigger-grammar"
 import type { WalletSetting } from "./autonomy"
-import type { Mode } from "./classify"
 import type { Journal, JournalRow } from "./journal"
 import { usd } from "./limits"
 import type { LineReader } from "./line-reader"
@@ -61,8 +57,6 @@ export interface TriggerState {
   nextRun?: string
   /** For the tape and personal signals: each token's last firing. */
   cooldowns?: Record<string, string>
-  /** Paper or live, as approved. For one saved before the file kept a mode: the mode its approval was recorded in. */
-  mode?: Mode
 }
 
 interface StateFile {
@@ -71,68 +65,17 @@ interface StateFile {
   planHeld?: boolean
 }
 
-export type Gate = { state: "ok" } | { state: "free" | "unknown"; words: string }
+import { type Gate, type Runs, type TriggersTopic, type TriggerView } from "../shared/view-topics"
 
-export interface TriggerView {
-  name: string
-  agent: string
-  /** The line as shown on its card: the body, then again, cooldown and its name. */
-  line: string
-  expansion: string
-  words: string
-  class: TriggerClass
-  /** Switched on (by the person, or as approved). */
-  on: boolean
-  /** On, and nothing holds it: it watches, and fires. */
-  live: boolean
-  /** Paper or live, as approved: its trades go so whatever the Candle Harness's mode is. */
-  mode: Mode
-  held?: { code: string; words: string }
-  again: boolean
-  cooldownMs?: number
-  armed: boolean
-  lastFired?: string
-  nextRun?: string
-  /** The line read now means something else than its expansion: an alias or a name changed since. */
-  readsNow?: string
-  /** What its watcher sees, in words: "checked about every 5 s · JUP $0.4312", "next run 09:00 tomorrow". */
-  watching?: string
-  /** A level's measured pace: how often its token's price is read. */
-  paceMs?: number
-  /** How its command runs now, by its wallet's setting today: on its own, or a card for the person each time. */
-  runs?: Runs
-  /** The wallet its first trade pays from, by name. */
-  paysFrom?: string
-  /** Its last card that expired with nobody there, not run again yet: `run it now` proposes it at a fresh price. */
-  expired?: { cardId: string; at: string }
-  /** For one that asks each time: the steps toward a wallet of its own, each a line for the input line. */
-  fills?: { label: string; line: string }[]
-}
+export { type Gate, type Runs, type TriggersTopic, type TriggerView }
 
-export interface TriggersTopic {
-  /** Undefined while triggers are open on this plan. */
-  gate?: { plan: "free" | "unknown"; words: string; fix?: string }
-  triggers: TriggerView[]
-  problems: string[]
-}
-
-/** How a trigger's command will run when it fires: on its own, or as a card for the person each time. */
-export interface Runs {
-  runs: "own" | "asks" | "notifies" | "wakes" | "unknown"
-  words: string
-  /** Said in amber on the card: this will wait for you. */
-  amber?: string
-  /** For one that asks: a wallet of its own. */
-  suggestion?: string
-}
+/** How a trigger runs in words (`runs`). */
 
 export interface TriggerCheck {
   trigger: ResolvedTrigger
   /** The line as the card shows it: the body, again, cooldown and the name. */
   line: string
   runs: Runs
-  /** Paper or live: what its card binds, and its trades go as. */
-  mode: Mode
   /** A trigger of that name is already saved. */
   replaces?: true
 }
@@ -155,7 +98,6 @@ export interface TriggerBookDeps {
   /** The configured agents that have a key. */
   agents(): string[]
   plan(agent: string): HaccPlan | undefined
-  mode(): Mode
   now(): number
   /** The wallet a trade pays from: the one it names, else the agent's default; undefined before it's read or when it can't pay. */
   payWallet(agent: string, wallet: string | undefined, mint: string | undefined): PayWalletInfo | undefined
@@ -181,7 +123,7 @@ export type FireCause =
   | ({ by: "mine"; assetId?: number; signalId: number; pattern: string; rule?: string; signalAt: string } & TokenOn)
   | { by: "schedule"; due: string; late?: true }
   | { by: "event"; event: "fill" | "card-expired" | "replay-ended"; agent?: string; opId?: string; cardId?: string; jobId?: number; mint?: string }
-  | { by: "event"; event: "bot"; bot: string; what: BotEvent; word?: string; agent?: string; opId?: string; mint?: string; paper?: true }
+  | { by: "event"; event: "bot"; bot: string; what: BotEvent; word?: string; agent?: string; opId?: string; mint?: string }
 /** The firing path: what a trigger does once its firing is recorded, under the `trigger.fired` row's `fireId`. */
 export type Firer = (trigger: TriggerEntry, cause: FireCause, fireId: string) => Promise<unknown>
 
@@ -237,13 +179,12 @@ export interface WatchInfo {
 }
 
 /**
- * What was approved, to tell a hand edit from it: paper or live among it, so a paper trigger can't be made live in
- * the file, and its line, which a woken turn and the panes show, so the words can't be changed under the approval.
- * One saved before the file kept a mode has none there, and hashes as it always did.
+ * What was approved, to tell a hand edit from it: its line, which a woken turn and the panes show,
+ * so the words can't be changed under the approval.
  */
-export function approvedHash(t: Pick<TriggerEntry, "agent" | "line" | "expansion" | "again" | "cooldownMs" | "mode" | "chain">): string {
+export function approvedHash(t: Pick<TriggerEntry, "agent" | "line" | "expansion" | "again" | "cooldownMs" | "chain">): string {
   return createHash("sha256")
-    .update(canonicalJson({ agent: t.agent, line: t.line, expansion: t.expansion, again: t.again, cooldownMs: t.cooldownMs ?? null, ...(t.mode !== undefined ? { mode: t.mode } : {}), ...(t.chain !== undefined ? { chain: t.chain } : {}) }))
+    .update(canonicalJson({ agent: t.agent, line: t.line, expansion: t.expansion, again: t.again, cooldownMs: t.cooldownMs ?? null, ...(t.chain !== undefined ? { chain: t.chain } : {}) }))
     .digest("base64url")
 }
 
@@ -252,9 +193,16 @@ export function approvedHash(t: Pick<TriggerEntry, "agent" | "line" | "expansion
  * update switches none off; its next approval or narrowing records the full hash. A hash recorded since never
  * matches this one, so a line changed by hand after that is held.
  */
-export function approvedHashBeforeLine(t: Pick<TriggerEntry, "agent" | "expansion" | "again" | "cooldownMs" | "mode">): string {
+export function approvedHashBeforeLine(t: Pick<TriggerEntry, "agent" | "expansion" | "again" | "cooldownMs">): string {
   return createHash("sha256")
-    .update(canonicalJson({ agent: t.agent, expansion: t.expansion, again: t.again, cooldownMs: t.cooldownMs ?? null, ...(t.mode !== undefined ? { mode: t.mode } : {}) }))
+    .update(canonicalJson({ agent: t.agent, expansion: t.expansion, again: t.again, cooldownMs: t.cooldownMs ?? null }))
+    .digest("base64url")
+}
+
+/** Legacy live hash fallback so existing saved live triggers from older state files load without spurious tampering notices. */
+function approvedHashLegacyLive(t: Pick<TriggerEntry, "agent" | "line" | "expansion" | "again" | "cooldownMs" | "chain">): string {
+  return createHash("sha256")
+    .update(canonicalJson({ agent: t.agent, line: t.line, expansion: t.expansion, again: t.again, cooldownMs: t.cooldownMs ?? null, mode: "live", ...(t.chain !== undefined ? { chain: t.chain } : {}) }))
     .digest("base64url")
 }
 
@@ -275,18 +223,6 @@ export const UNREAD_SAID_MS = 60_000
 function windowIn(expansion: string): string | undefined {
   const shape = parseTriggerShape(expansion)
   return shape.ok && shape.value.when.kind === "pnl" ? shape.value.when.window : undefined
-}
-
-/** Each trigger's mode as its approval was recorded, for those saved before the state kept one. */
-function approvalModes(rows: readonly JournalRow[]): Map<string, Mode> {
-  const out = new Map<string, Mode>()
-  for (const row of rows) {
-    if (typeof row.name !== "string") continue
-    if (row.type === "trigger.removed") out.delete(row.name)
-    // An agent's narrowing was recorded in the Candle Harness's mode at the time, which wasn't the trigger's.
-    else if ((row.type === "trigger.saved" || row.type === "trigger.changed") && typeof row.hash === "string" && row.how !== "agent" && (row.mode === "paper" || row.mode === "live")) out.set(row.name, row.mode)
-  }
-  return out
 }
 
 // A wallet by its name, said as a wallet: a sentence may start with it, and "Tee-one trades…" read as a person.
@@ -374,26 +310,14 @@ export class TriggerBook {
               ...(typeof t.lastFired === "string" ? { lastFired: t.lastFired } : {}),
               ...(typeof t.nextRun === "string" ? { nextRun: t.nextRun } : {}),
               ...(t.cooldowns && typeof t.cooldowns === "object" ? { cooldowns: Object.fromEntries(Object.entries(t.cooldowns).filter(([, v]) => typeof v === "string")) as Record<string, string> } : {}),
-              ...(t.mode === "paper" || t.mode === "live" ? { mode: t.mode } : {}),
             }
           }
         }
         if (saved.planHeld === true) this.state.planHeld = true
-        // One saved before the state kept a mode takes the mode its approval was recorded in; with no record, live.
-        const recorded = Object.values(this.state.triggers).some((t) => t.mode === undefined) ? approvalModes(deps.journal.rows()) : undefined
-        if (recorded) for (const [name, t] of Object.entries(this.state.triggers)) if (t.mode === undefined && recorded.has(name)) t.mode = recorded.get(name)!
         return
       }
     } catch {}
     this.state = rebuild(deps.journal.rows())
-  }
-
-  /**
-   * Paper or live, as the trigger was approved: the file's own, else (for one saved before the file kept it) the
-   * mode its approval was recorded in, else live. Never the Candle Harness's mode now.
-   */
-  modeOf(t: Pick<TriggerEntry, "name" | "mode">): Mode {
-    return t.mode ?? this.state.triggers[t.name]?.mode ?? "live"
   }
 
   /** Called by the firing path once it's wired: every firing, watched or called, is handed to it. */
@@ -452,12 +376,10 @@ export class TriggerBook {
   }
 
   private readExpansion(t: TriggerEntry): Read<ResolvedTrigger> {
-    const mode = this.modeOf(t)
-    const key = `${t.agent}\n${mode}\n${t.expansion}`
+    const key = `${t.agent}\n${t.expansion}`
     const kept = this.resolvedCache.get(key)
     if (kept) return { ok: true, value: kept }
-    // Read in the trigger's own mode: a live one that pays from a TEE wallet still reads while the Candle Harness is on paper.
-    const ctx = this.deps.lines.context(t.agent, mode)
+    const ctx = this.deps.lines.context(t.agent)
     const r = resolveTrigger(t.expansion, { ...ctx, knownTokens: new Map(), severalTokens: new Map(), aliases: new Map(), agents: this.deps.agents(), proposer: t.agent })
     if (!r.ok) return r
     if (this.resolvedCache.size > 500) this.resolvedCache.clear()
@@ -484,13 +406,13 @@ export class TriggerBook {
       }
       if (u.said || now - u.since < UNREAD_SAID_MS) continue
       u.said = true
-      await this.deps.journal.append({ type: "trigger.held", mode: this.modeOf(t), agent: t.agent, name: t.name, reason: "unreadable", words: `its line doesn't read now, so it isn't watching: ${why}` })
+      await this.deps.journal.append({ type: "trigger.held", agent: t.agent, name: t.name, reason: "unreadable", words: `its line doesn't read now, so it isn't watching: ${why}` })
     }
     for (const [name, u] of this.unread) {
       if (still.has(name)) continue
       this.unread.delete(name)
       const t = this.entry(name)
-      if (u.said && t && this.isOn(t)) await this.deps.journal.append({ type: "trigger.released", mode: this.modeOf(t), agent: t.agent, name, reason: "unreadable", words: "its line reads again, so it's watching" })
+      if (u.said && t && this.isOn(t)) await this.deps.journal.append({ type: "trigger.released", agent: t.agent, name, reason: "unreadable", words: "its line reads again, so it's watching" })
     }
   }
 
@@ -520,7 +442,7 @@ export class TriggerBook {
   heldBy(t: TriggerEntry): { code: string; words: string } | undefined {
     const s = this.state.triggers[t.name]
     if (!s) return { code: "NOT_APPROVED", words: "It was added to triggers.toml outside the Candle Harness, so it doesn't run: ask the agent to propose it, and approve its card." }
-    if (s.approved !== approvedHash(t) && s.approved !== approvedHashBeforeLine(t)) return { code: "CHANGED_OUTSIDE", words: "It was changed in triggers.toml since it was approved, so it doesn't run: ask the agent to propose it again, and approve its card." }
+    if (s.approved !== approvedHash(t) && s.approved !== approvedHashBeforeLine(t) && s.approved !== approvedHashLegacyLive(t)) return { code: "CHANGED_OUTSIDE", words: "It was changed in triggers.toml since it was approved, so it doesn't run: ask the agent to propose it again, and approve its card." }
     if (!this.deps.agents().includes(t.agent)) return { code: "AGENT_GONE", words: `${t.agent} isn't one of your agents now, so it doesn't run.` }
     const gate = this.gate(t.agent)
     if (gate.state === "free") return { code: "PLAN_FREE", words: `The plan is Free now. ${PLAN_WORDS}; it's kept as it is, and comes back on with one.` }
@@ -559,8 +481,7 @@ export class TriggerBook {
     const cooldownMs = cooldownOf(t, cls)
     // In words, read against today's names and aliases where the line still reads; else from its words as typed.
     // The whole line, so its own `again` and cooldown are in the words, not the defaults.
-    const mode = this.modeOf(t)
-    const now = this.read(fullLine({ body: t.line, again: t.again, ...(t.cooldownMs !== undefined ? { cooldownMs: t.cooldownMs } : {}), name: t.name, defaultName: t.name }), t.agent, mode, windowIn(t.expansion) ?? null)
+    const now = this.read(fullLine({ body: t.line, again: t.again, ...(t.cooldownMs !== undefined ? { cooldownMs: t.cooldownMs } : {}), name: t.name, defaultName: t.name }), t.agent, windowIn(t.expansion) ?? null)
     // On, approved and on a plan that runs it, but its line doesn't read as things stand: said, since it isn't watching.
     const unread = on && !held ? this.whyUnread(t) : undefined
     const holds = held ?? (unread !== undefined ? { code: "UNREADABLE", words: `It isn't watching now: ${unread}` } : undefined)
@@ -576,7 +497,6 @@ export class TriggerBook {
       class: cls,
       on,
       live: on && !holds,
-      mode,
       // A hand edit is said whether or not it's on; the rest only hold one that's on.
       ...(holds && (on || holds.code === "NOT_APPROVED" || holds.code === "CHANGED_OUTSIDE") ? { held: holds } : {}),
       again: t.again,
@@ -592,11 +512,11 @@ export class TriggerBook {
   }
 
   /**
-   * A line read in `mode` (a trigger's own, or the Candle Harness's for a new one). A P&L level that names no window
-   * takes `pnlWindow`: the one showing now, or, for a saved trigger read again, the one it was approved with.
+   * A line read. A P&L level that names no window takes `pnlWindow`: the one showing now, or, for a saved trigger
+   * read again, the one it was approved with.
    */
-  private read(line: string, proposer: string, mode: Mode = this.deps.mode(), pnlWindow: string | null | undefined = this.deps.pnlWindow?.()) {
-    const ctx = this.deps.lines.context(proposer, mode)
+  private read(line: string, proposer: string, pnlWindow: string | null | undefined = this.deps.pnlWindow?.()) {
+    const ctx = this.deps.lines.context(proposer)
     return resolveTrigger(line, { ...ctx, agents: this.deps.agents(), proposer, ...(pnlWindow ? { pnlWindow } : {}) })
   }
 
@@ -604,13 +524,12 @@ export class TriggerBook {
    * A trigger's line, checked whole for a card: the plan, the grammar, its tokens, the action's kind, the
    * agent and wallet, and how it will run. Throws a refusal in words.
    */
-  check(line: string, proposer: string, as: { mode?: Mode; pnlWindow?: string } = {}): TriggerCheck {
-    const mode = as.mode ?? this.deps.mode()
+  check(line: string, proposer: string, as: { pnlWindow?: string } = {}): TriggerCheck {
     if (!this.deps.agents().includes(proposer)) throw refused("UNKNOWN_AGENT", `${proposer} has no key here, so it can't hold a trigger.`)
     const gate = this.gate(proposer)
     if (gate.state === "free") throw refused("TRIGGERS_NEED_PLAN", `${PLAN_WORDS}. This account is on Free, so nothing was proposed.`)
     if (gate.state === "unknown") throw refused("PLAN_UNKNOWN", `${gate.words} Try again in a moment. Nothing was proposed.`)
-    const r = this.read(line, proposer, mode, as.pnlWindow ?? this.deps.pnlWindow?.())
+    const r = this.read(line, proposer, as.pnlWindow ?? this.deps.pnlWindow?.())
     if (!r.ok) throw refused("INVALID_TRIGGER", r.message)
     const t = r.value
     if (!this.deps.agents().includes(t.agent)) throw refused("UNKNOWN_AGENT", `${t.agent} has no key here, so it can't hold a trigger.`)
@@ -625,11 +544,9 @@ export class TriggerBook {
       if (t.when.what === "says" && !code.includes(t.when.bot)) throw refused("NOT_A_CODE_BOT", `"${t.when.bot}" is a rules bot, which never says a word: on bot "${t.when.bot}" entered, exited or paused waits on what it does.`)
     }
     const was = this.entry(t.name)
-    let runs = this.inMode(runsOf(t, (p) => this.deps.payWallet(t.agent, p.wallet, p.mint), this.deps.feeBps(t.agent)), mode)
-    // A change that would also take a saved trigger from paper to live, or back, says so: the press approves that too.
-    if (was && t.action.kind === "command" && this.modeOf(was) !== mode) runs = { ...runs, words: `${runs.words} "${t.name}" is a ${this.modeOf(was)} trigger now: this makes it a ${mode} one.`.trim() }
+    const runs = runsOf(t, (p) => this.deps.payWallet(t.agent, p.wallet, p.mint), this.deps.feeBps(t.agent))
     const shown = fullLine({ body: t.shape.body, again: t.again, ...(t.shape.cooldownMs !== undefined ? { cooldownMs: t.shape.cooldownMs } : {}), name: t.name, defaultName: defaultName(t.shape.conditionText) })
-    return { trigger: t, line: shown, runs, mode, ...(was ? { replaces: true as const } : {}) }
+    return { trigger: t, line: shown, runs, ...(was ? { replaces: true as const } : {}) }
   }
 
   /**
@@ -637,26 +554,24 @@ export class TriggerBook {
    * a line that reads differently now (an alias or a name changed since) is refused, naming it. A name
    * already saved is replaced only when the card said so.
    */
-  async save(line: string, proposer: string, by: { expansion: string; replace?: boolean; cardId?: string; opId?: string; mode?: Mode }): Promise<{ name: string; replaced: boolean }> {
-    // Paper or live is the card's: what the person pressed on. A P&L level keeps the window its card showed.
-    const mode = by.mode ?? this.deps.mode()
+  async save(line: string, proposer: string, by: { expansion: string; replace?: boolean; cardId?: string; opId?: string }): Promise<{ name: string; replaced: boolean }> {
+    // A P&L level keeps the window its card showed.
     const window = windowIn(by.expansion)
-    const c = this.check(line, proposer, { mode, ...(window ? { pnlWindow: window } : {}) })
+    const c = this.check(line, proposer, window ? { pnlWindow: window } : {})
     const t = c.trigger
     if (t.expansion !== by.expansion) {
       throw refused("LINE_CHANGED", `"${t.shape.body}" reads differently now than when its card was made (an alias or a token name changed): it would ${t.expansion} rather than ${by.expansion}. Nothing was saved; ask for it again.`)
     }
     const was = this.entry(t.name)
     if (was && !by.replace) throw refused("NAME_TAKEN", `A trigger named "${t.name}" is already saved. Give this one another name with as "<name>", or replace that one.`)
-    const entry: TriggerEntry = { name: t.name, agent: t.agent, line: t.shape.body, expansion: t.expansion, on: true, again: t.again, ...(t.shape.cooldownMs !== undefined ? { cooldownMs: t.shape.cooldownMs } : {}), mode, ...chainOfTrigger(t.when) }
+    const entry: TriggerEntry = { name: t.name, agent: t.agent, line: t.shape.body, expansion: t.expansion, on: true, again: t.again, ...(t.shape.cooldownMs !== undefined ? { cooldownMs: t.shape.cooldownMs } : {}), ...chainOfTrigger(t.when) }
     const w = this.deps.file.write({ [t.name]: entry })
     if (!w.ok) throw refused("TRIGGERS_FILE", `${w.message} Nothing was saved.`)
     const at = new Date(this.deps.now()).toISOString()
-    this.state.triggers[t.name] = { approved: approvedHash(entry), on: true, armed: true, savedAt: at, onSince: at, mode }
+    this.state.triggers[t.name] = { approved: approvedHash(entry), on: true, armed: true, savedAt: at, onSince: at }
     this.persist()
     await this.deps.journal.append({
       type: was ? "trigger.changed" : "trigger.saved",
-      mode,
       agent: t.agent,
       name: t.name,
       line: c.line,
@@ -684,17 +599,13 @@ export class TriggerBook {
     const s = this.state.triggers[name]
     if (!was || !s) throw refused("UNKNOWN_TRIGGER", `No trigger named "${name}".${this.namesWords()}`)
     const t = c.trigger
-    // A narrowing never changes paper or live: it stays as it was approved.
-    const mode = this.modeOf(was)
-    const entry: TriggerEntry = { name, agent: t.agent, line: t.shape.body, expansion: t.expansion, on: was.on, again: t.again, ...(t.shape.cooldownMs !== undefined ? { cooldownMs: t.shape.cooldownMs } : {}), mode, ...chainOfTrigger(t.when) }
+    const entry: TriggerEntry = { name, agent: t.agent, line: t.shape.body, expansion: t.expansion, on: was.on, again: t.again, ...(t.shape.cooldownMs !== undefined ? { cooldownMs: t.shape.cooldownMs } : {}), ...chainOfTrigger(t.when) }
     const w = this.deps.file.write({ [name]: entry })
     if (!w.ok) throw refused("TRIGGERS_FILE", `${w.message} "${name}" is unchanged.`)
     s.approved = approvedHash(entry)
-    s.mode = mode
     this.persist()
     await this.deps.journal.append({
       type: "trigger.changed",
-      mode,
       agent: t.agent,
       name,
       line: c.line,
@@ -714,28 +625,16 @@ export class TriggerBook {
   private runsAndPays(t: TriggerEntry): Pick<TriggerView, "runs" | "paysFrom" | "fills"> {
     const r = this.resolved(t)
     if (!r) return {}
-    const runs = this.inMode(runsOf(r, (p) => this.deps.payWallet(t.agent, p.wallet, p.mint), this.deps.feeBps(t.agent)), this.modeOf(t))
+    const runs = runsOf(r, (p) => this.deps.payWallet(t.agent, p.wallet, p.mint), this.deps.feeBps(t.agent))
     const pays = this.payWalletOf(r)
     const fills = runs.runs === "asks" ? (this.ownWallet?.(t.agent) ?? []) : []
     return { ...(runs.words ? { runs } : {}), ...(pays ? { paysFrom: pays } : {}), ...(fills.length ? { fills } : {}) }
   }
 
-  /**
-   * How a trade runs in the trigger's own mode. A paper trigger's firing is a paper trade with no card, whatever its
-   * wallet does live and whatever mode the Candle Harness is in then. A live one runs by its wallet, and says it's
-   * live where the Candle Harness is on paper, since its trades are real all the same.
-   */
-  private inMode(runs: Runs, mode: Mode): Runs {
-    if (runs.runs !== "own" && runs.runs !== "asks") return runs
-    if (mode === "paper") return { runs: "own", words: "Runs on its own in paper: each firing is a paper trade at the quoted price, with no card, whatever mode the Candle Harness is in then. It stays a paper trigger: to trade live, ask for it again in live mode." }
-    if (this.deps.mode() === "paper") return { ...runs, words: `${runs.words} It's a live trigger: its trades are real, though the Candle Harness is on paper now.` }
-    return runs
-  }
-
   /** How a saved trigger's command runs now, by its wallet's setting today; undefined when it no longer reads. */
   runsNow(t: TriggerEntry): Runs | undefined {
     const r = this.resolved(t)
-    return r ? this.inMode(runsOf(r, (p) => this.deps.payWallet(t.agent, p.wallet, p.mint), this.deps.feeBps(t.agent)), this.modeOf(t)) : undefined
+    return r ? runsOf(r, (p) => this.deps.payWallet(t.agent, p.wallet, p.mint), this.deps.feeBps(t.agent)) : undefined
   }
 
   /** The wallet a trigger's first trade pays from, by name ("embedded", or its own), once it's read. */
@@ -761,7 +660,7 @@ export class TriggerBook {
       if (s) s.on = false
       this.persist()
       const w = t?.on ? this.deps.file.write({ [name]: { ...t, on: false } }) : t ? ({ ok: true } as const) : this.deps.file.write({})
-      await this.deps.journal.append({ type: "trigger.changed", mode: t ? this.modeOf(t) : (s?.mode ?? this.deps.mode()), ...(t ? { agent: t.agent } : {}), name, on: false, by: from.clientId, how, ...(from.agent ? { changedBy: from.agent } : {}), ...(from.woken ? { woken: from.woken } : {}), ...this.guards(t) })
+      await this.deps.journal.append({ type: "trigger.changed", ...(t ? { agent: t.agent } : {}), name, on: false, by: from.clientId, how, ...(from.agent ? { changedBy: from.agent } : {}), ...(from.woken ? { woken: from.woken } : {}), ...this.guards(t) })
       this.deps.onChange()
       return { name, on: false, said: w.ok ? `"${name}" is off.` : `"${name}" is off, and won't fire. triggers.toml still says on, since it has a problem: ${w.message}` }
     }
@@ -776,7 +675,7 @@ export class TriggerBook {
     s!.onSince = new Date(this.deps.now()).toISOString()
     delete s!.nextRun
     this.persist()
-    await this.deps.journal.append({ type: "trigger.changed", mode: this.modeOf(t), agent: t.agent, name, on: true, by: from.clientId, how: "view" })
+    await this.deps.journal.append({ type: "trigger.changed", agent: t.agent, name, on: true, by: from.clientId, how: "view" })
     this.deps.onChange()
     return { name, on: true, said: `"${name}" is on again, as it was approved.` }
   }
@@ -788,7 +687,7 @@ export class TriggerBook {
     delete this.state.triggers[name]
     this.persist()
     const w = t ? this.deps.file.write({ [name]: undefined }) : ({ ok: true } as const)
-    await this.deps.journal.append({ type: "trigger.removed", mode: t ? this.modeOf(t) : this.deps.mode(), ...(t ? { agent: t.agent } : {}), name, by: from.clientId })
+    await this.deps.journal.append({ type: "trigger.removed", ...(t ? { agent: t.agent } : {}), name, by: from.clientId })
     this.deps.onChange()
     return { name, said: w.ok ? `"${name}" is removed.` : `"${name}" won't fire again. It stays in triggers.toml until its problem is fixed: ${w.message}` }
   }
@@ -846,7 +745,6 @@ export class TriggerBook {
     const fireId = `fire_${randomBytes(9).toString("base64url")}`
     await this.deps.journal.append({
       type: "trigger.fired",
-      mode: this.modeOf(t),
       agent: t.agent,
       name: t.name,
       fireId,
@@ -868,7 +766,7 @@ export class TriggerBook {
    * knows): journalled one row per reason a minute at most, so a trigger that never fires says why.
    */
   async skipped(t: TriggerEntry, g: { reason: string; count: number; signals: number[]; mints: string[]; words: string }): Promise<void> {
-    await this.deps.journal.append({ type: "trigger.skipped", mode: this.modeOf(t), agent: t.agent, name: t.name, reason: g.reason, count: g.count, signals: g.signals, mints: g.mints, words: g.words })
+    await this.deps.journal.append({ type: "trigger.skipped", agent: t.agent, name: t.name, reason: g.reason, count: g.count, signals: g.signals, mints: g.mints, words: g.words })
     this.deps.onChange()
   }
 
@@ -890,7 +788,7 @@ export class TriggerBook {
       this.persist()
       this.deps.file.write({ [t.name]: { ...t, on: false } })
     }
-    await this.deps.journal.append({ type: "trigger.missed", mode: this.modeOf(t), agent: t.agent, name: t.name, words, ...fields, ...(opts.switchOff ? { switchedOff: true } : {}) })
+    await this.deps.journal.append({ type: "trigger.missed", agent: t.agent, name: t.name, words, ...fields, ...(opts.switchOff ? { switchedOff: true } : {}) })
     this.deps.onChange()
   }
 
@@ -940,7 +838,7 @@ export class TriggerBook {
       .filter((t) => this.isOn(t))
       .map((t) => t.name)
     if (names.length) {
-      await this.deps.journal.append({ type: held ? "trigger.held" : "trigger.released", mode: this.deps.mode(), names, reason: "plan", words: held ? `the plan is Free now: ${PLAN_WORDS}` : "the plan is Pro or Max again" })
+      await this.deps.journal.append({ type: held ? "trigger.held" : "trigger.released", names, reason: "plan", words: held ? `the plan is Free now: ${PLAN_WORDS}` : "the plan is Pro or Max again" })
     }
     this.deps.onChange()
   }
@@ -1005,7 +903,7 @@ export function rebuild(rows: readonly JournalRow[]): StateFile {
     if (row.type === "trigger.changed" && row.how === "agent" && typeof row.hash === "string" && out.triggers[name]) {
       out.triggers[name]!.approved = row.hash
     } else if ((row.type === "trigger.saved" || row.type === "trigger.changed") && typeof row.hash === "string") {
-      out.triggers[name] = { approved: row.hash, on: row.on !== false, armed: true, savedAt: row.at, onSince: row.at, ...(row.mode === "paper" || row.mode === "live" ? { mode: row.mode } : {}) }
+      out.triggers[name] = { approved: row.hash, on: row.on !== false, armed: true, savedAt: row.at, onSince: row.at }
     } else if (row.type === "trigger.changed" && typeof row.on === "boolean" && out.triggers[name]) {
       out.triggers[name]!.on = row.on
       if (row.on) {

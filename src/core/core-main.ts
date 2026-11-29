@@ -12,7 +12,7 @@
 // (macOS) keeps the Mac awake while a trigger or bot is on.
 import { randomBytes } from "node:crypto"
 import { existsSync, readFileSync, statSync } from "node:fs"
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
+import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
 import { basename, join, resolve } from "node:path"
 import { type Config, MAX_AGENTS, parseConfig } from "../config"
@@ -23,9 +23,9 @@ import { apiKeyPrefix } from "../shared/api-key"
 import { acquireInstanceLock, type InstanceLock } from "../shared/lock"
 import { canNotifyNative, DEFAULT_NOTIFY } from "../shared/notify"
 import { Redactor } from "../shared/redact"
-import { invalidParams, refused } from "../shared/rpc"
+import { invalidParams, PROTOCOL_VERSION, refused } from "../shared/rpc"
 import { clearStaleSocket } from "../shared/socket-path"
-import { ENGINE_IDS, ENGINE_LABELS, type Engine, type EngineId, isEngineId, newerMajor } from "../engine/engine"
+import { CODING_ENGINE_IDS, type CodingEngineId, ENGINE_LABELS, type Engine, type EngineId, isCodingEngineId, isEngineId, newerMajor } from "../engine/engine"
 import { buildEngines, selfCommand } from "../engine/registry"
 import { recoverHomes } from "../engine/home"
 import { EngineRunner, type RunnerDeps } from "../engine/runner"
@@ -61,7 +61,7 @@ import { Destinations, fromVaultList, vaultKeysOn } from "./destinations"
 import { EMPTY_REFRESH_MS, EmptyAccountsBook, PREVIEW_CALLS } from "./empty-accounts"
 import { CliTrades } from "./cli-trade"
 import { type Card, CardBook, type Holding, hashCard } from "./cards"
-import { classify, type Mode, normaliseForMode, unclassifiedTools } from "./classify"
+import { classify, normaliseTradeArgs, unclassifiedTools } from "./classify"
 import { bridgeReadRequests, losesNextReply, type Operation, Operations } from "./execute"
 import { Journal, type JournalRow } from "./journal"
 import { Autonomy, AutonomyDesk, embeddedName, type PayWallet } from "./autonomy"
@@ -72,7 +72,7 @@ import { DefaultPins } from "./default-pins"
 import { Markets } from "./markets"
 import { EngineModels, MODELS_EVERY_MS } from "./engine-models"
 import { EngineState } from "./engine-state"
-import { readSavedMode, saveAgent, saveMode, startingAgent, startingMode } from "./mode-state"
+import { saveAgent, startingAgent } from "./mode-state"
 import { holdSupport } from "./hold"
 import { researchRun, runTool } from "./research-run"
 import { RESEARCH_TOOLS, researchCall } from "./research-tools"
@@ -94,8 +94,9 @@ import { LatestPrices, PRICE_REFRESH_MS, PriceBook } from "./prices"
 import { Pricing } from "./pricing"
 import { readTrade } from "./reconcile"
 import { VAULT_GONE, VaultMark } from "./vault-mark"
-import { applyChange, changeFrom, freshState, keyFrom, OnboardingStore, onboardingProgress, signInFrom, stepBack, testedOn, withFinished, withTested, type OnboardingFacts, type OnboardingState, type OnboardingView } from "../setup/onboarding"
-import { recordAgentLimits, recordAgentRun } from "../setup/key-add"
+import { applyChange, changeFrom, freeAgentName, freshState, keyFrom, OnboardingStore, onboardingProgress, signInFrom, stepBack, testedOn, withFinished, withTested, type OnboardingFacts, type OnboardingState, type OnboardingView } from "../setup/onboarding"
+import { recordAgentLimits, recordAgentRun, storeNewAgentKey, validateKeyPaste } from "../setup/key-add"
+import { openBrowserUrl, pollOAuthDeviceToken, startOAuthDeviceFlow } from "./oauth"
 import { actingProfile, PRODUCTION_API, profilesFrom, recordProfile, setupProfile } from "../setup/candle-profile"
 import { renewBefore } from "./plan-renew"
 import { enginePathOf, HARNESS_SIGN_INS, harnessSignInArgv } from "../setup/harness-signin"
@@ -142,8 +143,11 @@ import { BotsFileStore, folderPlaceProblem } from "./bots-file"
 import { CodeBotBook, type CodeBotProposal, type CodeHeldExitView, codeBotCard, controlEffect } from "./code-bots"
 import { readLogTail, Supervisor, type SupervisorTuning } from "./supervisor"
 import { type CaffeinateSpawn, KeepAwake } from "./keep-awake"
-import { cardAnswer, type CardView, type FaceClient, GROUP_WALLETS_TOOL, modeFor, NAME_WALLETS_TOOL, offeredTools, SHOW_WALLETS_TOOL, ToolFace, VIEW_TOOL, withOwnPrefix, withReason, withScreenNotes } from "./tool-face"
+import { cardAnswer, type CardView, type FaceClient, GROUP_WALLETS_TOOL, NAME_WALLETS_TOOL, offeredTools, SHOW_WALLETS_TOOL, ToolFace, VIEW_TOOL, withOwnPrefix, withReason, withScreenNotes } from "./tool-face"
 import { CoreNotifier } from "./notifier"
+import { writeBotsFolder } from "../build/folder"
+import { readWorkspaceSnapshot, saveWorkspace } from "./workspace-store"
+import type { WorkspaceSaveParams } from "../shared/workspace"
 import { ViewAsks } from "./view-asks"
 import { clockNote, sessionNote, TradeLog } from "./trade-log"
 import { addressKey, type ChainSlug, chainName, defaultEvmChain, enabledChains, EVM_ADDRESS_SOURCE, familyOfAddress, isAddressOn, isEvmAddress, LOOSE_SOLANA_ADDRESS_SOURCE, maybeChain, requestChain, sameAddress, storedChain } from "../shared/chains"
@@ -228,10 +232,25 @@ export interface CoreOptions {
    * for tests that connect a bot themselves; figures given replace its own, for tests.
    */
   supervise?: false | Partial<SupervisorTuning>
-  /** How long a Build pane's paper test run lasts at most: 30 minutes, shorter in tests. */
+  /** How long a Build pane's dry test run lasts at most: 30 minutes, shorter in tests. */
   buildTestMs?: number
   /** How long after a promote finishes the key's wallets are read again when the new one isn't listed yet: 3 s. */
   promoteReadAgainMs?: number
+  /** Track 1 OAuth device-flow seams (default PRODUCTION_API + global fetch + OS browser open). */
+  oauthApiUrl?: string
+  oauthFetch?: typeof fetch
+  openBrowser?: (url: string) => boolean
+  /** Optional localhost WebSocket port alongside core.sock (0 picks a free port; env CANDLE_HARNESS_WS_PORT). */
+  wsPort?: number
+  /** Optional seam for scoped key provisioning in headless tests. */
+  provisionScopedKey?: (req: {
+    agent: string
+    label: string
+    access: "read" | "write"
+    embeddedWallet: boolean
+    txLimitUsd?: number
+    keyLimitUsd?: number
+  }) => Promise<{ apiKey: string; keyPrefix?: string }>
 }
 
 export { selfCommand }
@@ -285,7 +304,16 @@ export interface RunningCore {
   coreId: string
   /** Resolves when the MCP children have started (or failed to). */
   candleReady: Promise<void>
+  wsUrl?: string
+  wsPort?: number
   stop(reason: string): Promise<void>
+}
+
+function parseWsPort(raw: string | undefined): number | undefined {
+  if (raw === undefined || raw.trim() === "") return undefined
+  const n = Number(raw.trim())
+  if (!Number.isInteger(n) || n < 0 || n > 65_535) throw new Error(`Invalid CANDLE_HARNESS_WS_PORT: "${raw}"`)
+  return n
 }
 
 /** A stable local id for this state folder's account, so a journal from another state folder is refused. */
@@ -373,16 +401,14 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
     journal = await Journal.open({ path: paths.journal, redactor, account, now })
     const j = journal
 
-    // The mode last picked survives a restart; config.toml's mode is where a fresh core starts.
-    const starting = startingMode(paths.modeState, config.mode)
-    let mode: Mode = starting.mode
+    // Always live: remove mode state and default all execution to live mode.
     // Which wallets the panes show: the choice last made, else config.toml's.
     let walletsShown: WalletsShown = readSavedShown(paths.walletsShown) ?? config.wallets.show
     // Each agent's engine and model: the choice last made, else config.toml's default.
     const engineState = EngineState.open(paths.engineState, { engine: config.engine.default, ...(config.engine.model ? { model: config.engine.model } : {}) })
     // A private home a dead core left is handed back and removed before any turn runs.
     const recovered = recoverHomes(paths.homesDir)
-    if (recovered.removed.length) await j.append({ type: "engine.homes_recovered", mode, removed: recovered.removed, handedBack: recovered.handedBack.length })
+    if (recovered.removed.length) await j.append({ type: "engine.homes_recovered", removed: recovered.removed, handedBack: recovered.handedBack.length })
     // The agent last made active, else config.toml's.
     let activeAgent = startingAgent(paths.activeState, config.activeAgent, Object.keys(config.agents))
     // The kill switch, opened once the pieces it reaches exist; until then, paused.
@@ -723,7 +749,6 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       names: tokenNames,
       agents: () => Object.keys(config.agents),
       wallets: () => walletsTopic(),
-      mode: () => mode,
     })
     /** The wallet a trade pays from: the one it names, else the agent's default; undefined before it's read or when it can't pay. */
     const payWalletOf = (agent: string, wallet: string | undefined, mint: string | undefined) => {
@@ -777,7 +802,6 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       lines,
       agents: () => Object.keys(config.agents).filter((a) => keys.has(a)),
       plan: (agent) => plans.planFor(agent).plan,
-      mode: () => mode,
       pnlWindow: () => pnlWindow,
       now,
       payWallet: (agent, wallet, mint) => payWalletOf(agent, wallet, mint),
@@ -824,7 +848,6 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       journal: j,
       agents: () => Object.keys(config.agents).filter((a) => keys.has(a)),
       plan: (agent) => plans.planFor(agent).plan,
-      mode: () => mode,
       now,
       payWallet: botPayWallet,
       payRefusal: botPayRefusal,
@@ -857,7 +880,6 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       journal: j,
       agents: () => Object.keys(config.agents).filter((a) => keys.has(a)),
       plan: (agent) => plans.planFor(agent).plan,
-      mode: () => mode,
       now,
       payWallet: botPayWallet,
       payRefusal: botPayRefusal,
@@ -883,8 +905,8 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
     codeBotNames = () => codeBots.entries().map((b) => b.name)
     // A token whose bot is no longer saved (removed while the file couldn't be written, or by hand) goes at start.
     await tokens.pruneBots(new Set(codeBots.known())).catch(() => [])
-    /** A code bot's or a paper test's book from its own fills, once the core can price them: set with the rules bots' books below. */
-    let codeBook: ((name: string, mode: "paper" | "live") => BotBookView) | undefined
+    /** A code bot's or a dry test's book from its own fills, once the core can price them: set with the rules bots' books below. */
+    let codeBook: ((name: string) => BotBookView) | undefined
     /** The `bots` topic: each bot, and once the core can price them, each bot's book. */
     const withCode = (v: BotsTopic): BotsTopic => {
       const code = codeBots.views().map((c) => {
@@ -902,14 +924,12 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
         return { ...c, ...(used !== undefined ? { usedTodayUsd: used } : {}), ...(says ? { says } : {}), ...(controls.length ? { controls } : {}), ...(held.length ? { heldExits: held } : {}), ...(proc ? { process: proc } : {}) }
       })
       const gate = v.gate ?? codeBots.gateView()
-      const codeBooks = codeBook ? Object.fromEntries(code.map((c) => [c.name, codeBook!(c.name, c.mode)])) : {}
-      // A paper test: what it says, and the core's count from its paper fills, for the Build tab's test box.
+      const codeBooks = codeBook ? Object.fromEntries(code.map((c) => [c.name, codeBook!(c.name)])) : {}
       const tests = codeBots.testViews().map((t) => {
         const says = botReports.view(t.name)
         return { ...t, ...(says ? { says } : {}) }
       })
-      const testBooks = codeBook ? Object.fromEntries(tests.map((t) => [t.name, codeBook!(t.name, "paper")])) : {}
-      const books = Object.keys(testBooks).length || Object.keys(codeBooks).length ? { ...(v.books ?? {}), ...codeBooks, ...testBooks } : v.books
+      const books = Object.keys(codeBooks).length ? { ...(v.books ?? {}), ...codeBooks } : v.books
       const testsEnded = codeBots.endedTests()
       // A code bot's card waiting for the person, by its folder: the Build tab says its card waits, not "not proposed yet".
       const codeCards = cards
@@ -982,7 +1002,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       const endedAt = now()
       const told = await afterOwner(open, result, captured).catch(() => result)
       await operations.settlePane(open.opId, paneMapped(told, { fundsOut: open.pane.rule === "funds-out" }))
-      if (told.outcome === "usage") await j.append({ type: "pane.usage", mode, ...(open.pane.agent ? { agent: open.pane.agent } : {}), opId: open.opId, row: open.pane.row, note: "The CLI refused the Candle Harness's command line: the command table is wrong for this CLI." })
+      if (told.outcome === "usage") await j.append({ type: "pane.usage", ...(open.pane.agent ? { agent: open.pane.agent } : {}), opId: open.opId, row: open.pane.row, note: "The CLI refused the Candle Harness's command line: the command table is wrong for this CLI." })
       afterPane(open.pane, told, endedAt)
     }
 
@@ -1131,45 +1151,16 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       return { ...result, outcome: "finished", words: `signed in to Candle${signed.account ? ` as ${short(signed.account)}` : ""}: the Candle Harness acts as the profile ${profile} from now on.` }
     }
     /**
-     * Paper the person picked, which a run of setup keeps: a mode saved since (the status bar, `paper`), or
-     * config.toml's own `mode = "paper"`, as an install from before setup ended live wrote it. A fresh install's
-     * config.toml says live, written at sign-in after the core started.
-     */
-    const pickedPaper = (): boolean => {
-      const saved = readSavedMode(paths.modeState)
-      if (saved !== undefined) return saved === "paper"
-      try {
-        return (Bun.TOML.parse(readFileSync(paths.configFile, "utf8")) as { mode?: unknown }).mode === "paper"
-      } catch {
-        return false
-      }
-    }
-    /**
-     * Setup ends in live on a fresh install: past the fund step, funded or not, and Straight in once its key is made.
-     * A run of setup again keeps the mode the person is on. A live trade without funds, or from a key not yet allowed a
-     * wallet, is refused saying what to do. Paper is the person's own pick, from the status bar or `paper`.
-     */
-    const setupGoesLive = async (by: string): Promise<void> => {
-      if (mode === "live" || pickedPaper()) return
-      mode = "live"
-      await saveMode(paths.modeState, mode, now())
-      await j.append({ type: "mode.changed", mode, by })
-      publishStatus?.()
-      void publish("triggers", triggers.view())
-    }
-    /**
-     * The agent onboarding asked for: it runs on the engine and model step 2 tested, and Straight
-     * in then opens the Candle Harness, live on a fresh install (setupGoesLive). An agent made any other way is left as `keys create` made it.
+     * The agent onboarding asked for runs on the tested engine and model. An agent made any other way is left as `keys create` made it.
      */
     const afterOnboardingKey = async (agent: string): Promise<void> => {
       const state = await onboarding.read()
       if (!state || state.finishedAt !== undefined || state.agent?.name !== agent) return
       if (state.engine) {
         await engineState.set(agent, { engine: state.engine, ...(state.model ? { model: state.model } : {}) }, now())
-        await j.append({ type: "engine.chosen", mode, agent, engine: state.engine, model: state.model ?? null, by: "onboarding" })
+        await j.append({ type: "engine.chosen", agent, engine: state.engine, model: state.model ?? null, by: "onboarding" })
         publish("engine", engineView())
       }
-      if (state.straightIn) await setupGoesLive("onboarding")
       await publishOnboarding()
     }
     // Candle's code when setup's last `keys create` made no key, for setup's key step to say what to do; the next try clears it.
@@ -1203,7 +1194,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
         ? rows.filter((k) => typeof k.keyPrefix === "string" && !held.has(k.keyPrefix) && k.revokedAt == null && (k.keyPrefix === captured?.prefix || (k.label === agent && ms(k.createdAt) >= approvedAt - 60_000))).map((k) => k.keyPrefix as string)
         : captured?.prefix ? [captured.prefix] : []
       if (orphans.length === 0) return result
-      await j.append({ type: "agent.key_not_stored", mode, agent, keyPrefixes: orphans })
+      await j.append({ type: "agent.key_not_stored", agent, keyPrefixes: orphans })
       return {
         ...result,
         outcome: "didnt_finish",
@@ -1212,9 +1203,11 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       }
     }
 
-    /** Loads an agent `keys create` just stored: its config, its key and its Candle child, with no restart. */
-    const addAgent = async (agent: string): Promise<boolean> => {
-      if (keys.has(agent)) return true
+    let publishEngine: (() => void) | undefined
+    /** Loads an agent `keys create`, OAuth, or key paste just stored: its config, its key and its Candle child, with no restart. */
+    const addAgent = async (agent: string, addOpts: { replace?: boolean; by?: string } = {}): Promise<boolean> => {
+      const hadKey = keys.has(agent)
+      if (hadKey && !addOpts.replace) return true
       if (!isAgentName(agent)) return false
       let entry: Config["agents"][string] | undefined
       try {
@@ -1234,20 +1227,23 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
         activeAgent = agent
         await saveAgent(paths.activeState, agent, now()).catch(() => {})
       }
-      await j.append({ type: "agent.added", mode, agent, keyPrefix: apiKeyPrefix(key), by: "keys create" })
+      if (!hadKey) await j.append({ type: "agent.added", agent, keyPrefix: apiKeyPrefix(key), by: addOpts.by ?? "keys create" })
       publishStatus?.()
-      void pool
-        .add({ name: agent, apiKey: key })
-        .then(() => wallets.refresh(agent))
-        .then(() => publishStatus?.())
-        // Setup's wallet part reads what the new key can pay from: read again once Candle answers for it.
-        .then(async () => {
-          const held = await onboarding.read()
-          if (held && held.finishedAt === undefined) await publishOnboarding()
-        })
-        .catch(async (error) => {
-          await j.append({ type: "candle.start_failed", mode, agent, error: String(error) }).catch(() => {})
-        })
+      publishEngine?.()
+      if (!hadKey) {
+        void pool
+          .add({ name: agent, apiKey: key })
+          .then(() => wallets.refresh(agent))
+          .then(() => publishStatus?.())
+          // Setup's wallet part reads what the new key can pay from: read again once Candle answers for it.
+          .then(async () => {
+            const held = await onboarding.read()
+            if (held && held.finishedAt === undefined) await publishOnboarding()
+          })
+          .catch(async (error) => {
+            await j.append({ type: "candle.start_failed", agent, error: String(error) }).catch(() => {})
+          })
+      }
       return true
     }
 
@@ -1257,7 +1253,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       const run = await candleCli.runExact({ argv: ["--version"], json: false }).catch(() => undefined)
       const version = run?.exitCode === 0 ? (run.stdout.trim().match(/\d+\.\d+\.\d+\S*/)?.[0] ?? run.stdout.trim()) : undefined
       const table = SOURCE.source.cliVersion
-      await j.append({ type: "cli.updated", mode, ...(version ? { version } : {}), table })
+      await j.append({ type: "cli.updated", ...(version ? { version } : {}), table })
       publishStatus?.()
       const now_ = version ? `candle is ${version} now` : "candle's version didn't read"
       return `finished in the pane: ${now_}, and each agent's Candle connection restarted.${version && version !== table ? ` The Candle Harness was checked against candle ${table}: run candle-harness doctor.` : ""}`
@@ -1282,7 +1278,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
     // That this machine has had a vault: with it and no vault, owner rows are refused.
     const vaultMark = new VaultMark({ file: paths.vaultSeen, now })
     // Onboarding's harness sign-ins: each pane's engine, so its report reads the engine again.
-    const harnessPanes = new Map<string, EngineId>()
+    const harnessPanes = new Map<string, CodingEngineId>()
     const tickets = new PaneTickets({
       now,
       onExpired: (entry) => {
@@ -1318,7 +1314,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
         if (op.error?.code === "KEY_LIMIT_REACHED" || op.error?.code === "RISK_LIMIT_REACHED") keyHolds.note(op.agent, op.error, now())
         // Candle stopped the key: every bot of its agent is paused, so none enters when the owner resumes the key.
         botTrades.noteOperation(op)
-        cards.noteOperation(op.opId, { state: op.state, ...(op.result !== undefined ? { result: op.result } : {}), ...(op.error ? { error: op.error } : {}), ...(op.paper ? { paper: true } : {}), ...(op.partial ? { partial: op.partial } : {}) })
+        cards.noteOperation(op.opId, { state: op.state, ...(op.result !== undefined ? { result: op.result } : {}), ...(op.error ? { error: op.error } : {}), ...(op.partial ? { partial: op.partial } : {}) })
         kill?.noteOperation(op)
         triggerFirer?.poke()
         publish("operations", op, cardOwner.get(op.cardId))
@@ -1380,7 +1376,6 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       journal: j,
       account,
       now,
-      mode: () => mode,
       agents: () => [...keys.keys()],
       keyPrefix: (agent) => apiKeyPrefix(keys.get(agent) ?? ""),
       status,
@@ -1484,7 +1479,6 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       journal: j,
       cards,
       agents: () => new Set(keys.keys()),
-      mode: () => mode,
       teeOnKey: (prefix) => wallets.teeOnKey(prefix),
       // Narrowing a key or its wallets changes what each agent can pay from: read it again.
       onAccessChanged: refreshWallets,
@@ -1513,7 +1507,6 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       hacc,
       cards,
       journal: j,
-      mode: () => mode,
       now,
       plan: (agent) => plans.planFor(agent).plan,
       onPlanRefused: (agent) => void status.refresh(agent).then(() => plans.noticeChanges(), () => {}),
@@ -1544,7 +1537,6 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
     const autonomyDesk = new AutonomyDesk({
       autonomy,
       journal: j,
-      mode: () => mode,
       now,
       wallets: payWallets,
       usedToday: (wallet) => walletSpend.spent(wallet, now()),
@@ -1566,7 +1558,6 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
     const memory = new MemoryBook({
       researchDir: (agent) => paths.researchDir(agent),
       journal: j,
-      mode: () => mode,
       changed: () => publish("memory", memoryTopic()),
     })
     const memoryTopic = () => ({ agents: Object.fromEntries(Object.keys(config.agents).map((agent) => [agent, memory.view(agent)])) })
@@ -1606,7 +1597,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       propose: async (client, c, reason) => {
         const name = c.check.trigger.name
         const title = `${c.spec.replaces ? "CHANGE" : "NEW"} TRIGGER "${name}"`
-        const params: TriggerCardParams = { line: c.check.line, proposer: client.agent, name, expansion: c.check.trigger.expansion, replace: c.spec.replaces === true, mode: c.check.mode }
+        const params: TriggerCardParams = { line: c.check.line, proposer: client.agent, name, expansion: c.check.trigger.expansion, replace: c.spec.replaces === true }
         const card = await cards.propose({
           client,
           agent: client.agent,
@@ -1642,8 +1633,8 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
     const botsTool = new BotsTool({
       book: bots,
       triggers,
-      bookOf: (name, mode) => {
-        const open = botPositions.open(name, mode).map((p) => {
+      bookOf: (name) => {
+        const open = botPositions.open(name).map((p) => {
           const now = triggerWatch?.latest(p.mint)?.priceUsd ?? undefined
           const entry = botPositions.entryPriceUsd(p)
           const up = now !== undefined && now !== null ? botPositions.unrealizedUsd(p, now) : undefined
@@ -1657,7 +1648,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
             ...(p.costUsd !== undefined ? { costUsd: Number(p.costUsd.toFixed(2)) } : {}),
           }
         })
-        const totals = botPositions.totals(name, mode)
+        const totals = botPositions.totals(name)
         return { open, closed: totals.closed, realizedUsd: totals.realizedUsd, valued: totals.valued }
       },
       recent: (name) => botRecent(j.botRows(), name, now(), (mint: string) => wordName(mint)),
@@ -1668,9 +1659,9 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       backtestOf: (definition) => backtestFromJournal(j.rows(), definition),
       lab: (agent) => haccOffered(agent) && plans.planFor(agent).plan === "max",
       strategy: async (agent, id) => {
-        if (!haccOffered(agent)) return { ok: false, code: "HACC_OFF", message: "Hacc's data isn't open to this agent, so its saved strategies can't be read." }
+        if (!haccOffered(agent)) return { ok: false, code: "HACC_OFF", message: "Candle Intelligence isn't open to this agent, so its saved strategies can't be read." }
         const got = await hacc.get(agent, `/v1/strategies/${id}`)
-        if (got.kind !== "ok") return { ok: false, code: got.kind === "refused" ? got.code : "HACC_UNREACHABLE", message: got.kind === "refused" ? `Hacc refused: ${got.message}` : "Hacc didn't answer for that strategy." }
+        if (got.kind !== "ok") return { ok: false, code: got.kind === "refused" ? got.code : "HACC_UNREACHABLE", message: got.kind === "refused" ? `Candle Intelligence refused: ${got.message}` : "Candle Intelligence didn't answer for that strategy." }
         return strategyFrom(got.body, id)
       },
       propose: async (client, c, reason) => {
@@ -1704,10 +1695,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       schemaOf: (agent, tool) => pool.for(agent).tools().find((t) => t.name === tool)?.inputSchema as { properties?: Record<string, unknown> } | undefined,
       cards,
       journal: j,
-      mode: () => mode,
       cli: cliTool,
-      sizing: { markets, pricing, spendAsset: () => config.trade.spendAsset },
-      wokenBy: (tokenId) => engine.turnOf(tokenId)?.woken?.trigger,
       turn: (tokenId) => engine.turnState(tokenId),
       research: (client, name, args) => researchCall(paths.researchDir(client.agent), name, args),
       // The code runner: held to the agent's research folder, journalled with the command, said in Activity.
@@ -1721,14 +1709,14 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
         if (r.row) {
           const ran = [r.row.program, ...r.row.args].join(" ")
           const ended = r.ok ? (r.row.timedOut ? "stopped at 60 s" : r.row.signal ? `stopped by ${r.row.signal}` : `exit ${r.row.exitCode}`) : "not held, nothing ran"
-          await j.append({ type: "research.run", mode, agent: client.agent, clientId: client.clientId, ...r.row, ...(r.ok ? {} : { refused: r.code }) })
+          await j.append({ type: "research.run", agent: client.agent, clientId: client.clientId, ...r.row, ...(r.ok ? {} : { refused: r.code }) })
           publish("activity", { kind: "research.run", agent: client.agent, text: `${client.agent} ran ${ran.length > 80 ? `${ran.slice(0, 79)}…` : ran} · ${ended} in ${(r.row.ms / 1000).toFixed(1)} s` })
         }
         return r
       },
       skills: (client) => skillsOf(client.agent),
       history: (client, args) => historyCall(j.rows(), client.agent, args, { now, sessionEnd: () => sessionEnd }),
-      pnl: (_client, args) => pnlCall(pnl, args, { now, sessionEnd: () => sessionEnd, mode: () => mode }),
+      pnl: (_client, args) => pnlCall(pnl, args, { now, sessionEnd: () => sessionEnd }),
       limits: {
         read: (client) => {
           const { read, wallets } = agentAutonomy(client.agent)
@@ -1736,7 +1724,6 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
           const hold = keyHolds.held(client.agent, now())
           return limitsRead({
             agent: client.agent,
-            mode,
             paused: paused(),
             lines: agentLimitLines(client.agent),
             wallets,
@@ -1751,11 +1738,11 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       triggers: triggersTool,
       bots: botsTool,
       hacc: async (client, name, args) => {
-        if (!config.hacc.enabled) return { content: [{ type: "text", text: JSON.stringify({ success: false, error: { code: "HACC_OFF", message: "Hacc's data is turned off in this Candle Harness's config ([hacc] enabled = false)." } }) }], isError: true }
+        if (!config.hacc.enabled) return { content: [{ type: "text", text: JSON.stringify({ success: false, error: { code: "HACC_OFF", message: "Candle Intelligence is turned off in this Candle Harness's config ([hacc] enabled = false)." } }) }], isError: true }
         return haccTools.call(client.agent, name, args, client)
       },
       view: (client, args) => askView(client, args),
-      // Whether a named wallet is the account's embedded one, on either chain: a paper trade has no wallet behind it.
+      // Whether a named wallet is the account's embedded one, on either chain.
       isEmbedded: (agent, word) =>
         (["solana", "hood"] as const).some((chain) => {
           const r = wallets.payer(agent, word, { chain })
@@ -1794,7 +1781,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       },
     })
 
-    // The Trade tab: the activity pane's lines, paper books and who bought what come from the
+    // The Live tab: the activity pane's lines, bot books and who bought what come from the
     // journal; the token pane follows what the agent shows from Candle.
     // A token's name wherever the views show it, and so what the input line learns (without it,
     // Positions showed USDC and RIFT as mints, and `sell 100% ORE` on a fresh core wasn't a trade).
@@ -1838,24 +1825,22 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       sessionEnd: () => sessionEnd,
       window: () => pnlWindow,
       rows: () => j.rows(),
-      paper: () => tradeLog.paperBooks(),
-      priceOf: (mint) => latest.usd(mint),
       symbolOf,
       stretch: () => budget.stretch("pnl"),
       // Each bot's figures from its own fills: its open positions at the newest price the core holds.
       // Rules bots and code bots alike: each one's count from its own fills.
       bots: () =>
         [...bots.entries(), ...codeBots.entries()].map((b) => {
-          const t = botPositions.totals(b.name, b.mode)
+          const t = botPositions.totals(b.name)
           let unrealizedUsd: number | null = null
           let unpriced = 0
-          for (const p of botPositions.open(b.name, b.mode)) {
+          for (const p of botPositions.open(b.name)) {
             const price = latest.usd(p.mint) ?? triggerWatch?.latest(p.mint)?.priceUsd ?? undefined
             const up = price !== undefined && price !== null ? botPositions.unrealizedUsd(p, price) : undefined
             if (up === undefined) unpriced++
             else unrealizedUsd = (unrealizedUsd ?? 0) + up
           }
-          return { name: b.name, ...("kind" in b && b.kind === "code" ? { kind: "code" as const } : {}), agent: b.agent, mode: b.mode, open: t.open, closed: t.closed, realizedUsd: t.realizedUsd, unrealizedUsd, ...(t.valued ? {} : { unvalued: true as const }), ...(unpriced ? { unpriced } : {}) }
+          return { name: b.name, ...("kind" in b && b.kind === "code" ? { kind: "code" as const } : {}), agent: b.agent, open: t.open, closed: t.closed, realizedUsd: t.realizedUsd, unrealizedUsd, ...(t.valued ? {} : { unvalued: true as const }), ...(unpriced ? { unpriced } : {}) }
         }),
       publish: () => {
         const view = pnl.view()
@@ -1866,10 +1851,9 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       },
     })
     budget.want("pnl", { perMin: () => pnl.demand().perMin, floor: () => pnl.demand().agents, naturalMs: () => pnl.paceMs() })
-    // A fill moves the books (a sell can move a round from one agent's book to another's); a paper trade, the paper book.
+    // A fill moves the books (a sell can move a round from one agent's book to another's).
     j.onAppend((row) => {
       if (row.type === "operation.succeeded") pnl.afterFill(typeof row.agent === "string" ? row.agent : undefined)
-      else if (row.type === "paper.call") publish("pnl", pnl.view())
     })
     // A trade, swap or close from a TEE wallet settled: its empty accounts are counted again.
     j.onAppend((row) => {
@@ -1901,10 +1885,8 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       // Hacc's last hour of the followed token, with the first key Hacc takes: it reads the
       // account, not the key. Off, or with no such key, the chart is the core's own samples.
       history: async (chain, mint, from) => {
-        if (!config.hacc.enabled) return { kind: "refused", words: "Hacc is off in this Candle Harness's config ([hacc] enabled = false)." }
+        if (!config.hacc.enabled) return { kind: "refused", words: "Candle Intelligence is off in this Candle Harness's config ([hacc] enabled = false)." }
         const { route, query } = historyRequest(chain, mint, from)
-        // A key Hacc refuses is the key's answer, not the token's: the next agent's goes at once, as Research's
-        // reads do (otherwise a fresh core's first read could go to a refused key, and the chart wait a minute).
         let refusal: string | undefined
         for (const agent of new Set([anyAgent(), ...keys.keys()])) {
           if (agent === undefined || !haccOffered(agent)) continue
@@ -1914,19 +1896,16 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
           if (answer.code !== "HACC_KEY_REFUSED" && answer.code !== "HACC_NO_KEY") break
         }
         if (refusal !== undefined) return { kind: "refused", words: refusal }
-        return { kind: "refused", words: keys.size === 0 ? "no agent has a key yet." : "Hacc refused every agent's key (see the doctor)." }
+        return { kind: "refused", words: keys.size === 0 ? "no agent has a key yet." : "Candle Intelligence refused every agent's key (see the doctor)." }
       },
       now,
       trending: () => feeds.trending(),
-      // Hacc's market read of a Hood token, for its safety fields (Candle's forensics doesn't read Hacc there): the first
-      // agent whose key Hacc answers, as the history's; with no key Hacc's plan admits, it says the check needs Pro.
       haccMarket: async (chain, address) => {
-        if (!config.hacc.enabled) return { kind: "refused", words: "Hacc is off in this Candle Harness's config" }
+        if (!config.hacc.enabled) return { kind: "refused", words: "Candle Intelligence is off in this Candle Harness's config" }
         let refusal: string | undefined
         let offered = false
         let keyRefused = false
         for (const agent of new Set([anyAgent(), ...keys.keys()])) {
-          // Hacc's market read is Pro and Max: a Free key isn't asked, nor one Hacc has refused.
           if (agent !== undefined && hacc.keyRefused(agent)) keyRefused = true
           if (agent === undefined || !haccOffered(agent) || plans.planFor(agent).plan === "free") continue
           offered = true
@@ -1935,8 +1914,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
           refusal = answer.message
           if (answer.code !== "HACC_KEY_REFUSED" && answer.code !== "HACC_NO_KEY") break
         }
-        // A key Hacc refused isn't a plan's limit: said as the history's line says it.
-        if (!offered) return { kind: "refused", words: keyRefused ? "Hacc refused every agent's key" : "Hacc's check needs a Pro or Max plan" }
+        if (!offered) return { kind: "refused", words: keyRefused ? "Candle Intelligence refused every agent's key" : "Candle Intelligence's check needs a Pro or Max plan" }
         return { kind: "refused", words: refusal ?? "no answer" }
       },
       publish: (view) => {
@@ -2017,7 +1995,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       },
       hacc: async (_read, route, query, cacheMs) => {
         const agent = haccReader()
-        if (!agent) return { kind: "refused", words: "no agent's key reaches Hacc." }
+        if (!agent) return { kind: "refused", words: "no agent's key reaches Candle Intelligence." }
         const answer = await hacc.get(agent, route, query, { cacheMs })
         if (answer.kind === "ok") return { kind: "ok", body: answer.body }
         // The key's refusal, not the read's: another agent's key may answer, so it goes again at once.
@@ -2025,9 +2003,9 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
         return { kind: "refused", words: answer.message, ...(again ? { again: true as const } : {}), ...(answer.code === "PLAN_REQUIRED" ? { plan: true as const } : {}) }
       },
       haccCant: () => {
-        if (!config.hacc.enabled) return "Hacc's data is off in this Candle Harness's config ([hacc] enabled = false)."
-        if (keys.size === 0) return "No agent has a key yet, so Hacc can't be read."
-        return haccReader() ? undefined : "Hacc refused every agent's key: candle-harness doctor says how to fix it."
+        if (!config.hacc.enabled) return "Candle Intelligence is off in this Candle Harness's config ([hacc] enabled = false)."
+        if (keys.size === 0) return "No agent has a key yet, so Candle Intelligence can't be read."
+        return haccReader() ? undefined : "Candle Intelligence refused every agent's key: candle-harness doctor says how to fix it."
       },
       plan: () => {
         const agent = haccReader()
@@ -2061,7 +2039,6 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
           return { name, ...(st?.wallets.solana ? { wallet: st.wallets.solana } : {}), ...(st?.wallets.evm ? { evmWallet: st.wallets.evm } : {}), ...(st ? { embeddedWallet: st.embeddedWallet } : {}), ...(key ? { prefix: apiKeyPrefix(key) } : {}) }
         }),
         buyers: (mint) => tradeLog.buyers(mint),
-        paper: tradeLog.paper(),
         boundTo: (address) => wallets.boundTo(address),
         stopped: stoppedWallets.all(),
         stoppedBalance: (address) => stoppedBalances.get(address),
@@ -2089,7 +2066,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       }
       walletsShown = parsed.shown
       await saveShown(paths.walletsShown, walletsShown, now())
-      await j.append({ type: "wallets.shown", mode, show: walletsShown, by, ...(agent ? { agent } : {}) })
+      await j.append({ type: "wallets.shown", show: walletsShown, by, ...(agent ? { agent } : {}) })
       publishStatus?.()
       return { ok: true }
     }
@@ -2115,7 +2092,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
           candle: child.state,
           ...(s ? { embeddedWallet: s.embeddedWallet, wallet: s.wallets.solana } : {}),
           spentTodayUsd: spend.spent(name, now()),
-          limits: config.agents[name]!.limits,
+          ...(config.agents[name]?.limits ? { limits: config.agents[name]!.limits } : {}),
           // Every limit on the agent, each naming who enforces it, with each wallet it
           // pays from that trades inside limits.
           limitLines: agentLimitLines(name),
@@ -2128,7 +2105,6 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       activeAgent,
       // Setup: no agent yet, so nothing reads Candle or Hacc, and nothing trades.
       ...(Object.keys(config.agents).length === 0 ? { setup: true } : {}),
-      mode,
       walletsShown,
       perpsWrites: config.perps.writes,
       paused: paused(),
@@ -2139,8 +2115,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       // The triggers that keep the core up, and keep-awake.
       triggersOn: triggers.keepingUp().length,
       botsOn: botsUp().length,
-      // How many run live, whatever the Candle Harness's mode: a bot's mode is its own.
-      botsLive: botsUp().filter((b) => b.mode === "live").length,
+      botsLive: botsUp().length,
       keepAwake: keepAwake.view(),
       // How notifications go with no view open, for the doctor.
       notify: { mode: (config.notify ?? DEFAULT_NOTIFY).mode, native: notifyNative },
@@ -2154,7 +2129,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       budget: { keys: budget.use(), pace: budget.pace() },
       // The status bar's exposure, from the last portfolio read; null (shown "—") until there is one.
       // The P&L window's figure: Candle's, from the Candle Harness's samples, naming its window;
-      // null (shown "—") before any sample in it, never 0. Always live: paper P&L is the P&L tab's.
+      // null (shown "—") before any sample in it, never 0.
       exposureUsd: (() => {
         const read = prices.lastPortfolio()
         return read ? exposureUsd(walletStanding(read.result, latest, [...keys.keys()], (a) => [status.get(a)?.wallets.solana], undefined, chainsUsed())) : null
@@ -2162,15 +2137,17 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       pnl: pnlFigure(),
     })
 
+    const wsPort = opts.wsPort ?? parseWsPort(opts.env.CANDLE_HARNESS_WS_PORT)
     server = new CoreServer({
       socketPath: paths.socket,
+      ...(wsPort !== undefined ? { wsPort } : {}),
       coreVersion: VERSION,
       journal: j,
       redactor,
       tokens,
       tickets,
       now,
-      identity: () => ({ coreId, account, agents: Object.keys(config.agents), activeAgent, mode, paused: paused() }),
+      identity: () => ({ coreId, account, agents: Object.keys(config.agents), activeAgent, paused: paused() }),
       admitBot: (bot) => codeBots.admits(bot),
     })
     const s = server
@@ -2214,7 +2191,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
         return publish(topic, data)
       },
       onState: () => publishHacc?.(),
-      record: (entry) => void j.append({ ...entry, type: String(entry.type), mode }).catch(() => {}),
+      record: (entry) => void j.append({ ...entry, type: String(entry.type) }).catch(() => {}),
       now,
     })
     // Rules bots read Hacc's full tape, as Hacc's replays do, on a stream of their own: the views and triggers keep the
@@ -2232,7 +2209,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
         if (topic === "signals" && !data.for) void botEntries?.onTape(data.rows.filter((r): r is SignalRow => !isGap(r))).catch(() => {})
       },
       onState: () => {},
-      record: (entry) => void j.append({ ...entry, type: String(entry.type), mode, tape: "all" }).catch(() => {}),
+      record: (entry) => void j.append({ ...entry, type: String(entry.type), tape: "all" }).catch(() => {}),
       now,
     })
     s.events.provideFilter("signals", signalsTopicFilter)
@@ -2269,7 +2246,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
         return (own ? pnl.figure(own) : pnl.figure()).usd
       },
       pnlNow: () => void pnl.readNow().catch(() => {}),
-      hacc: (agent, route, query) => (config.hacc.enabled ? hacc.get(agent, route, query) : Promise.resolve({ kind: "refused", code: "HACC_NO_KEY", message: "Hacc is off in this Candle Harness's config ([hacc] enabled = false).", ms: 0 })),
+      hacc: (agent, route, query) => (config.hacc.enabled ? hacc.get(agent, route, query) : Promise.resolve({ kind: "refused", code: "HACC_NO_KEY", message: "Candle Intelligence is off in this Candle Harness's config ([hacc] enabled = false).", ms: 0 })),
       nameOf: (mint) => wordName(mint),
       needsChanged: () => signals.poke(),
       onChange: () => void publish("triggers", triggers.view()),
@@ -2290,11 +2267,10 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       if (!backtests.has(key)) backtests.set(key, backtestFromJournal(j.rows(), definition) ?? null)
       return backtests.get(key) ?? undefined
     }
-    codeBook = (name, mode) => {
+    codeBook = (name) => {
       const at = now()
       return botBook({
         name,
-        mode,
         exit: undefined,
         exitOf: (p) => heldExitsRef?.of(p.id)?.exit,
         positions: botPositions,
@@ -2319,7 +2295,6 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
             b.name,
             botBook({
               name: b.name,
-              mode: b.mode,
               exit: entry?.definition.exit,
               positions: botPositions,
               priceOf: (mint) => triggerWatch?.latest(mint)?.priceUsd ?? undefined,
@@ -2336,10 +2311,10 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       )
       const views = v.bots.map((b) => {
         const held = botExits?.heldSells(b.name) ?? []
-        const shared = b.mode === "live" ? botSharedWith(b.agent, b.wallet, b.name) : []
+        const shared = botSharedWith(b.agent, b.wallet, b.name)
         // The way to a wallet of its own, as its card offered it: where the wallet is shared or asks every time.
-        const asks = b.mode === "live" && botPayWallet(b.agent, b.wallet, payChain(b.definition))?.setting.setting === "ask"
-        const own = b.mode === "live" && b.state !== "stopped" && (shared.length > 0 || asks) ? ownWalletSteps(b.agent) : []
+        const asks = botPayWallet(b.agent, b.wallet, payChain(b.definition))?.setting.setting === "ask"
+        const own = b.state !== "stopped" && (shared.length > 0 || asks) ? ownWalletSteps(b.agent) : []
         return { ...b, ...(held.length ? { sellsHeld: held } : {}), ...(shared.length ? { sharedWith: shared } : {}), ...(own.length ? { ownWallet: own } : {}) }
       })
       return withCode({ ...v, bots: views, books })
@@ -2402,8 +2377,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       if (name) return { ...row, trigger: name }
       return origin?.woken && row.woken === undefined ? { ...row, woken: origin.woken.trigger } : row
     }
-    // What a rules bot did, for `on bot` triggers: an entry's or exit's buy or sell filled (live by its card, paper by its
-    // own row), or a pause, whoever paused it.
+    // What a rules bot did, for `on bot` triggers: an entry's or exit's buy or sell filled, or a pause, whoever paused it.
     const botEventOf = (row: JournalRow): BotEventSeen | undefined => {
       // A code bot's own word: what a trigger set as `on bot "<name>" says "<word>"` waits on.
       if (row.type === "bot.event" && typeof row.name === "string" && typeof row.word === "string") {
@@ -2415,11 +2389,9 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       const origin =
         row.type === "operation.succeeded" && typeof row.opId === "string"
           ? cards.held(row.opId)?.origin.bot
-          : row.type === "paper.call" && row.isError !== true && typeof row.bot === "string" && (row.botAct === "entry" || row.botAct === "exit")
-            ? { name: row.bot, act: row.botAct, ...(typeof row.botReason === "string" ? { reason: row.botReason } : {}) }
-            : undefined
+          : undefined
       if (!origin) return undefined
-      const args = row.type === "paper.call" ? (row.args as Record<string, unknown> | undefined) : cards.held(String(row.opId))?.params
+      const args = cards.held(String(row.opId))?.params
       const mint = typeof args?.mint === "string" ? args.mint : undefined
       return {
         bot: origin.name,
@@ -2427,7 +2399,6 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
         ...(typeof row.agent === "string" ? { agent: row.agent } : {}),
         ...(mint ? { mint } : {}),
         ...(origin.reason ? { reason: EXIT_WORDS[origin.reason] ?? origin.reason } : {}),
-        ...(row.type === "paper.call" ? { paper: true as const } : {}),
       }
     }
     j.onAppend((row) => void triggerWatch?.onJournal(withTrigger(row), fillOf, botEventOf).catch(() => {}))
@@ -2459,7 +2430,6 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
     const engine = new EngineRunner({
       journal: j,
       redactor,
-      mode: () => mode,
       agents: () => new Set(keys.keys()),
       // The account's own wallets: embedded, TEE, linked and the vault's keys; not an address only pinned or named.
       ownEvm: (key) => nameBook().some((e) => e.kind !== "other" && addressKey(e.address) === key),
@@ -2513,7 +2483,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       session: (agent) =>
         [
           clockNote(now()),
-          sessionNote(tradeLog.sessionTrades(), tradeLog.paper(), { leftOut: tradeLog.sessionLeftOut(), wallets: [walletsNote(wallets.view(), agent, chainsUsed()), stoppedNote(stoppedWallets.all(), agent), autonomyNote(agentAutonomy(agent).wallets, agent, mode)].filter(Boolean).join(" ") || undefined }),
+          sessionNote(tradeLog.sessionTrades(), { leftOut: tradeLog.sessionLeftOut(), wallets: [walletsNote(wallets.view(), agent, chainsUsed()), stoppedNote(stoppedWallets.all(), agent), autonomyNote(agentAutonomy(agent).wallets, agent)].filter(Boolean).join(" ") || undefined }),
           replayNote(j.rows(), agent, now()),
         ]
           .filter(Boolean)
@@ -2571,6 +2541,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       ),
     })
     s.events.provideSnapshot("engine", engineView)
+    publishEngine = () => publish("engine", engineView())
     // A harness found on a newer major version than its holds were checked on is journalled, once for each
     // version: nothing is blocked or marked, the record says which version ran from when.
     const newerMajorNoted = new Set<string>()
@@ -2580,7 +2551,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       if (!version || !checked || !newerMajor(version, checked) || newerMajorNoted.has(`${id} ${version}`)) return
       newerMajorNoted.add(`${id} ${version}`)
       if (j.rows().some((r) => r.type === "engine.newer_major" && r.engine === id && r.version === version)) return
-      void j.append({ type: "engine.newer_major", mode, engine: id, label: engines.get(id)!.label, version, checked }).catch(() => {})
+      void j.append({ type: "engine.newer_major", engine: id, label: engines.get(id)!.label, version, checked }).catch(() => {})
     }
     // Every engine is checked in the background as the core starts, never on a turn's path, then its list read.
     void Promise.all([...engines.keys()].map((id) => engine.check(id, true).catch(() => undefined))).then(async () => {
@@ -2596,7 +2567,6 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
 
     kill = await KillSwitch.open({
       journal: j,
-      mode: () => mode,
       statePath: paths.killState,
       now,
       agents: () => [...keys.keys()],
@@ -2625,7 +2595,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
         bots.live().map((b) => {
           const open = botPositions.open(b.name).map((p) => symbolOf(p.mint) ?? short(p.mint))
           const guards = open.length ? `its exits still sell, guarding ${open.length === 1 ? `its ${open[0]} position` : `${open.length} open positions (${open.slice(0, 4).join(", ")}${open.length > 4 ? ", …" : ""})`}` : "it holds nothing open"
-          return { name: b.name, agent: b.agent, mode: b.mode, open, words: `its entries are held until you resume; ${guards}` }
+          return { name: b.name, agent: b.agent, open, words: `its entries are held until you resume; ${guards}` }
         }).concat(
           // A code bot whose buys run now: its buys and swaps are held, and it's told; its sells and held exits go.
           codeBots.entries().flatMap((b) => {
@@ -2635,7 +2605,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
             const guarded = positions.filter((p) => heldExitsRef?.of(p.id)).length
             const what = open.length === 1 ? `its ${open[0]} position` : `its ${open.length} open positions (${open.slice(0, 4).join(", ")}${open.length > 4 ? ", …" : ""})`
             const holds = !open.length ? "it holds nothing open" : `its sells still go, for ${what}${guarded ? `, and the core's exits guard ${guarded === open.length ? (open.length === 1 ? "it" : "every one") : `${guarded} of them`}` : ""}`
-            return [{ name: b.name, kind: "code" as const, agent: b.agent, mode: b.mode, open, words: `its buys and swaps are held until you resume, and it's told; ${holds}` }]
+            return [{ name: b.name, kind: "code" as const, agent: b.agent, open, words: `its buys and swaps are held until you resume, and it's told; ${holds}` }]
           }),
         ),
       // The bots' skips gathered while paused are journalled before the pause ends, never after it.
@@ -2660,7 +2630,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       for (const b of codeBots.entries()) codeBotDeskTell(b.name, told)
     }
     // Triggers' firing path: each part proposed as the trigger's own, by the core's own client, through its
-    // wallet's figures (never as typed, so never typed-instant), in paper mode as its agent's paper trade.
+    // wallet's figures (never as typed, so never typed-instant).
     // What a firing saw, for its cards: the `trigger.fired` row's words, by its id.
     const firedWords = (fireId: string | undefined): { fired?: string } => {
       if (!fireId) return {}
@@ -2677,13 +2647,10 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       journal: j,
       send: async (part, client) => {
         await triggerBreaker(part, client)
-        // The trigger's own mode, as approved: a live stop stays live while the Candle Harness is on paper.
-        const own = modeFor(client, mode)
-        const verdict = classify(part.tool, part.args, own)
+        const verdict = classify(part.tool, part.args)
         if (verdict.class === "refused") throw refused(verdict.code, verdict.reason)
-        if (verdict.class === "paper") return { paper: await face.call(client, part.tool, part.args) }
         if (verdict.class !== "card") throw refused("NOT_A_CARD", "A trigger's command is a trade, a sell or a swap.")
-        const card = await cards.propose({ client, agent: client.agent, tool: part.tool, args: part.args, params: normaliseForMode(part.tool, part.args, own), kind: verdict.kind, idKey: verdict.idKey, reason: `the trigger "${client.trigger?.name ?? ""}" fired`, ...firedWords(client.trigger?.fireId) })
+        const card = await cards.propose({ client, agent: client.agent, tool: part.tool, args: part.args, params: normaliseTradeArgs(part.tool, part.args), kind: verdict.kind, idKey: verdict.idKey, reason: `the trigger "${client.trigger?.name ?? ""}" fired`, ...firedWords(client.trigger?.fireId) })
         const alone = await cards.runWithoutCard(card, client)
         if (alone.ran) return { ...alone.card, instant: alone.ran }
         return cards.get(card.cardId) ?? card
@@ -2697,7 +2664,6 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
     // Waking an agent: a turn treated like the person's message, capped per agent, held by the pause.
     const waker = new Waker({
       journal: j,
-      mode: () => mode,
       now,
       runner: engine,
       caps: wakeCaps,
@@ -2705,8 +2671,8 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
     })
     triggerFirer = firer
     triggers.setFirer((t, cause, fireId) => firer.fire(t, cause, fireId))
-    /** A bot's trade, as its own, by its own client, in the bot's mode (bot-trades.ts). */
-    const sendAsBot = (trade: { tool: string; args: Record<string, unknown> }, given: FaceClient, botMode: "paper" | "live", reason: string) => botTrades.send(trade, given, botMode, reason)
+    /** A bot's trade, as its own, by its own client (bot-trades.ts). */
+    const sendAsBot = (trade: { tool: string; args: Record<string, unknown> }, given: FaceClient, reason: string) => botTrades.send(trade, given, reason)
     // Code bots' requests (bot-protocol.ts): each with the bot's own id, recorded before it's proposed, as the bot's own
     // through the same seam as rules bots, held to its card's figures. Told to the bot's own connection.
     const tellBot = (name: string, told: BotTold) => {
@@ -2726,7 +2692,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       paused: () => killSwitch.paused(),
       room: (agent, mint, side, label) => botTrades.room(agent, mint, side, label),
       failed: failedSells,
-      send: (trade, client, botMode, reason, check) => botTrades.send(trade, client, botMode, reason, check),
+      send: (trade, client, reason, check) => botTrades.send(trade, client, reason, check),
       // "embedded" is the embedded wallet on the position's own chain: a Hood position's is the EVM one.
       holding: (agent, wallet, mint, chain) => {
         const address = wallet === "embedded" ? botPayWallet(agent, "embedded", chain)?.address : wallet
@@ -2773,7 +2739,6 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
           return () => clearTimeout(timer)
         },
       },
-      mode: () => mode,
       market: async (chain, mint) => {
         const agent = budget.uncountedKey()
         if (!agent) return undefined
@@ -2782,7 +2747,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
         triggerWatch?.noteMarket(outcome)
         return outcome
       },
-      hacc: (agent, route, query) => (config.hacc.enabled ? hacc.get(agent, route, query) : Promise.resolve({ kind: "refused", code: "HACC_NO_KEY", message: "Hacc is off in this Candle Harness's config ([hacc] enabled = false).", ms: 0 })),
+      hacc: (agent, route, query) => (config.hacc.enabled ? hacc.get(agent, route, query) : Promise.resolve({ kind: "refused", code: "HACC_NO_KEY", message: "Candle Intelligence is off in this Candle Harness's config ([hacc] enabled = false).", ms: 0 })),
       spendable: (agent, wallet, chain, market) => {
         // "embedded" is the embedded wallet on the token's chain: the EVM one for a Hood token.
         const ctx = wallet === "embedded" ? payerContextFrom(walletsTopic(), agent, chain) : undefined
@@ -2816,7 +2781,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
         return r && !r.ok && r.code === "WRONG_CHAIN" ? r.message : undefined
       },
       paused: () => killSwitch.paused(),
-      send: (trade, client, botMode) => sendAsBot(trade, client, botMode, `the bot "${client.bot?.name ?? ""}" entered on a signal`),
+      send: (trade, client) => sendAsBot(trade, client, `the bot "${client.bot?.name ?? ""}" entered on a signal`),
       breaker: { entry: (agent, mint, label) => botTrades.entryRoom(agent, mint, label) },
       card: (cardId) => cards.get(cardId),
       nameOf: (mint) => wordName(mint),
@@ -2838,7 +2803,6 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       },
       // A code bot's held exits run while its sells do: paused, crashed or not connected, and through the kill switch.
       held: {
-        // A Build pane's paper test too, while it runs: a test of a bot that leans on held exits shows them sell.
         exiting: () => [...codeBots.entries(), ...codeBots.testEntries()].filter((b) => codeBots.runs(b).sells),
         exitOf: (position) => heldExits.of(position)?.exit,
         slippage: (name) => codeBots.approvedVersion(name)?.run.maxSlippageBps,
@@ -2847,7 +2811,6 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       positions: botPositions,
       journal: j,
       clock: opts.triggerClock ?? { now },
-      mode: () => mode,
       reading: (mint) => triggerWatch?.latest(mint),
       // A position's wallet is "embedded" or a TEE wallet's address; the portfolio read names the embedded one by its
       // address, on the position's own chain: a Hood position's is the EVM embedded wallet, never the Solana one.
@@ -2858,7 +2821,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       decimalsOf: (mint) => decimalsIn(prices.lastPortfolio()?.result, mint),
       failed: failedSells,
       breaker: { exit: (agent, mint, label) => botTrades.exitRoom(agent, mint, label) },
-      send: (trade, client, botMode, reason) => sendAsBot(trade, client, botMode, reason),
+      send: (trade, client, reason) => sendAsBot(trade, client, reason),
       card: (cardId) => cards.get(cardId),
       nameOf: (mint) => wordName(mint),
     })
@@ -2900,7 +2863,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
           const [exitCode, stderr] = await Promise.all([child.exited, new Response(child.stderr).text()])
           return { exitCode, stderr }
         }),
-      journal: { append: (r) => j.append({ ...r, mode }) },
+      journal: { append: (r) => j.append(r) },
       ...(opts.notify?.quietMs !== undefined ? { quietMs: opts.notify.quietMs } : {}),
     })
     j.onAppend((row) => notifier.row(row, tradeLog.lineFor(row.seq)?.text))
@@ -2926,7 +2889,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
         }
       }
       const answer = await viewAsks.ask(client.agent, args)
-      if (answer.ok && answer.words) await j.append({ type: "view.changed", mode, agent: client.agent, clientId: client.clientId, action: String(args.action), words: answer.words })
+      if (answer.ok && answer.words) await j.append({ type: "view.changed", agent: client.agent, clientId: client.clientId, action: String(args.action), words: answer.words })
       return answer
     }
     s.events.provideSnapshot("wallets", () => walletsTopic())
@@ -2981,7 +2944,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       const plan = planRenames(asks, nameBook(), Object.keys(config.agents))
       const agent = client.role === "harness" ? client.agent : undefined
       if (!plan.ok) {
-        await j.append({ type: "wallets.name.refused", mode, by: client.clientId, role: client.role, ...(agent ? { agent } : {}), code: plan.code, message: plan.message })
+        await j.append({ type: "wallets.name.refused", by: client.clientId, role: client.role, ...(agent ? { agent } : {}), code: plan.code, message: plan.message })
         return plan
       }
       // Each default found by address before any name moves, so a rename can't leave one naming no wallet.
@@ -3021,7 +2984,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
         changeId = `wn_${randomBytes(9).toString("base64url")}`
         const words = namesWords(harness)
         lastNamed = { changeId, ...(agent ? { agent } : {}), words, rows: harness.map((r) => ({ address: r.address, name: r.name, ...(r.was !== undefined ? { was: r.was } : {}) })), at: now() }
-        await j.append({ type: "wallets.named", mode, by: client.clientId, role: client.role, ...(agent ? { agent } : {}), changeId, names: lastNamed.rows })
+        await j.append({ type: "wallets.named", by: client.clientId, role: client.role, ...(agent ? { agent } : {}), changeId, names: lastNamed.rows })
         said.push(`${words}${agent ? ": named at once; the person can undo it under your reply." : " (wallets.toml)."}`)
         const stale = staleDefaults(harness)
         if (stale) said.push(stale)
@@ -3038,7 +3001,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       if (!w.ok) return { ok: false, code: "WALLETS_FILE_PROBLEM", message: w.message }
       const undone = lastNamed
       lastNamed = undefined
-      await j.append({ type: "wallets.named", mode, by, role: "view", changeId: `wn_${randomBytes(9).toString("base64url")}`, undo: undone.changeId, names: undone.rows.map((r) => ({ address: r.address, ...(r.was !== undefined ? { name: r.was } : {}), was: r.name })) })
+      await j.append({ type: "wallets.named", by, role: "view", changeId: `wn_${randomBytes(9).toString("base64url")}`, undo: undone.changeId, names: undone.rows.map((r) => ({ address: r.address, ...(r.was !== undefined ? { name: r.was } : {}), was: r.name })) })
       publishPortfolio?.()
       return { ok: true, said: `Undone: ${undone.words}${undone.agent ? `, as ${undone.agent} named ${undone.rows.length === 1 ? "it" : "them"}` : ""}.` }
     }
@@ -3051,14 +3014,14 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       const file = walletsFile.read()
       const plan = planGroupChange(op, file.groups, nameBook(), Object.keys(config.agents))
       if (!plan.ok) {
-        await j.append({ type: "wallets.group.refused", mode, by: client.clientId, role: client.role, ...(agent ? { agent } : {}), group: op.group, code: plan.code, message: plan.message })
+        await j.append({ type: "wallets.group.refused", by: client.clientId, role: client.role, ...(agent ? { agent } : {}), group: op.group, code: plan.code, message: plan.message })
         return plan
       }
       const w = walletsFile.writeGroups({ [plan.group]: plan.next })
       if (!w.ok) return { ok: false, code: "WALLETS_FILE_PROBLEM", message: `${w.message} Nothing was changed.` }
       const changeId = `wg_${randomBytes(9).toString("base64url")}`
       lastGrouped = { changeId, ...(agent ? { agent } : {}), words: plan.words, group: plan.group, ...(plan.was ? { was: plan.was } : {}), at: now() }
-      await j.append({ type: "wallets.grouped", mode, by: client.clientId, role: client.role, ...(agent ? { agent } : {}), changeId, group: plan.group, words: plan.words, ...(plan.next ? { def: plan.next } : {}), ...(plan.was ? { was: plan.was } : {}) })
+      await j.append({ type: "wallets.grouped", by: client.clientId, role: client.role, ...(agent ? { agent } : {}), changeId, group: plan.group, words: plan.words, ...(plan.next ? { def: plan.next } : {}), ...(plan.was ? { was: plan.was } : {}) })
       publishPortfolio?.()
       return { ok: true, said: `${cap(plan.words)}${agent ? ": at once; the person can undo it under your reply." : "."}`, changeId }
     }
@@ -3069,7 +3032,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       const w = walletsFile.writeGroups({ [undone.group]: undone.was })
       if (!w.ok) return { ok: false, code: "WALLETS_FILE_PROBLEM", message: w.message }
       lastGrouped = undefined
-      await j.append({ type: "wallets.grouped", mode, by, role: "view", changeId: `wg_${randomBytes(9).toString("base64url")}`, undo: undone.changeId, group: undone.group, words: undone.words, ...(undone.was ? { def: undone.was } : {}) })
+      await j.append({ type: "wallets.grouped", by, role: "view", changeId: `wg_${randomBytes(9).toString("base64url")}`, undo: undone.changeId, group: undone.group, words: undone.words, ...(undone.was ? { def: undone.was } : {}) })
       publishPortfolio?.()
       return { ok: true, said: `Undone: ${undone.words}${undone.agent ? `, as ${undone.agent} did` : ""}.` }
     }
@@ -3212,7 +3175,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       return result
     })
     // The main view's alone, by what each connection said at hello and can't change: approving a card, a typed
-    // trade or candle command, the mode, and resuming after the kill switch. A popped view, the doctor and the sampler are
+    // trade or candle command, and resuming after the kill switch. A popped view, the doctor and the sampler are
     // refused; a stop (kill, reject, withdraw) stays open to every view.
     const fromMainView = (call: { client: { clientId: string; clientName: string; role: string } }) =>
       call.client.role === "view" && !call.client.clientName.includes("--pane") && !OBSERVER_CLIENTS.has(call.client.clientName) && !viewState.holdsPane(call.client.clientId)
@@ -3225,13 +3188,13 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
     }
     s.handle("cards.propose", async (params, call) => {
       refuseHidden(call, params.tool)
-      // A typed trade can run at once (paper, or cards.typedTrades = "instant"), so only the main view types one.
+      // A typed trade can run at once (cards.typedTrades = "instant"), so only the main view types one.
       if (params.typed === true && call.client.role === "view") mainViewOnly(call, "A typed trade")
       const tool = params.tool
       const args = params.args ?? {}
       if (typeof tool !== "string" || tool.length === 0 || tool.length > 64) throw invalidParams("tool must name a tool.")
       if (args === null || typeof args !== "object" || Array.isArray(args)) throw invalidParams("args must be an object.")
-      const verdict = classify(tool, args as Record<string, unknown>, mode)
+      const verdict = classify(tool, args as Record<string, unknown>)
       if (verdict.class === "refused") throw refused(verdict.code, verdict.reason)
       // Setup: nothing trades before an agent and its limits exist.
       if (keys.size === 0) throw refused("NO_AGENT_YET", "There's no agent yet, so nothing can trade: finish setting up first. Nothing was sent.")
@@ -3241,17 +3204,13 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
         if (typeof params.agent !== "string" || !keys.has(params.agent)) throw refused("UNKNOWN_AGENT", "No agent by that name has a key.")
         agent = params.agent
       }
-      // A trade the user typed in paper mode needs no card: it runs as that agent's paper trade.
-      if (verdict.class === "paper" && params.typed === true && call.client.role === "view") {
-        return { paper: await face.call({ ...faceClient(call), agent }, tool, args as Record<string, unknown>) }
-      }
-      if (verdict.class !== "card") throw refused("NOT_A_CARD", `This ${verdict.class === "read" ? "read" : "paper trade"} needs no card: call the tool.`)
+      if (verdict.class !== "card") throw refused("NOT_A_CARD", "This read needs no card: call the tool.")
       const card = await cards.propose({
         client: { ...faceClient(call), agent },
         agent,
         tool,
         args: args as Record<string, unknown>,
-        params: normaliseForMode(tool, args as Record<string, unknown>, mode),
+        params: normaliseTradeArgs(tool, args as Record<string, unknown>),
         kind: verdict.kind,
         idKey: verdict.idKey,
         ...(typeof params.reason === "string" ? { reason: params.reason } : {}),
@@ -3326,7 +3285,8 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
     let lastFacts: OnboardingFacts | undefined
     let setSeq = 0
     const onboardingView = async (state: OnboardingState, opts: { fresh?: boolean } = {}): Promise<OnboardingView> => {
-      const name = state.agent?.name
+      const configuredWithKey = activeAgent && keys.has(activeAgent) ? activeAgent : Object.keys(config.agents).find((a) => keys.has(a))
+      const name = state.agent?.name ?? configuredWithKey
       const storedPrefix = name !== undefined && keys.has(name) ? prefixOf(name) : undefined
       // `auth status` runs as the Candle Harness's profile once one is recorded (CANDLE_PROFILE); until then, as the CLI picks,
       // and the machine's profiles are listed so the person can pick.
@@ -3367,7 +3327,6 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
         ...(plan ? { plan } : {}),
         ...(vault === "present" ? vaultKeyOf() : {}),
         ...(keyRefused && !storedPrefix ? { keyRefused } : {}),
-        ...(mode === "paper" && pickedPaper() ? { keepsPaper: true as const } : {}),
       }
       lastFacts = facts
       const view = onboardingProgress(state, facts)
@@ -3375,12 +3334,12 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       const finished = withFinished(state, view, now())
       if (finished) {
         await onboarding.write(finished)
-        await j.append({ type: "onboarding.changed", mode, change: "finished", by: "core" })
+        await j.append({ type: "onboarding.changed", change: "finished", by: "core" })
         // Setup ends on the agent it made: a later run's second agent is the one you just set up.
         const made = finished.agent?.name
         if (made !== undefined && Object.hasOwn(config.agents, made) && made !== activeAgent) {
           activeAgent = made
-          await j.append({ type: "agent.active", mode, agent: made, by: "setup" })
+          await j.append({ type: "agent.active", agent: made, by: "setup" })
           await saveAgent(paths.activeState, made, now()).catch(() => {})
           publishStatus?.()
         }
@@ -3395,7 +3354,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       if (!recorded.ok) throw refused("PROFILE_NOT_RECORDED", `${recorded.why}. Nothing changed.`)
       candleProfile = profile
       sawConfig()
-      await j.append({ type: "onboarding.profile", mode, profile, wrote: recorded.wrote, by })
+      await j.append({ type: "onboarding.profile", profile, wrote: recorded.wrote, by })
     }
     // `again` is the person's `candle-harness setup`: once the last run finished, it starts a new one, for another agent.
     s.handle("onboarding.get", async (params, call) => {
@@ -3404,7 +3363,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       if (params.again !== true || view.at !== "done") return view
       const fresh = freshState(now(), straightIn)
       await onboarding.write(fresh)
-      await j.append({ type: "onboarding.changed", mode, change: "again", by: call.client.clientId })
+      await j.append({ type: "onboarding.changed", change: "again", by: call.client.clientId })
       return onboardingView(fresh)
     })
     s.handle("onboarding.set", async (params, call) => {
@@ -3412,7 +3371,6 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       if ("problem" in change) throw invalidParams(change.problem)
       // An agent's name must be free: onboarding makes a new agent, never takes one that's configured.
       if ("agent" in change && Object.hasOwn(config.agents, change.agent) && !keys.has(change.agent)) throw refused("AGENT_EXISTS", `${change.agent} is already in config.toml: pick another name.`)
-      if ("passed" in change && change.passed === "engine" && !testedOn(await onboarding.open())) throw refused("NOT_TESTED", "Send the test message on the engine and model you picked first.")
       // "Use this account": a profile on this machine, recorded in config.toml.
       if ("profile" in change) {
         mainViewOnly(call, "Picking the Candle account")
@@ -3427,28 +3385,184 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
         next = back.state
       } else next = applyChange(await onboarding.open(), change, now())
       await onboarding.write(next)
-      await j.append({ type: "onboarding.changed", mode, change: Object.keys(change)[0], ...("passed" in change ? { step: change.passed } : {}), by: call.client.clientId })
-      if ("passed" in change && change.passed === "fund") await setupGoesLive(call.client.clientId)
+      await j.append({ type: "onboarding.changed", change: Object.keys(change)[0], ...("passed" in change ? { step: change.passed } : {}), by: call.client.clientId })
       // A step gone past changes only the person's own marks, so it's answered from what was read last, at once: each
       // read runs the CLI (sign-in, vault, keys), seconds on a slow machine, and the screen would sit still meanwhile.
-      // The reads follow, and what they find is published. Setup's end waits for them, since it's marked from them.
+      // The reads follow, and what they find is published.
       const seq = ++setSeq
       if ("passed" in change && lastFacts) {
         const quick = onboardingProgress(next, lastFacts)
-        if (quick.at !== "done") {
-          publish("onboarding", quick)
-          // Dropped if the person has gone on again meanwhile: the later change's own reads follow it.
-          void onboarding
-            .open()
-            .then((state) => onboardingView(state))
-            .then((view) => (seq === setSeq ? publish("onboarding", view) : undefined))
-            .catch(() => {})
-          return quick
+        const fin = withFinished(next, quick, now())
+        if (fin) {
+          await onboarding.write(fin)
+          await j.append({ type: "onboarding.changed", change: "finished", by: "core" })
         }
+        const quickOut = fin ? { ...quick, state: fin } : quick
+        publish("onboarding", quickOut)
+        // Dropped if the person has gone on again meanwhile: the later change's own reads follow it.
+        void onboarding
+          .open()
+          .then((state) => onboardingView(state))
+          .then((view) => (seq === setSeq ? publish("onboarding", view) : undefined))
+          .catch(() => {})
+        return quickOut
       }
       const view = await onboardingView(next)
       publish("onboarding", view)
       return view
+    })
+    // OAuth device flow (Track 1 singleConsent) and in-process key paste/list/scoped provisioning.
+    const oauthFlows = new Map<string, { deviceCode: string; agent: string; expiresAt: number }>()
+    const finishConnectedOnboarding = async (targetAgent: string) => {
+      const held = await onboarding.open()
+      const stamp = new Date(now()).toISOString()
+      const { explored: _cleared, ...heldWithoutExplored } = held
+      const next: OnboardingState = {
+        ...heldWithoutExplored,
+        agent: { name: targetAgent, askedAt: held.agent?.askedAt ?? stamp },
+        passed: held.passed.includes("connect") ? held.passed : [...held.passed, "connect"],
+        finishedAt: held.finishedAt ?? stamp,
+        updatedAt: stamp,
+      }
+      await onboarding.write(next)
+      const view = await onboardingView(next)
+      publish("onboarding", view)
+      return view
+    }
+    const resolveTargetAgent = (requested: unknown): string => {
+      if (requested === undefined) return freeAgentName(new Set(Object.keys(config.agents)))
+      if (typeof requested !== "string" || !isAgentName(requested)) {
+        throw invalidParams('agent must be 1 to 32 lower-case letters, digits, "-" or "_", starting with a letter or digit.')
+      }
+      return requested
+    }
+    s.handle("auth.startOAuth", async (params, call) => {
+      mainViewOnly(call, "Signing in with Candle")
+      const agent = resolveTargetAgent(params.agent)
+      try {
+        const started = await startOAuthDeviceFlow({
+          ...(opts.oauthApiUrl ? { apiUrl: opts.oauthApiUrl } : {}),
+          ...(opts.oauthFetch ? { fetchFn: opts.oauthFetch } : {}),
+          ...(typeof params.clientName === "string" ? { clientName: params.clientName } : {}),
+          agent,
+        })
+        const flowId = randomBytes(12).toString("base64url")
+        oauthFlows.set(flowId, { deviceCode: started.deviceCode, agent, expiresAt: now() + started.expiresIn * 1000 })
+        const urlToOpen = started.verificationUriComplete ?? started.verificationUri
+        const opened = (opts.openBrowser ?? openBrowserUrl)(urlToOpen)
+        await j.append({ type: "oauth.started", agent, by: call.client.clientId })
+        return {
+          flowId,
+          agent,
+          ...(started.userCode ? { userCode: started.userCode } : {}),
+          verificationUri: started.verificationUri,
+          ...(started.verificationUriComplete ? { verificationUriComplete: started.verificationUriComplete } : {}),
+          expiresIn: started.expiresIn,
+          interval: started.interval,
+          opened,
+        }
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : String(error)
+        throw refused("OAUTH_START_FAILED", msg)
+      }
+    })
+    s.handle("auth.pollOAuth", async (params, call) => {
+      mainViewOnly(call, "Completing Candle sign-in")
+      if (typeof params.flowId !== "string" || !params.flowId) throw invalidParams("flowId is required.")
+      const flow = oauthFlows.get(params.flowId)
+      if (!flow) throw refused("UNKNOWN_OAUTH_FLOW", "That OAuth sign-in flow was not found or already finished.")
+      if (now() > flow.expiresAt) {
+        oauthFlows.delete(params.flowId)
+        return { status: "expired", message: "That sign-in code expired. Start Sign in with Candle again." }
+      }
+      let poll
+      try {
+        poll = await pollOAuthDeviceToken({
+          ...(opts.oauthApiUrl ? { apiUrl: opts.oauthApiUrl } : {}),
+          deviceCode: flow.deviceCode,
+          ...(opts.oauthFetch ? { fetchFn: opts.oauthFetch } : {}),
+        })
+      } catch (error) {
+        throw refused("OAUTH_POLL_FAILED", error instanceof Error ? error.message : String(error))
+      }
+      if (poll.status === "pending") return poll
+      oauthFlows.delete(params.flowId)
+      if (poll.status !== "authorized") return poll
+      redactor.add(poll.apiKey)
+      const check = validateKeyPaste(poll.apiKey)
+      if (!check.ok) throw refused(check.code, check.message)
+      const requestedAgent = params.agent !== undefined ? resolveTargetAgent(params.agent) : undefined
+      const suggestedAgent = poll.agent && isAgentName(poll.agent) && !config.agents[poll.agent] ? poll.agent : undefined
+      const agent = requestedAgent ?? suggestedAgent ?? (!config.agents[flow.agent] ? flow.agent : freeAgentName(new Set(Object.keys(config.agents))))
+      const stored = await storeNewAgentKey(paths, agent, check.key)
+      if (!stored.ok) throw refused("KEY_NOT_STORED", stored.why)
+      await addAgent(agent, { by: "oauth" })
+      await finishConnectedOnboarding(agent)
+      await j.append({ type: "key.added", agent, keyPrefix: stored.prefix, source: "oauth", by: call.client.clientId })
+      return { status: "authorized", agent, prefix: stored.prefix, stored: true }
+    })
+    s.handle("keys.paste", async (params, call) => {
+      mainViewOnly(call, "Connecting an agent key")
+      if (typeof params.key !== "string") throw invalidParams("key must be a string.")
+      const rawTrimmed = params.key.trim()
+      if (rawTrimmed) redactor.add(rawTrimmed)
+      const validated = validateKeyPaste(rawTrimmed)
+      if (!validated.ok) throw refused(validated.code, validated.message)
+      const agent = resolveTargetAgent(params.agent)
+      const replace = params.replace === true
+      const stored = await storeNewAgentKey(paths, agent, validated.key, { replace })
+      if (!stored.ok) throw refused("KEY_NOT_STORED", stored.why)
+      await addAgent(agent, { replace, by: "paste" })
+      await finishConnectedOnboarding(agent)
+      await j.append({ type: "key.added", agent, keyPrefix: stored.prefix, source: "paste", by: call.client.clientId })
+      return { ok: true, agent, prefix: stored.prefix, stored: true }
+    })
+    s.handle("keys.list", async () => ({
+      activeAgent,
+      agents: Object.keys(config.agents).map((name) => {
+        const k = keys.get(name)
+        const st = status.get(name)
+        const child = k ? (pool.agents().includes(name) ? pool.for(name).status() : { state: "starting" }) : { state: "no_key" }
+        const lim = config.agents[name]?.limits
+        return {
+          agent: name,
+          ...(k ? { prefix: apiKeyPrefix(k) } : {}),
+          hasKey: k !== undefined,
+          ...(lim ? { limits: lim } : {}),
+          candleState: child.state,
+          ...(st?.tier ? { tier: st.tier } : {}),
+          ...(st?.keyLimit ? { keyLimit: st.keyLimit } : {}),
+          ...(st?.embeddedWallet ? { embeddedWallet: st.embeddedWallet } : {}),
+          ...(st?.wallets?.solana ? { wallet: st.wallets.solana } : {}),
+        }
+      }),
+    }))
+    s.handle("keys.provisionScoped", async (params, call) => {
+      mainViewOnly(call, "Provisioning a scoped agent key")
+      const agent = resolveTargetAgent(params.agent)
+      if (Object.hasOwn(config.agents, agent)) throw refused("AGENT_EXISTS", `${agent} is already configured.`)
+      const label = typeof params.label === "string" && params.label.trim() ? params.label.trim().slice(0, 64) : agent
+      const access = params.access === "read" ? "read" : "write"
+      const embeddedWallet = params.embeddedWallet !== false
+      const txLimitUsd = typeof params.txLimitUsd === "number" && params.txLimitUsd > 0 ? params.txLimitUsd : undefined
+      const keyLimitUsd = typeof params.keyLimitUsd === "number" && params.keyLimitUsd > 0 ? params.keyLimitUsd : undefined
+      const perTradeUsd = typeof params.perTradeUsd === "number" && params.perTradeUsd > 0 ? params.perTradeUsd : undefined
+      const perDayUsd = typeof params.perDayUsd === "number" && params.perDayUsd > 0 ? params.perDayUsd : undefined
+      let provisioned: { apiKey: string; keyPrefix?: string } | undefined
+      if (opts.provisionScopedKey) {
+        provisioned = await opts.provisionScopedKey({ agent, label, access, embeddedWallet, ...(txLimitUsd ? { txLimitUsd } : {}), ...(keyLimitUsd ? { keyLimitUsd } : {}) })
+      }
+      if (!provisioned?.apiKey) {
+        throw refused("PROVISION_FAILED", "Could not provision a scoped key without an owner API hook or key paste. Use keys.paste or approve a keys create card.")
+      }
+      redactor.add(provisioned.apiKey)
+      const check = validateKeyPaste(provisioned.apiKey)
+      if (!check.ok) throw refused(check.code, check.message)
+      const stored = await storeNewAgentKey(paths, agent, check.key, perTradeUsd !== undefined && perDayUsd !== undefined ? { limits: { perTradeUsd, perDayUsd } } : {})
+      if (!stored.ok) throw refused("KEY_NOT_STORED", stored.why)
+      await addAgent(agent, { by: "scoped" })
+      await j.append({ type: "key.added", agent, keyPrefix: stored.prefix, source: "scoped", by: call.client.clientId })
+      return { ok: true, agent, prefix: stored.prefix, stored: true, ...(perTradeUsd !== undefined && perDayUsd !== undefined ? { limits: { perTradeUsd, perDayUsd } } : {}) }
     })
     // Setup's step 1: Candle's own device code, in the pane. The profile the Candle Harness records signs in again; with
     // none, a new profile of its own on Candle's production host, named so it can't collide with one on the machine.
@@ -3459,19 +3573,19 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       const listed = profilesFrom(await ownerJson(["profile", "list"]).then((r) => (r ? { exitCode: r.exitCode, json: r.json } : undefined))) ?? []
       // 0.2's own profile, when it's there and no new one is, signs in again: it already names its host.
       const { profile, reused, warning } = setupProfile(listed)
-      if (warning) await j.append({ type: "onboarding.profile_host", mode, profile, warning, by: call.client.clientId })
+      if (warning) await j.append({ type: "onboarding.profile_host", profile, warning, by: call.client.clientId })
       return { profile, ...(warning ? { warning } : {}), opened: await cliTool.signIn(client, reused ? { profile } : { profile, apiUrl: PRODUCTION_API }) }
     })
     // Setup's step 2: a harness's own sign-in, from the fixed list, in the pane, as the person.
     s.handle("onboarding.harness", async (params, call) => {
       mainViewOnly(call, "Signing in to an engine")
-      if (!isEngineId(params.engine)) throw invalidParams("engine is one of the engines' ids.")
+      if (!isCodingEngineId(params.engine)) throw invalidParams("engine is one of the coding engines' ids.")
       const id = params.engine
       const argv = harnessSignInArgv(id, enginePathOf(config, id))
       const title = `${argv.map((a, i) => (i === 0 ? basename(a) : a)).join(" ")} · your own ${ENGINE_LABELS[id]} sign-in`
       const minted = tickets.mint({ cardId: `harness:${id}`, cardHash: "", viewClientId: call.client.clientId, grant: { cardId: `harness:${id}`, opId: "", title, bin: argv[0]!, steps: [{ stage: "command", argv: argv.slice(1) }], identity: "owner", harness: id } })
       harnessPanes.set(minted.ticketId, id)
-      await j.append({ type: "onboarding.harness", mode, engine: id, ticketId: minted.ticketId, by: call.client.clientId })
+      await j.append({ type: "onboarding.harness", engine: id, ticketId: minted.ticketId, by: call.client.clientId })
       return { ...minted, title }
     })
     // Setup's step 2, its test message: the doctor's one-word turn, on the engine and model picked, kept with them once it answers.
@@ -3483,7 +3597,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       const started = now()
       const outcome = await signInTurn({ p: paths, engine: e, env: harnessEnv(opts.env), homesDir: join(paths.stateDir, "test-homes"), timeoutMs: opts.testTurnMs ?? 90_000, ...(state.model ? { model: state.model } : {}), shim: opts.shim ?? selfCommand() })
       const ms = now() - started
-      await j.append({ type: "onboarding.tested", mode, engine: state.engine, ...(state.model ? { model: state.model } : {}), ok: outcome.ok, ms, by: call.client.clientId })
+      await j.append({ type: "onboarding.tested", engine: state.engine, ...(state.model ? { model: state.model } : {}), ok: outcome.ok, ms, by: call.client.clientId })
       if (!outcome.ok) {
         const words = outcome.timedOut ? `${e.label} didn't answer in ${Math.round((opts.testTurnMs ?? 90_000) / 1000)} s.` : `${e.label} didn't answer: ${e.explain(outcome.message)}`
         return { ok: false, words: redactor.text(words).slice(0, 300) }
@@ -3500,8 +3614,8 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
     s.handle("onboarding.limits", async (params, call) => {
       mainViewOnly(call, "Setting your agent's limits")
       const state = await onboarding.open()
-      const agent = state.agent?.name
-      if (state.finishedAt !== undefined || agent === undefined || !keys.has(agent) || !config.agents[agent]) throw refused("NO_AGENT_YET", "Make your agent's key first: its limits go in its own table in config.toml.")
+      const agent = state.agent?.name ?? activeAgent
+      if (!agent || !keys.has(agent) || !config.agents[agent]) throw refused("NO_AGENT_YET", "Connect your agent key first: optional limits go in its table in config.toml.")
       const perTradeUsd = params.perTradeUsd
       const perDayUsd = params.perDayUsd
       if (typeof perTradeUsd !== "number" || typeof perDayUsd !== "number") throw invalidParams("perTradeUsd and perDayUsd are dollar figures.")
@@ -3509,22 +3623,20 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       if (!recorded.ok) throw refused("LIMITS_NOT_RECORDED", `${recorded.why.charAt(0).toUpperCase()}${recorded.why.slice(1)}. Nothing changed.`)
       config.agents[agent] = { ...config.agents[agent]!, limits: { perTradeUsd, perDayUsd } }
       sawConfig()
-      await j.append({ type: "onboarding.limits", mode, agent, perTradeUsd, perDayUsd, wrote: recorded.wrote, by: call.client.clientId })
+      await j.append({ type: "onboarding.limits", agent, perTradeUsd, perDayUsd, wrote: recorded.wrote, by: call.client.clientId })
       publishStatus?.()
-      const next = applyChange(state, { passed: "limits" }, now())
+      const next = applyChange(state, { passed: "connect" }, now())
       await onboarding.write(next)
       const view = await onboardingView(next)
       publish("onboarding", view)
       return view
     })
-    // Setup's step 3, its last part: "fund it later". The step is gone past unfunded, and setup still ends live, as
-    // setupGoesLive has it: the first trade without funds is refused saying so. The Candle Harness doesn't steer the first trade.
+    // Setup's exploration exit: immediately enters 1 Research without forcing a key first.
     s.handle("onboarding.fundLater", async (_params, call) => {
-      mainViewOnly(call, "Funding it later")
-      const next = applyChange(await onboarding.open(), { passed: "fund" }, now())
+      mainViewOnly(call, "Exploring without funding yet")
+      const next = applyChange(await onboarding.open(), { explored: true }, now())
       await onboarding.write(next)
-      await j.append({ type: "onboarding.changed", mode, change: "passed", step: "fund", later: true, by: call.client.clientId })
-      await setupGoesLive(call.client.clientId)
+      await j.append({ type: "onboarding.changed", change: "explored", later: true, by: call.client.clientId })
       const view = await onboardingView(next)
       publish("onboarding", view)
       return view
@@ -3538,7 +3650,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       if (vault === "present") throw refused("VAULT_PRESENT", "The CLI finds this machine's vault, so there's nothing to forget: owner steps take your factor. Nothing changed.")
       if (vault === "unreadable") throw refused("VAULT_UNREADABLE", "The CLI didn't say whether there's a vault, so the Candle Harness keeps asking for your factor. Nothing changed.")
       await vaultMark.forget()
-      await j.append({ type: "vault.forgotten", mode, by: call.client.clientId })
+      await j.append({ type: "vault.forgotten", by: call.client.clientId })
       return { said: "Forgotten: this machine has no vault, so owner steps run without a factor, approved by you in the pane, until you make one with candle vault init." }
     })
     // Autonomy per wallet: the person's, from a main view only. A popped view, the doctor and the sampler are refused.
@@ -3620,7 +3732,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
         if (!Object.keys(figures).length) throw invalidParams("A code bot narrows by perTradeUsd, perDayUsd, maxOpen or maxSlippageBps.")
         return codeBots.narrow(name, figures, { clientId: call.client.clientId, how: "view" })
       }
-      if (params.definition === undefined) throw invalidParams("definition is the bot's narrower definition, in Hacc's JSON.")
+      if (params.definition === undefined) throw invalidParams("definition is the bot's narrower definition, in Candle Intelligence JSON.")
       if (params.maxSlippageBps !== undefined && typeof params.maxSlippageBps !== "number") throw invalidParams("maxSlippageBps is a whole number of basis points.")
       return bots.narrow(name, { definition: params.definition, ...(typeof params.maxSlippageBps === "number" ? { maxSlippageBps: params.maxSlippageBps } : {}) }, { clientId: call.client.clientId, how: "view" })
     })
@@ -3708,7 +3820,6 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       return {
         name,
         agent: b.agent,
-        mode: v.mode,
         state: v.state,
         buys: v.buys,
         sells: v.sells,
@@ -3753,20 +3864,20 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
     s.handle("bot.event", async (params, call) => {
       const name = botOf(call)
       const said = botEvents.take(name, params)
-      const row = await j.append({ type: "bot.event", mode, kind: "code", agent: codeBots.entry(name)!.agent, name, word: said.word, ...(said.text ? { text: said.text } : {}) })
+      const row = await j.append({ type: "bot.event", kind: "code", agent: codeBots.entry(name)!.agent, name, word: said.word, ...(said.text ? { text: said.text } : {}) })
       return { word: said.word, at: row.at }
     })
     // Hacc's reads its agent's plan offers, with its agent's key: never a change, which is the person's or the agent's.
     s.handle("bot.hacc", async (params, call) => {
       const name = botOf(call)
       const agent = codeBots.entry(name)!.agent
-      if (!config.hacc.enabled) throw refused("HACC_OFF", "Hacc's data is turned off in this Candle Harness's config ([hacc] enabled = false).")
+      if (!config.hacc.enabled) throw refused("HACC_OFF", "Candle Intelligence is turned off in this Candle Harness's config ([hacc] enabled = false).")
       const tool = typeof params.tool === "string" ? params.tool : ""
       const offered = haccOffered(agent) ? haccOffer(agent).map((t) => t.name) : []
-      if (!offered.includes(tool)) throw refused("NOT_OFFERED", `${tool || "That"} isn't one of Hacc's reads ${agent}'s plan offers: ${offered.join(", ") || "none now"}.`)
+      if (!offered.includes(tool)) throw refused("NOT_OFFERED", `${tool || "That"} isn't one of Candle Intelligence's reads ${agent}'s plan offers: ${offered.join(", ") || "none now"}.`)
       const { tool: _tool, ...args } = params
       const view = HACC_TOOLS.find((t) => t.name === tool)?.views[String(args.view)]
-      if (view?.change) throw refused("READS_ONLY", "A bot reads Hacc; a change to it (a follow, a rule, a group, a strategy) is the person's or the agent's.")
+      if (view?.change) throw refused("READS_ONLY", "A bot reads Candle Intelligence; a change to it (a follow, a rule, a group, a strategy) is the person's or Quant's.")
       const answer = await haccTools.call(agent, tool, args)
       const text = answer.content[0]?.text ?? "{}"
       let data: unknown
@@ -3777,19 +3888,18 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       }
       if (answer.isError) {
         const e = (data as { error?: { code?: unknown; message?: unknown } }).error
-        throw refused(typeof e?.code === "string" ? e.code : "HACC_REFUSED", typeof e?.message === "string" ? e.message : "Hacc refused the read.")
+        throw refused(typeof e?.code === "string" ? e.code : "HACC_REFUSED", typeof e?.message === "string" ? e.message : "Candle Intelligence refused the read.")
       }
       return data
     })
     // A Build pane proposes a code bot for its agent: a card in the person's view. A change that only lowers a figure
     // or tightens its slippage bound happens at once; anything else is the person's press.
     /** A code bot's card, for the person's press: from a Build pane's proposal, or a control its report offered. */
-    const proposeCodeCard = (check: ReturnType<typeof codeBots.check>, client: FaceClient, wasMode: "paper" | "live" | undefined, reason?: string) => {
+    const proposeCodeCard = (check: ReturnType<typeof codeBots.check>, client: FaceClient, reason?: string) => {
       const input = codeBotCard(check, {
         pays: botPayWallet(client.agent, check.run.wallet),
-        sharedWith: check.run.mode === "live" ? botSharedWith(client.agent, check.run.wallet, check.name) : [],
+        sharedWith: botSharedWith(client.agent, check.run.wallet, check.name),
         ownWallet: ownWalletSteps(client.agent),
-        ...(wasMode ? { wasMode } : {}),
       })
       return cards.propose({
         client,
@@ -3819,16 +3929,13 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       // The bot's settings as given; a change keeps the saved bot's where one is left out. check() reads each.
       const given = <T>(key: string, was: T | undefined): T | undefined => (params[key] === undefined ? was : (params[key] as T))
       const wallet = given<string>("wallet", saved?.wallet)
-      const mode = given<"paper" | "live">("mode", saved?.mode)
-      if (typeof wallet !== "string" || wallet === "") throw refused("ASK_FIRST", "Ask the person which wallet it pays from: they pick. Offer a wallet of its own for a live bot. Nothing was proposed.")
-      if (mode !== "paper" && mode !== "live") throw refused("ASK_FIRST", "Ask the person whether it runs on paper or live: they pick. Nothing was proposed.")
+      if (typeof wallet !== "string" || wallet === "") throw refused("ASK_FIRST", "Ask the person which wallet it pays from: they pick. Offer a wallet of its own. Nothing was proposed.")
       const bps = given<number>("maxSlippageBps", saved?.maxSlippageBps)
       const proposal: CodeBotProposal = {
         name,
         run: {
           agent,
           wallet,
-          mode,
           folder: given<string>("folder", saved?.folder) as string,
           command: given<string[]>("command", saved?.command) as string[],
           perTradeUsd: given<number>("perTradeUsd", saved?.perTradeUsd) as number,
@@ -3848,14 +3955,14 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       if (saved && check.changes && !check.changes.what.length) throw refused("NO_CHANGE", `That's what "${name}" already runs, so nothing was proposed.`)
       // One open card for a bot's name: proposed again with other settings, the card before is withdrawn.
       await cards.withdrawWhere((c) => c.kind === "bot" && c.origin.role === "build" && c.agent === agent && c.asked.kind === "code" && c.asked.name === name && c.asked.hash !== check.hash, "proposed_again")
-      const card = await proposeCodeCard(check, { clientId: call.client.clientId, role: "build", agent }, saved?.mode, reason)
+      const card = await proposeCodeCard(check, { clientId: call.client.clientId, role: "build", agent }, reason)
       return { cardId: card.cardId, said: `"${name}" waits on a card in the person's main window. Nothing runs before they press it.` }
     })
 
     // Build panes: each gets a token of its own when it opens, minted for the agent the person builds for and handed
     // to the main view, which puts it in the pane's environment alone. It's revoked when the pane closes, when the view
     // that opened it goes, and with the core. Through it, the person's own harness reads the books, a bot's log and its
-    // agent's record, tests a bot on paper, and proposes one: it approves, trades and changes nothing itself.
+    // agent's record, dry-tests a bot, and proposes one: it approves, trades and changes nothing itself.
     const buildSessions = new Map<string, { agent: string; viewId: string; harness?: string }>()
     const closeBuild = async (tokenId: string) => {
       const session = buildSessions.get(tokenId)
@@ -3864,7 +3971,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       await tokens.revoke(tokenId)
       s.disconnectToken(tokenId)
       await codeBots.endTestsOf(tokenId)
-      await j.append({ type: "build.session", mode, agent: session.agent, what: "closed", tokenId })
+      await j.append({ type: "build.session", agent: session.agent, what: "closed", tokenId })
       return true
     }
     s.handle("build.open", async (params, call) => {
@@ -3878,7 +3985,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       const harness = typeof params.harness === "string" ? terminalText(params.harness).slice(0, 80) : undefined
       const minted = await tokens.mintBuild(`build-${agent}`, agent)
       buildSessions.set(minted.tokenId, { agent, viewId: call.client.clientId, ...(harness ? { harness } : {}) })
-      await j.append({ type: "build.session", mode, agent, what: "opened", tokenId: minted.tokenId, ...(harness ? { harness } : {}) })
+      await j.append({ type: "build.session", agent, what: "opened", tokenId: minted.tokenId, ...(harness ? { harness } : {}) })
       return new WithSecret({ tokenId: minted.tokenId, agent, socketPath: paths.socket, gate: codeBots.gateView() ?? null }, { token: minted.token }, "view")
     })
     // The Build pane's folder and harness: as last picked in the pane, else config.toml's [build], else the defaults.
@@ -3908,7 +4015,19 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       // A saved folder that's now one of ours (or /, or the home) is asked for again, never opened.
       const refusedPlace = folderPlace(typedFolder(read.folder))
       const prefs = refusedPlace ? { ...read, opened: false, folderRefused: `The bots ${refusedPlace}.` } : read
-      return { ...prefs, bins: Object.fromEntries(ENGINE_IDS.map((id) => [id, enginePathOf(config, id)])) }
+      return { ...prefs, bins: Object.fromEntries(CODING_ENGINE_IDS.map((id) => [id, enginePathOf(config, id)])) }
+    })
+    s.handle("workspace.get", async (params) => {
+      const buildFolder = typeof params.buildFolder === "string" ? params.buildFolder : undefined
+      return await readWorkspaceSnapshot(paths, buildFolder)
+    })
+    s.handle("workspace.save", async (params, call) => {
+      notObserver(call)
+      mainViewOnly(call, "Saving workspace settings")
+      return await saveWorkspace(paths, params as WorkspaceSaveParams, {
+        folderPlace,
+        writeBotsFolder,
+      })
     })
     s.handle("build.close", async (params, call) => {
       const tokenId = typeof params.tokenId === "string" ? params.tokenId : ""
@@ -3965,14 +4084,14 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       const done = await codeBots.endTest(name, "ended")
       return { ended: !!done, ...(done ? { said: done.said } : {}) }
     })
-    // The person's `stop test` in the Build tab: a paper test a Build pane of this view started, ended at once.
+    // The person's `stop test` in the Build tab: a dry test a Build pane of this view started, ended at once.
     s.handle("build.endTest", async (params, call) => {
       notObserver(call)
       const name = typeof params.name === "string" ? params.name : ""
       const owner = codeBots.testOwner(name)
       const session = owner ? buildSessions.get(owner) : undefined
       if (!owner || !session) return { ended: false }
-      if (session.viewId !== call.client.clientId) throw refused("NOT_YOURS", "A paper test is ended from the view whose Build pane started it.")
+      if (session.viewId !== call.client.clientId) throw refused("NOT_YOURS", "A dry test is ended from the view whose Build pane started it.")
       const done = await codeBots.endTest(name, "ended")
       return { ended: !!done, ...(done ? { said: done.said } : {}) }
     })
@@ -4000,7 +4119,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       // Wider, or a bot held: a card for what its card approved, with the control's figures, for the person's press.
       const proposal: CodeBotProposal = { name, run: { ...next, command: [...next.command] } }
       const check = codeBots.check(proposal, b.agent)
-      const card = await proposeCodeCard(check, { clientId: call.client.clientId, role: "view", agent: b.agent }, approved.mode, `the bot "${name}" offers: ${c.label}`)
+      const card = await proposeCodeCard(check, { clientId: call.client.clientId, role: "view", agent: b.agent }, `the bot "${name}" offers: ${c.label}`)
       return { name, cardId: card.cardId, said: `"${name}"'s ${c.label} is more than a lowering of what you approved, so it's a card: press it to change the bot.` }
     })
     // The person's pick: the link moves to it if Candle has a market for it. A pick
@@ -4023,7 +4142,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       const last = lastPicked.get(call.client.clientId)
       lastPicked.set(call.client.clientId, { mint, at: now() })
       if (last?.mint === mint && now() - last.at < REPICK_MS) return { linked: true, ...(v.followed?.symbol ? { symbol: v.followed.symbol } : {}) }
-      await j.append({ type: "view.picked", mode, mint, chain, ...(v.followed?.symbol ? { symbol: v.followed.symbol } : {}), ...(from ? { from } : {}), by: call.client.clientId })
+      await j.append({ type: "view.picked", mint, chain, ...(v.followed?.symbol ? { symbol: v.followed.symbol } : {}), ...(from ? { from } : {}), by: call.client.clientId })
       return { linked: true, ...(v.followed?.symbol ? { symbol: v.followed.symbol } : {}) }
     })
     // A token pane pinned on a token, by where it is (a tab's name, and which of its token panes): the linked token unless one is named.
@@ -4069,7 +4188,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       if (await viewState.setChain(read.chain)) {
         publishViews()
         replanFeeds()
-        await j.append({ type: "view.set", mode, by: call.client.clientId, words: `showed ${read.chain ? chainName(read.chain) : "all chains"} in every pane` })
+        await j.append({ type: "view.set", by: call.client.clientId, words: `showed ${read.chain ? chainName(read.chain) : "all chains"} in every pane` })
       }
       return { chain: viewState.chain() }
     })
@@ -4124,7 +4243,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
         ? {
             // Hacc reads the account, not the key: the first key it takes.
             mine: async (after: string | undefined) => {
-              let last: HaccAnswer = { kind: "refused", code: "HACC_NO_KEY", message: "Personal signals need an agent with a live key Hacc takes.", ms: 0 }
+              let last: HaccAnswer = { kind: "refused", code: "HACC_NO_KEY", message: "Personal signals need an agent with a live key Candle Intelligence takes.", ms: 0 }
               for (const agent of keys.keys()) {
                 last = await hacc.get(agent, "/v1/me/signals", { after, limit: AWAY_MINE_PAGE })
                 if (last.kind === "ok" || (last.code !== "HACC_KEY_REFUSED" && last.code !== "HACC_NO_KEY")) return last
@@ -4137,8 +4256,8 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       // Each bot's own book: the Candle Harness's count from its fills.
       bots: (from, to) =>
         [...bots.entries(), ...codeBots.entries()].map((b) => {
-          const r = botPositions.realizedBetween(b.name, from, to, b.mode)
-          return { name: b.name, agent: b.agent, mode: b.mode, realizedUsd: r.valued ? Number(r.usd.toFixed(2)) : null, open: botPositions.open(b.name, b.mode).map((p) => ({ mint: p.mint, ...(symbolOf(p.mint) ? { symbol: symbolOf(p.mint)! } : {}) })) }
+          const r = botPositions.realizedBetween(b.name, from, to)
+          return { name: b.name, agent: b.agent, realizedUsd: r.valued ? Number(r.usd.toFixed(2)) : null, open: botPositions.open(b.name).map((p) => ({ mint: p.mint, ...(symbolOf(p.mint) ? { symbol: symbolOf(p.mint)! } : {}) })) }
         }),
       publish: (view) => publish("away", view),
     })
@@ -4179,14 +4298,14 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       const agent = typeof params.agent === "string" && Object.hasOwn(config.agents, params.agent) ? params.agent : undefined
       const words = typeof params.words === "string" ? terminalText(params.words, { maxLength: 160 }).trim() : ""
       if (!agent || !words) throw invalidParams("agent names a configured agent, and words say what the person did.")
-      await j.append({ type: "view.decided", mode, agent, by: call.client.clientId, words })
+      await j.append({ type: "view.decided", agent, by: call.client.clientId, words })
       return {}
     })
     // The person's own change to the tabs or a layout, for the record.
     s.handle("view.set", async (params, call) => {
       const words = typeof params.words === "string" ? terminalText(params.words, { maxLength: 160 }).trim() : ""
       if (!words) throw invalidParams("words say what the person changed.")
-      await j.append({ type: "view.set", mode, by: call.client.clientId, words })
+      await j.append({ type: "view.set", by: call.client.clientId, words })
       return {}
     })
     // A tab renamed: its pin goes with it.
@@ -4207,7 +4326,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       if (parsed.window !== pnlWindow || readWindowState(paths.pnlWindow).window === undefined) {
         pnlWindow = parsed.window
         await saveWindowState(paths.pnlWindow, { window: pnlWindow, ...(sessionEnd !== undefined ? { sessionEnd } : {}) }, now())
-        await j.append({ type: "pnl.window", mode, window: pnlWindow, by: call.client.clientId })
+        await j.append({ type: "pnl.window", window: pnlWindow, by: call.client.clientId })
         publish("pnl", pnl.view())
         publishStatus?.()
       }
@@ -4223,7 +4342,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
     // query from the same view stops the one before it at its next slice (typing a search sends one a key).
     const journalAsked = new Map<string, number>()
     // A mint the core can't name now (a fresh core reads markets as asked) is named by the journal's own picks,
-    // which record the symbol shown (else a restart leaves the paper rows as a cut-short mint). Words only:
+    // which record the symbol shown (else a restart leaves historical rows as a cut-short mint). Words only:
     // nothing resolves a trade by it.
     const picked = new Map<string, string>()
     const notePick = (row: JournalRow) => {
@@ -4244,36 +4363,12 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       if (!Array.isArray(params.seqs) || params.seqs.length > 200 || params.seqs.some((n) => !Number.isInteger(n))) throw invalidParams("seqs is a list of up to 200 row seqs.")
       return journalRows(params.seqs as number[], journalDeps())
     })
-    s.handle("mode.set", async (params, call) => {
-      mainViewOnly(call, "Switching between paper and live")
-      if (params.mode !== "paper" && params.mode !== "live") throw invalidParams('mode is "paper" or "live".')
-      if (params.mode !== mode) {
-        mode = params.mode
-        await saveMode(paths.modeState, mode, now())
-        await j.append({ type: "mode.changed", mode, by: call.client.clientId })
-        publishStatus?.()
-        // How a trigger runs is said by its own mode and the mode now: the overlay's words follow the switch.
-        void publish("triggers", triggers.view())
-        // A trigger keeps the mode it was approved in: said at the switch, so a live stop isn't taken for a paper one.
-        const other = triggers.live().filter((t) => triggers.modeOf(t) !== mode && triggers.resolved(t)?.action.kind === "command")
-        if (other.length) {
-          const kind = mode === "paper" ? "live" : "paper"
-          const still = mode === "paper" ? "still real" : "still on paper"
-          return { mode, said: other.length === 1 ? `1 ${kind} trigger stays as approved: its trades are ${still}.` : `${other.length} ${kind} triggers stay as approved: their trades are ${still}.` }
-        }
-      } else if (readSavedMode(paths.modeState) !== mode) {
-        // The mode the core is already on, picked: saved all the same, so a setup in progress keeps it (setupGoesLive).
-        await saveMode(paths.modeState, mode, now())
-        void publishOnboarding().catch(() => {})
-      }
-      return { mode }
-    })
     s.handle("agent.setActive", async (params, call) => {
       onlyLooks(call)
       const agent = params.agent
       if (typeof agent !== "string" || !Object.hasOwn(config.agents, agent)) throw refused("UNKNOWN_AGENT", "No agent by that name is configured.")
       activeAgent = agent
-      await j.append({ type: "agent.active", mode, agent, by: call.client.clientId })
+      await j.append({ type: "agent.active", agent, by: call.client.clientId })
       await saveAgent(paths.activeState, agent, now()).catch(() => {})
       publishStatus?.()
       return { activeAgent }
@@ -4300,7 +4395,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
     s.handle("agent.cancel", async (params, call) => {
       const agent = typeof params.agent === "string" ? params.agent : activeAgent
       // The press itself, for the record (with only the cancelled turn journalled, a stop's speed couldn't be read).
-      if (Object.hasOwn(config.agents, agent)) await j.append({ type: "agent.stop_asked", mode, agent, by: call.client.clientId })
+      if (Object.hasOwn(config.agents, agent)) await j.append({ type: "agent.stop_asked", agent, by: call.client.clientId })
       return engine.cancel(agent, { keepQueued: params.keepQueued === true })
     })
     const engineNamed = (id: unknown): Engine => {
@@ -4360,7 +4455,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       await engineState.set(agent, { engine: e.id, ...(model ? { model } : {}) }, now())
       // None picked: the engine's default by name, from its list, if none has been read yet.
       if (!model && e.defaultModel?.() === undefined) void models.read(e.id).catch(() => undefined)
-      await j.append({ type: "engine.chosen", mode, agent, engine: e.id, model: model ?? null, by: call.client.clientId })
+      await j.append({ type: "engine.chosen", agent, engine: e.id, model: model ?? null, by: call.client.clientId })
       publish("activity", { kind: "engine.chosen", agent, engine: e.id, model: model ?? null, text: `${agent} now on ${e.label}${model ? ` · ${model}` : ""}` })
       publish("engine", engineView())
       return { agent, engine: e.id, ...(model ? { model } : {}) }
@@ -4373,7 +4468,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       const preset = params.preset
       if (!isPreset(preset)) throw invalidParams(`preset is ${PRESETS.map((p) => `"${p}"`).join(", ").replace(/, ([^,]+)$/, " or $1")}.`)
       await engineState.setPreset(agent, preset, now())
-      await j.append({ type: "preset.chosen", mode, agent, preset, by: call.client.clientId })
+      await j.append({ type: "preset.chosen", agent, preset, by: call.client.clientId })
       publish("activity", { kind: "preset.chosen", agent, preset, text: `${agent} now runs as ${PRESET_LABELS[preset]}` })
       publish("engine", engineView())
       return { agent, preset }
@@ -4394,7 +4489,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       const was = config.agents[agent]!.tools
       config.agents[agent] = { ...config.agents[agent]!, tools: { ...DEFAULT_TOOLS, ...was, ...(run === "off" ? { run: "off" } : { run }) } }
       sawConfig()
-      await j.append({ type: "tools.run", mode, agent, run, by: call.client.clientId })
+      await j.append({ type: "tools.run", agent, run, by: call.client.clientId })
       publish("activity", { kind: "tools.run", agent, text: run === "off" ? `${agent}'s code runner is off` : `${agent}'s code runner is on for ${runWords(run)}, held to its research folder with no network` })
       publish("engine", engineView())
       return { agent, run }
@@ -4408,7 +4503,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       if (!keepAwake.available()) throw refused("NOT_MACOS", "Keep-awake is macOS only: it keeps a Mac from sleeping while a trigger or bot is on.")
       keepAwake.set(params.on)
       keepAwake.update(keptUp())
-      await j.append({ type: "core.keep_awake", mode, on: params.on, by: call.client.clientId })
+      await j.append({ type: "core.keep_awake", on: params.on, by: call.client.clientId })
       publish("activity", { kind: "core.keep_awake", text: params.on ? "the Mac is kept awake while a trigger or bot is on" : "keep-awake is off: the Mac may sleep while triggers or bots are on" })
       publishStatus?.()
       return keepAwake.view()
@@ -4424,7 +4519,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       if (!(folder.startsWith("~/") || folder.startsWith("/")) || /[\x00-\x1f]/.test(folder)) throw invalidParams("folder is a folder from / or ~/, such as ~/.claude/skills.")
       if (typeof params.on !== "boolean") throw invalidParams("on is true or false.")
       skillFolders.set(folder, params.on)
-      await j.append({ type: "skills.folder", mode, folder, on: params.on, by: call.client.clientId })
+      await j.append({ type: "skills.folder", folder, on: params.on, by: call.client.clientId })
       const topic = skillFolders.topic()
       const f = topic.folders.find((x) => x.shown === folder)
       publish("activity", { kind: "skills.folder", text: params.on ? `the agents now use the skills in ${folder} (${f?.count ?? 0})` : `the agents no longer use the skills in ${folder}` })
@@ -4462,14 +4557,14 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       const agent = typeof params.agent === "string" ? params.agent : activeAgent
       if (!Object.hasOwn(config.agents, agent)) throw refused("UNKNOWN_AGENT", "No agent by that name is configured.")
       const minted = await tokens.mintHarness(name, agent)
-      await j.append({ type: "harness.registered", mode, agent, by: call.client.clientId, tokenId: minted.tokenId })
+      await j.append({ type: "harness.registered", agent, by: call.client.clientId, tokenId: minted.tokenId })
       // The token is returned exactly once, here, to the view that asked.
       return minted
     })
     // The prompt pane's methods (docs.candle.tv/harness/developers/attach-protocol, "The prompt pane").
     s.handle("pane.spawned", async (params, call) => {
       tickets.spawned(params.ticketId, call.client.clientId, params.pid)
-      await j.append({ type: "pane.spawned", mode, ticketId: String(params.ticketId), pid: params.pid as number, by: call.client.clientId })
+      await j.append({ type: "pane.spawned", ticketId: String(params.ticketId), pid: params.pid as number, by: call.client.clientId })
       return { ok: true }
     })
     s.handle("pane.redeem", async (_params, call) => {
@@ -4477,14 +4572,14 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       const entry = tickets.redeem(ticketId)
       // A harness's own sign-in: the fixed command, as the person, with no Candle key or profile.
       if (entry.grant.harness) {
-        await j.append({ type: "pane.redeemed", mode, ticketId, harness: entry.grant.harness })
+        await j.append({ type: "pane.redeemed", ticketId, harness: entry.grant.harness })
         const note = HARNESS_SIGN_INS[entry.grant.harness].typeThis
         return { title: entry.grant.title, bin: entry.grant.bin, steps: entry.grant.steps, identity: "owner", harness: entry.grant.harness, ...(note ? { note: asSentence(note) + "." } : {}) }
       }
       const card = cards.get(entry.cardId)
       // Bound to the hash: the card as it stands must still hash to what was approved, so a changed
       // argv, identity, agent or step is refused, and nothing runs.
-      const now_ = card ? hashCard({ kind: card.kind, tool: card.tool, params: card.params, opId: card.opId, account, agent: card.agent, wallet: card.wallet, mode: card.mode, route: "pane" }) : undefined
+      const now_ = card ? hashCard({ kind: card.kind, tool: card.tool, params: card.params, opId: card.opId, account, agent: card.agent, wallet: card.wallet, route: "pane" }) : undefined
       if (!card || card.state !== "approved" || card.cardHash !== entry.cardHash || now_ !== entry.cardHash) {
         await settlePane(ticketId, { outcome: "refused_before", words: "the card changed after it was approved. Nothing was run.", code: "CARD_CHANGED" })
         throw refused("CARD_CHANGED", "The card changed after it was approved. Nothing was run.")
@@ -4508,11 +4603,11 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
         if (vault !== "missing") {
           steps = [{ stage: "factor", argv: [...FACTOR_ARGV] }, ...pane.steps]
           title = paneTitle({ pane: { ...pane, noVault: undefined } } as PaneParams)
-          await j.append({ type: "pane.factor_added", mode, ...(pane.agent ? { agent: pane.agent } : {}), ticketId, cardId: card.cardId, opId: card.opId, vault })
+          await j.append({ type: "pane.factor_added", ...(pane.agent ? { agent: pane.agent } : {}), ticketId, cardId: card.cardId, opId: card.opId, vault })
         }
       }
       panes.get(ticketId)!.redeemed = true
-      await j.append({ type: "pane.redeemed", mode, ...(pane.agent ? { agent: pane.agent } : {}), ticketId, cardId: card.cardId, opId: card.opId })
+      await j.append({ type: "pane.redeemed", ...(pane.agent ? { agent: pane.agent } : {}), ticketId, cardId: card.cardId, opId: card.opId })
       const answer = {
         title,
         bin: entry.grant.bin,
@@ -4544,7 +4639,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
         harnessPanes.delete(ticketId)
         const report = paneReportFrom(params)
         const finished = report?.exit === 0 && !report.stopped
-        await j.append({ type: "onboarding.harness_ended", mode, engine: harness, ticketId, ...(report?.exit !== undefined ? { exit: report.exit } : {}), ...(report?.stopped ? { stopped: true } : {}) })
+        await j.append({ type: "onboarding.harness_ended", engine: harness, ticketId, ...(report?.exit !== undefined ? { exit: report.exit } : {}), ...(report?.stopped ? { stopped: true } : {}) })
         // Read again whatever happened: a sign-in can land even when the harness exits non-zero.
         await engine.check(harness, true).catch(() => undefined)
         await readEngine(harness).catch(() => undefined)
@@ -4598,6 +4693,22 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
     })
 
     await s.listen()
+    const ws = s.wsAddress()
+    if (ws) {
+      const writeWsDiscovery = async (token: string) => {
+        const temp = `${paths.wsDiscovery}.tmp-${randomBytes(6).toString("base64url")}`
+        try {
+          await writeFile(temp, `${JSON.stringify({ url: ws.url, port: ws.port, protocol: PROTOCOL_VERSION, token, socketPath: paths.socket }, null, 2)}\n`, { mode: 0o600, flag: "wx" })
+          await chmod(temp, 0o600)
+          await rename(temp, paths.wsDiscovery)
+        } catch (error) {
+          await rm(temp, { force: true }).catch(() => {})
+          throw error
+        }
+      }
+      await writeWsDiscovery(tokens.currentViewToken())
+      tokens.setViewTokenSavedHook(writeWsDiscovery)
+    }
     // Code bots run once the socket they connect to listens: what an earlier core left running is ended first.
     if (opts.supervise !== false) {
       supervisor = new Supervisor({
@@ -4605,7 +4716,6 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
         logsDir: paths.botLogsDir,
         socketPath: paths.socket,
         journal: j,
-        mode: () => mode,
         now,
         parentEnv: opts.env,
         redact: (text) => redactor.text(text),
@@ -4631,10 +4741,10 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
         ...(opts.supervise ? { tuning: opts.supervise } : {}),
       })
       void supervisor.start().catch(async (error) => {
-        await j.append({ type: "bot.process", mode, kind: "code", what: "supervisor_failed", words: String(error) }).catch(() => {})
+        await j.append({ type: "bot.process", kind: "code", what: "supervisor_failed", words: String(error) }).catch(() => {})
       })
     }
-    await j.append({ type: "core.started", mode, modeFrom: starting.from, pid: process.pid, coreId, coreVersion: VERSION, headless: opts.headless, agents: [...keys.keys()], ...(losesNextReply(opts.env) ? { debugLoseNextReply: true } : {}) })
+    await j.append({ type: "core.started", pid: process.pid, coreId, coreVersion: VERSION, headless: opts.headless, agents: [...keys.keys()], ...(losesNextReply(opts.env) ? { debugLoseNextReply: true } : {}) })
     cards.start()
     tickets.start()
 
@@ -4646,7 +4756,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       for (const agent of pool.agents()) {
         await wallets.refresh(agent) // its status read first, then its TEE wallets
         const unknown = unclassifiedTools(pool.for(agent).tools().map((t) => t.name))
-        if (unknown.length > 0) await j.append({ type: "candle.unclassified_tools", mode, agent, tools: unknown })
+        if (unknown.length > 0) await j.append({ type: "candle.unclassified_tools", agent, tools: unknown })
       }
       publishStatus?.()
       publishPortfolio?.()
@@ -4656,7 +4766,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       triggerWatch?.start()
     })()
       .catch(async (error) => {
-        await j.append({ type: "candle.start_failed", mode, error: String(error) }).catch(() => {})
+        await j.append({ type: "candle.start_failed", error: String(error) }).catch(() => {})
       })
       .finally(() => candleUp())
 
@@ -4726,12 +4836,13 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
         await away.flush()
         await botEntries?.flush().catch(() => {})
         await triggerWatch?.flushSkips().catch(() => {})
-        await j.append({ type: "core.stopped", mode, reason }).catch(() => {})
+        await j.append({ type: "core.stopped", reason }).catch(() => {})
         await j.close()
         // A core started while this one was stopping may hold the lock, the socket and the view token by now: only ours go.
         if (await lock.held()) {
           await rm(paths.socket, { force: true })
           await rm(paths.viewToken, { force: true })
+          await rm(paths.wsDiscovery, { force: true })
         }
         await lock.release()
         opts.onStopped?.(reason)
@@ -4739,7 +4850,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       return stopping
     }
 
-    return { server: s, cards, operations, pool, engine, journal: j, wallets, destinations, hacc, plans, signals, pnl, autonomy: autonomyDesk, emptyAccounts, lines, triggers, bots, codeBots, tokens, botEntries: entries, botExits: exits, failedSells, tradePace, routeWaits, watchBeat: async () => void (await triggerWatch?.beat()), botSignals, account, coreId, candleReady, stop }
+    return { server: s, cards, operations, pool, engine, journal: j, wallets, destinations, hacc, plans, signals, pnl, autonomy: autonomyDesk, emptyAccounts, lines, triggers, bots, codeBots, tokens, botEntries: entries, botExits: exits, failedSells, tradePace, routeWaits, watchBeat: async () => void (await triggerWatch?.beat()), botSignals, account, coreId, candleReady, ...(ws ? { wsUrl: ws.url, wsPort: ws.port } : {}), stop }
   } catch (error) {
     await journal?.close().catch(() => {})
     await lock.release()

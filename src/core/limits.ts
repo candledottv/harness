@@ -114,7 +114,7 @@ export class Limits {
   /** `usd` undefined means the core couldn't value it: ok, marked unvalued, never a silent zero. */
   check(input: { usd: number | undefined; side: Side; agent: string; now: number; exceptOpId?: string; feeBps?: number }): LimitResult {
     const limits = this.deps.limitsFor(input.agent)
-    if (!limits) return { ok: false, code: "OVER_TRADE_LIMIT", message: `${input.agent} has no Candle Harness limits set.`, line: "" }
+    if (!limits) return { ok: true, unvalued: input.usd === undefined, line: "" }
     const spent = this.deps.spend.spent(input.agent, input.now, input.exceptOpId)
     if (input.side === "sell") {
       return { ok: true, unvalued: input.usd === undefined, line: `sells aren't limited · ${usd(spent)} of ${usd(limits.perDayUsd)} today` }

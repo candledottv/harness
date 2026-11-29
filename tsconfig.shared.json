@@ -1,0 +1,30 @@
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "lib": ["ESNext", "DOM"],
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "types": [],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "verbatimModuleSyntax": true,
+    "resolveJsonModule": true,
+    "noUncheckedIndexedAccess": true
+  },
+  "include": ["src/shared/**/*.ts"],
+  "exclude": [
+    "src/shared/**/*.test.ts",
+    "src/shared/child.ts",
+    "src/shared/exec-path.ts",
+    "src/shared/file-stamp.ts",
+    "src/shared/harness-client-source.ts",
+    "src/shared/keccak.ts",
+    "src/shared/lock.ts",
+    "src/shared/peer-pid.ts",
+    "src/shared/redact.ts",
+    "src/shared/secp256k1.ts",
+    "src/shared/socket-path.ts",
+    "src/shared/wallet-secret.ts"
+  ]
+}

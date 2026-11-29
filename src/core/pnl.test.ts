@@ -15,7 +15,6 @@ import {
   GAP_MS,
   journalSwaps,
   lastSessionEnd,
-  paperPnl,
   parseWindow,
   PNL_AFTER_FILL_MS,
   PNL_FOLLOW_UP_MS,
@@ -191,8 +190,8 @@ test("a sample's count of unpriced positions is read back from its file", async 
 
 test("harness_pnl says a partial figure is partial", () => {
   const figure = { window: "24h" as const, label: "24h", start: 0, usd: -300, from: 0, short: false, unpriced: 1, agents: { "agent-a": { usd: -300, from: 0, partial: true as const } } }
-  const book = { figure: () => figure, view: () => ({ figure, window: "24h", agents: [{ agent: "agent-a", prefix: "P", readAt: 1, book: { totals: { totalUsd: 0, realizedNetUsd: 0, unrealizedUsd: 0, feesUsd: 0 }, positions: [], crossed: [], truncated: false } }], swaps: [], paper: {} }) }
-  const answer = pnlCall(book as never, {}, { now: () => 1, sessionEnd: () => undefined, mode: () => "live" })
+  const book = { figure: () => figure, view: () => ({ figure, window: "24h", agents: [{ agent: "agent-a", prefix: "P", readAt: 1, book: { totals: { totalUsd: 0, realizedNetUsd: 0, unrealizedUsd: 0, feesUsd: 0 }, positions: [], crossed: [], truncated: false } }], swaps: [] }) }
+  const answer = pnlCall(book as never, {}, { now: () => 1, sessionEnd: () => undefined })
   const body = (answer as { ok: true; body: { partial: string; agents: { partial: string }[] } }).body
   expect(body.partial).toContain("no price for 1 position")
   expect(body.agents[0]!.partial).toContain("different number")
@@ -356,40 +355,16 @@ test("the window's pick and the last session's end are kept (0600); a bad file i
 
 const SOL = "So11111111111111111111111111111111111111112"
 
-test("paper P&L: the quotes' costs and proceeds, the tokens at the price book's prices, all ≈", () => {
-  const prices: Record<string, number> = { [SOL]: 200, MOON: 0.5 }
-  const p = paperPnl(
-    [
-      // 0.05 SOL ($10 at today's SOL) bought 30 MOON, now worth $15.
-      { mint: "MOON", symbol: "MOON", tokens: 30, buys: 1, sells: 0, cost: { sol: 0.05 } },
-      // Sold all of JUP: 0.02 SOL in for 0.03 SOL back.
-      { mint: "JUP", tokens: 0, buys: 1, sells: 1, cost: { sol: 0 }, realized: { sol: 0.01 } },
-    ],
-    (m) => prices[m],
-  )
-  expect(p.positions).toEqual([{ mint: "MOON", symbol: "MOON", tokens: 30, costUsd: 10, valueUsd: 15, unrealizedUsd: 5 }])
-  expect(p.realizedUsd).toBeCloseTo(2, 9)
-  expect(p.unrealizedUsd).toBe(5)
-  expect(p.totalUsd).toBeCloseTo(7, 9)
-  // A token with no price: missing, never zero, and counted.
-  const unpriced = paperPnl([{ mint: "NEW", tokens: 3, buys: 1, sells: 0, cost: { sol: 0.01 } }], (m) => prices[m])
-  expect(unpriced).toMatchObject({ unrealizedUsd: null, totalUsd: null, unpriced: 1 })
-  // A sell whose quote had no proceeds: what was realised isn't known.
-  expect(paperPnl([{ mint: "X", tokens: 0, buys: 1, sells: 1, realizedUnknown: true }], (m) => prices[m]).realizedUsd).toBeNull()
-})
-
-test("the journal's filled live swaps in the window, newest first; paper and unfilled swaps aren't", () => {
-  const card = (seq: number, opId: string, mode: string, kind = "swap") => ({ seq, at: "2026-10-30T09:00:00.000Z", type: "card.created", mode, agent: "agent-b", opId, kind, headline: `swap ${opId}`, value: { usd: 3, unvalued: false }, wallet: "W" })
+test("the journal's filled swaps in the window, newest first; unfilled swaps aren't", () => {
+  const card = (seq: number, opId: string, kind = "swap") => ({ seq, at: "2026-10-30T09:00:00.000Z", type: "card.created", mode: "live", agent: "agent-b", opId, kind, headline: `swap ${opId}`, value: { usd: 3, unvalued: false }, wallet: "W" })
   const done = (seq: number, opId: string, at: string) => ({ seq, at, type: "operation.succeeded", mode: "live", agent: "agent-b", opId })
   const rows = [
-    card(1, "o1", "live"),
-    card(2, "o2", "live"),
-    card(3, "o3", "paper"),
-    card(4, "o4", "live", "trade"),
-    card(5, "o5", "live"),
+    card(1, "o1"),
+    card(2, "o2"),
+    card(4, "o4", "trade"),
+    card(5, "o5"),
     done(6, "o1", "2026-10-30T09:01:00.000Z"),
     done(7, "o2", "2026-10-30T12:00:00.000Z"),
-    done(8, "o3", "2026-10-30T12:00:00.000Z"),
     done(9, "o4", "2026-10-30T12:00:00.000Z"),
   ] as unknown as JournalRow[]
   expect(journalSwaps(rows, null).map((s) => s.opId)).toEqual(["o2", "o1"])
@@ -422,8 +397,6 @@ function book(opts: { wanted?: boolean; answers?: Record<string, unknown>; fail?
     sessionEnd: () => opts.sessionEnd,
     window: () => window,
     rows: () => [],
-    paper: () => ({}),
-    priceOf: () => undefined,
     publish: () => published++,
   }
   const b = new PnlBook(deps)
@@ -632,8 +605,6 @@ test("the chart's series: the agents' samples summed per bucket, with a gap wher
     sessionEnd: () => undefined,
     window: () => "24h",
     rows: () => [],
-    paper: () => ({}),
-    priceOf: () => undefined,
     publish: () => {},
   })
   const points = b.series(t0, 25)
@@ -646,7 +617,7 @@ test("the chart's series: the agents' samples summed per bucket, with a gap wher
   expect(GAP_MS).toBeGreaterThan(2 * 5 * MIN)
 })
 
-test("no figure sums Candle's with the Candle Harness's: swaps are listed beside the books, paper apart, and neither moves the total", async () => {
+test("no figure sums Candle's with the Candle Harness's: swaps are listed beside the books, and neither moves the total", async () => {
   const t = book()
   ;(t.b as unknown as { running: boolean }).running = true
   const deps = (t.b as unknown as { deps: PnlDeps }).deps
@@ -657,17 +628,11 @@ test("no figure sums Candle's with the Candle Harness's: swaps are listed beside
       { seq: 1, at: new Date(t.now()).toISOString(), type: "card.created", mode: "live", agent: "agent-b", opId: "o1", kind: "swap", headline: "swap 1 SOL → CNDL", value: { usd: 200, unvalued: false }, wallet: "W" },
       { seq: 2, at: new Date(t.now()).toISOString(), type: "operation.succeeded", mode: "live", agent: "agent-b", opId: "o1" },
     ] as unknown as JournalRow[]
-  deps.paper = () => ({ "agent-a": [{ mint: "MOON", tokens: 10, buys: 1, sells: 0, cost: { sol: 1 } }] })
-  deps.priceOf = (m) => (m === SOL ? 200 : m === "MOON" ? 100 : undefined)
   const v = t.b.view()
   expect(v.swaps).toHaveLength(1)
-  expect(v.paper["agent-a"]!.totalUsd).toBe(800)
   expect(v.sum).toEqual(plain.sum)
   expect(v.figure).toEqual(plain.figure)
   expect(v.wallets).toEqual(plain.wallets)
-  // An agent the journal holds paper rows of, since taken out of config, isn't the Candle Harness's.
-  deps.paper = () => ({ "agent-a": [{ mint: "MOON", tokens: 10, buys: 1, sells: 0, cost: { sol: 1 } }], gone: [{ mint: "MOON", tokens: 5, buys: 1, sells: 0, cost: { sol: 1 } }] })
-  expect(Object.keys(t.b.view().paper)).toEqual(["agent-a"])
 })
 
 test("the last session's end after a core that died with the main view attached: its last row, when later than the last close", () => {

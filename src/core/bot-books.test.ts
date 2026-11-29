@@ -8,12 +8,12 @@ const T0 = Date.parse("2026-11-06T14:30:00")
 const WIF = "WifzFake111111111111111111111111111111111111"
 const MOON = "MoonFake11111111111111111111111111111111111"
 
-const position = (over: Partial<BotPosition>): BotPosition => ({ id: "op-1", bot: "conf", agent: "agent-a", wallet: "embedded", mode: "live", mint: WIF, asset: "SOL", entryAt: new Date(T0 - 7_800_000).toISOString(), soldRaw: "0", exits: [], ...over })
+const position = (over: Partial<BotPosition>): BotPosition => ({ id: "op-1", bot: "conf", agent: "agent-a", wallet: "embedded", mint: WIF, asset: "SOL", entryAt: new Date(T0 - 7_800_000).toISOString(), soldRaw: "0", exits: [], ...over })
 
 /** Just what botBook reads: each position's figures as set here. */
 function positionsOf(all: BotPosition[], figures: { entry?: Record<string, number>; unrealized?: Record<string, number>; realized: number; today: number }): BotPositions {
   return {
-    of: (bot: string, mode?: string) => all.filter((p) => p.bot === bot && (!mode || p.mode === mode)),
+    of: (bot: string) => all.filter((p) => p.bot === bot),
     totals: () => ({ open: all.filter((p) => !p.closedAt).length, closed: all.filter((p) => p.closedAt).length, realizedUsd: figures.realized, valued: true }),
     realizedBetween: () => ({ usd: figures.today, exits: 1, valued: true }),
     entryPriceUsd: (p: BotPosition) => figures.entry?.[p.id],
@@ -41,7 +41,6 @@ describe("botBook", () => {
     const bonk = position({ id: "op-2", mint: MOON, entryAt: new Date(T0 - 1_500_000).toISOString(), costUsd: 2 })
     const book = botBook({
       name: "conf",
-      mode: "live",
       exit: { stop_loss_pct: 40, take_profit_pct: 100, trailing: { arm_multiple: 1.5, drop_pct: 20 } },
       positions: positionsOf([closed, wif, bonk], { entry: { "op-1": 0.001204 }, unrealized: { "op-1": 0.65 }, realized: 2.01, today: 2.01 }),
       priceOf: (mint) => (mint === WIF ? 0.001595 : undefined),
@@ -65,7 +64,6 @@ describe("botBook", () => {
     const since = T0 - 3_600_000
     const book = botBook({
       name: "conf",
-      mode: "live",
       exit: { stop_loss_pct: 40, take_profit_pct: 100 },
       positions: positionsOf([wif], { entry: { "op-1": 0.001204 }, unrealized: { "op-1": 0.2 }, realized: 0, today: 0 }),
       // The last price held is an hour old: kept by the core, not the position's now.
@@ -83,7 +81,7 @@ describe("botBook", () => {
   })
 
   test("before any trade: nothing open, nothing realized, and no skips said", () => {
-    const book = botBook({ name: "conf", mode: "paper", exit: undefined, positions: positionsOf([], { realized: 0, today: 0 }), priceOf: () => undefined, symbolOf: () => "?", skips: { total: 0, by: [] }, lab: false, now: T0 })
+    const book = botBook({ name: "conf", exit: undefined, positions: positionsOf([], { realized: 0, today: 0 }), priceOf: () => undefined, symbolOf: () => "?", skips: { total: 0, by: [] }, lab: false, now: T0 })
     expect(book).toEqual({ open: [], closed: 0, realizedUsd: 0, todayUsd: 0, valued: true, exitsBy: [], recent: [], lab: false })
   })
 })

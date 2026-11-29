@@ -41,9 +41,9 @@ describe("Candle's bot-building skills", () => {
     expect(md).toContain("candle-harness build test")
   })
 
-  test("AGENTS.md says a test needn't run to its end, and a live bot's wallet of its own and slippage are the person's to pick", () => {
+  test("AGENTS.md describes dry tests, and a live bot's wallet of its own and slippage are the person's to pick", () => {
     const md = agentsMd()
-    expect(md).toContain("A test needn't run to its end")
+    expect(md).toContain("dry test, here, with a test token: never live, never places orders")
     expect(md).toContain("a wallet of its own is the better way")
     expect(md).toContain("only when the person names a bound")
   })

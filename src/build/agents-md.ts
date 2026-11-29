@@ -12,11 +12,11 @@ export interface SkillNote {
 }
 
 export const SKILL_NOTES: readonly SkillNote[] = [
-  { skill: "candle-strategy-to-bot", assumes: "policy as data, with approval bound to its exact content", here: "the bot's card binds its run settings and figures: paper or live, the wallet, a trade's, a day's and open at most, and its slippage bound. Edit the code freely; the core holds it to those." },
+  { skill: "candle-strategy-to-bot", assumes: "policy as data, with approval bound to its exact content", here: "the bot's card binds its run settings and figures: the wallet, a trade's, a day's and open at most, and its slippage bound. Edit the code freely; the core holds it to those." },
   { skill: "candle-trade-execution", assumes: "Candle's agent SDK holding an API key", here: "trade through harness-client.ts, which holds no key. Use Candle's SDK only for keyless public reads (market, quote, feed, token card and events)." },
   { skill: "candle-kill-switches", assumes: "operator controls the bot reads itself, such as stop files", here: "the kill switch, pause, stop and flatten are the Candle Harness's, and the core enforces them: listen with on(\"kill\") and on(\"state\") rather than writing your own." },
   { skill: "candle-book-limits", assumes: "caps and a kill-switch file inside the bot", here: "the card's figures are the caps, held by the core. A bot may keep tighter ones of its own." },
-  { skill: "candle-first-live-trade", assumes: "a supervised minimum-size live round trip", here: "test it on paper first with `candle-harness build test`, then propose it live with small figures." },
+  { skill: "candle-first-live-trade", assumes: "a supervised minimum-size live round trip", here: "validate it first with `candle-harness build test` (dry test, no orders placed), then propose it live with small figures." },
   { skill: "candle-agent-operations", assumes: "the bot's own supervisor and stop file", here: "the core supervises an approved bot: it starts it, restarts it after a crash, keeps its log and stops it. Don't daemonise the bot yourself." },
   { skill: "candle-market-data-ingestion", assumes: "its own hacc stream, with its own cursors", here: "use the client's signals(), hacc() and market() reads, from the core's stream and its agent's key." },
   { skill: "candle-strategy-lab", assumes: "the lab from the bot's own key", here: "read it through the client's hacc() calls, which use the agent's plan; nothing here holds a key." },
@@ -33,9 +33,9 @@ This folder holds trading bots that run through the Candle Harness. Each bot is 
 
 The Candle Harness's core holds every bot to these, whatever its code does:
 
-- **A bot runs only once the person approves its card** in the Candle Harness. The card approves its run settings: its folder and command, its agent and the wallet it pays from, paper or live, and its figures (the most a trade may spend, the most its buys may spend in a day, how many positions it may hold open) with its slippage bound. Raising a figure, going live or changing the wallet is a new card. The code isn't on the card: edit it freely, and the core records its hash at each start.
+- **A bot runs only once the person approves its card** in the Candle Harness. The card approves its run settings: its folder and command, its agent and the wallet it pays from, and its figures (the most a trade may spend, the most its buys may spend in a day, how many positions it may hold open) with its slippage bound. Raising a figure or changing the wallet is a new card. The code isn't on the card: edit it freely, and the core records its hash at each start.
 - **A bot never holds a key.** It trades with a bot token the core gives it, through \`harness-client.ts\`. Never ask for, read or write a Candle API key, and never call Candle's API with one.
-- **A request never picks its mode, wallet, slippage or agent:** they're its card's.
+- **A request never picks its wallet, slippage or agent:** they're its card's.
 - **Its buys follow the wallet:** on a wallet that trades inside limits, a buy inside them runs with a receipt; over them, or on a wallet that asks every time, it's a card the person approves within 60 s.
 - **Its sells of its own positions run with no card,** on any wallet. It sells only what it bought.
 - **Exits the core holds:** a buy may carry a take profit, a stop, a max hold or a trailing stop. The core watches them while the bot is paused, crashed or stopped by its supervisor, and through the kill switch.
@@ -72,8 +72,8 @@ In the Build tab's terminal, \`candle-harness build\` reaches the core with this
 - \`candle-harness build books\`: every bot's book and health, rules bots and code bots.
 - \`candle-harness build logs <bot>\`: the end of a code bot's log.
 - \`candle-harness build journal\`: the agent's own record of trades, cards and turns.
-- \`candle-harness build test <folder> [-- <command>]\`: runs the bot's code once on paper, here, with a test token: never live, never supervised, and over when the command ends, when this pane closes, or after 30 minutes. Paper figures: \`--per-trade\`, \`--per-day\`, \`--max-open\`. A test needn't run to its end: once it has connected and its first trade has filled (and, where the core holds its exits, its first exit has sold), end its command and propose it.
-- \`candle-harness build propose <name> --folder <folder> --mode paper|live --wallet <wallet> --per-trade <usd> --per-day <usd> --max-open <n> [-- <command>]\`: puts the bot's card in front of the person. Ask them first whether it runs on paper or live, and which wallet pays. For a live bot, say a wallet of its own is the better way: the bot can lose only what that wallet holds, and the card offers one. Give \`--slippage-bps\` only when the person names a bound. Only their press makes it.
+- \`candle-harness build test <folder> [-- <command>]\`: runs the bot's code once as a dry test, here, with a test token: never live, never places orders, never supervised, and over when the command ends, when this pane closes, or after 30 minutes. Test figures: \`--per-trade\`, \`--per-day\`, \`--max-open\`. A dry test verifies startup, connection, and request parameters without executing trades.
+- \`candle-harness build propose <name> --folder <folder> --wallet <wallet> --per-trade <usd> --per-day <usd> --max-open <n> [-- <command>]\`: puts the bot's card in front of the person. Ask them first which wallet pays. Say a wallet of its own is the better way: the bot can lose only what that wallet holds, and the card offers one. Give \`--slippage-bps\` only when the person names a bound. Only their press makes it.
 
 Nothing here approves, trades or changes a limit, key, wallet or trigger: the person does that in the Candle Harness.
 

@@ -6,7 +6,7 @@ import type { CodeBotView } from "../core/code-bots"
 import { botWords, type Check } from "./doctor"
 
 const texts = (checks: Check[]) => checks.map((c) => `${c.state} ${c.area}: ${c.text}`)
-const bot = (b: Partial<BotView>): BotView => ({ kind: "rules", name: "conf", agent: "agent-a", wallet: "embedded", mode: "live", state: "on", entries: true, exits: true, words: "", definition: {} as never, ...b })
+const bot = (b: Partial<BotView>): BotView => ({ kind: "rules", name: "conf", agent: "agent-a", wallet: "embedded", state: "on", entries: true, exits: true, words: "", definition: {} as never, ...b })
 
 test("no bot saved, and bots.toml's problems by line", () => {
   expect(texts(botWords({ problems: [], on: [], saved: 0 }))).toEqual(["ok bot: no bot is saved, rules or code"])
@@ -34,7 +34,7 @@ test("a running core: each bot, what holds it, its held sells, and a shared wall
         books: { conf: { open: [{}, {}] } as never },
         bots: [
           bot({ paysFrom: "embedded", sharedWith: ["you and every agent"], sellsHeld: [{ mint: "M", why: "failed_sells", words: "MOON: its exit (a stop at -40%) waits: two sells of MOON in a row failed." }] }),
-          bot({ name: "fresh", mode: "paper", wallet: "TeeWa11et1111111111111111111111111111111111", paysFrom: "bot-fresh", sellsHeld: [{ mint: "W", why: "pace", words: "WIF: its exit waits: the key made 20 trades in the last minute." }] }),
+          bot({ name: "fresh", wallet: "TeeWa11et1111111111111111111111111111111111", paysFrom: "bot-fresh", sellsHeld: [{ mint: "W", why: "pace", words: "WIF: its exit waits: the key made 20 trades in the last minute." }] }),
           bot({ name: "woke", state: "paused", entries: false, byCandle: true, stateWords: "paused: no new entries, its exits still sell. Candle stopped agent-a's key at 05:02" }),
           bot({ name: "edited", entries: false, held: { code: "CHANGED_OUTSIDE", words: "It was changed in bots.toml since it was approved." } }),
           bot({ name: "test1", state: "stopped", entries: false, exits: false, open: 1, stateWords: "stopped: nothing trades, and its position is left to you, by you at 09:10" }),
@@ -44,15 +44,15 @@ test("a running core: each bot, what holds it, its held sells, and a shared wall
   })
   expect(texts(checks)).toEqual([
     "ok bot: 2 bots keep the core running after the view quits; `candle-harness stop` ends it",
-    'ok bot: bot "conf": live · enters and sells · agent-a, pays from embedded · 2 open positions',
+    'ok bot: bot "conf": enters and sells · agent-a, pays from embedded · 2 open positions',
     'warn bot: bot "conf": MOON: its exit (a stop at -40%) waits: two sells of MOON in a row failed.',
     'ok bot: bot "conf" trades live from embedded, shared with you and every agent: its book is the Candle Harness\'s count from its own fills, and a wallet of its own would fence what it can lose',
-    'ok bot: bot "fresh": paper · enters and sells · agent-a, pays from bot-fresh',
+    'ok bot: bot "fresh": enters and sells · agent-a, pays from bot-fresh',
     'ok bot: bot "fresh": WIF: its exit waits: the key made 20 trades in the last minute.',
-    "warn bot: bot \"woke\": live · paused: no new entries, its exits still sell. Candle stopped agent-a's key at 05:02 · agent-a, pays from embedded",
-    'ok bot: bot "edited": live · on · agent-a, pays from embedded',
+    "warn bot: bot \"woke\": paused: no new entries, its exits still sell. Candle stopped agent-a's key at 05:02 · agent-a, pays from embedded",
+    'ok bot: bot "edited": on · agent-a, pays from embedded',
     'warn bot: bot "edited" is held: It was changed in bots.toml since it was approved.',
-    'ok bot: bot "test1": live · stopped: nothing trades, and its position is left to you, by you at 09:10 · agent-a, pays from embedded · 1 open position',
+    'ok bot: bot "test1": stopped: nothing trades, and its position is left to you, by you at 09:10 · agent-a, pays from embedded · 1 open position',
   ])
   expect(checks[2]!.fix).toContain("retry its sells")
   expect(checks[6]!.fix).toContain("Agent Console")
@@ -67,7 +67,7 @@ test("Free: no bot enters, its exits still sell, with the plan's step", () => {
 })
 
 const code = (c: Partial<CodeBotView>): CodeBotView => ({
-  kind: "code", name: "grid", agent: "agent-a", wallet: "embedded", mode: "paper", state: "on", buys: true, sells: true,
+  kind: "code", name: "grid", agent: "agent-a", wallet: "embedded", state: "on", buys: true, sells: true,
   folder: "/b/grid", folderShown: "~/candle-bots/grid", command: ["bun", "run", "bot.ts"], commandShown: "bun run bot.ts",
   perTradeUsd: 2, perDayUsd: 10, maxOpen: 3, figures: "", words: "", connected: true, ...c,
 })
@@ -104,7 +104,7 @@ test("a running core: each code bot, its process, its token, a bot run outside, 
           code({ name: "loop", process: { runs: "harness", state: "restarting", words: "exit 1; starts again in 8 s (3 crashes in 10 min)" } }),
           code({ name: "gone", process: { runs: "harness", state: "gave_up", words: "crashed 5 times in 10 min, so it isn't started again: `candle-harness bots start gone` runs it again" } }),
           code({ name: "fat", process: { runs: "harness", state: "running", words: "running since 09:00 (pid 7)", warning: "uses 1.2 GB of memory" } }),
-          code({ name: "relay", mode: "live", connected: false, process: { runs: "outside", state: "outside", words: "runs outside the Candle Harness: no restarts or logs here" } }),
+          code({ name: "relay", connected: false, process: { runs: "outside", state: "outside", words: "runs outside the Candle Harness: no restarts or logs here" } }),
           code({ name: "far", connected: false, token: { issuedAt: "2026-11-09T10:00:00Z" }, process: { runs: "outside", state: "outside", words: "x" } }),
           code({ name: "test:/b/x", process: { runs: "harness", state: "running", words: "y" } }),
         ],
@@ -113,19 +113,19 @@ test("a running core: each code bot, its process, its token, a bot run outside, 
   })
   expect(texts(checks)).toEqual([
     "ok bot: 1 bot keeps the core running after the view quits; `candle-harness stop` ends it",
-    'ok bot: code bot "grid": paper · buys and sells · agent-a, pays from embedded · 1 open position',
+    'ok bot: code bot "grid": buys and sells · agent-a, pays from embedded · 1 open position',
     'ok bot: code bot "grid"\'s process: running since 14:02 (pid 4242) · 1 crash in 10 minutes · 41 MB · 0.4% CPU',
     'warn bot: code bot "grid": the exits the core holds on MOON wait: two sells of MOON in a row failed',
-    'ok bot: code bot "loop": paper · buys and sells · agent-a, pays from embedded',
+    'ok bot: code bot "loop": buys and sells · agent-a, pays from embedded',
     'warn bot: code bot "loop" crashed: exit 1; starts again in 8 s (3 crashes in 10 min)',
-    'ok bot: code bot "gone": paper · buys and sells · agent-a, pays from embedded',
+    'ok bot: code bot "gone": buys and sells · agent-a, pays from embedded',
     "warn bot: code bot \"gone\"'s process: crashed 5 times in 10 min, so it isn't started again: `candle-harness bots start gone` runs it again",
-    'ok bot: code bot "fat": paper · buys and sells · agent-a, pays from embedded',
+    'ok bot: code bot "fat": buys and sells · agent-a, pays from embedded',
     'ok bot: code bot "fat"\'s process: running since 09:00 (pid 7)',
     'warn bot: code bot "fat": uses 1.2 GB of memory',
-    'ok bot: code bot "relay": live · buys and sells · agent-a, pays from embedded',
+    'ok bot: code bot "relay": buys and sells · agent-a, pays from embedded',
     'warn bot: code bot "relay" runs outside the Candle Harness and has no token yet, so it can\'t connect',
-    'ok bot: code bot "far": paper · buys and sells · agent-a, pays from embedded',
+    'ok bot: code bot "far": buys and sells · agent-a, pays from embedded',
     'warn bot: code bot "far" runs outside the Candle Harness and isn\'t connected: its buys don\'t run, and the exits the core holds still sell',
   ])
   const fix = (t: string) => checks.find((c) => c.text.startsWith(t))!.fix
@@ -152,10 +152,10 @@ test("a code bot held, stopped by Candle, or selling a held exit", () => {
     },
   })
   expect(texts(checks)).toEqual([
-    'ok bot: code bot "grid": paper · on · agent-a, pays from embedded',
+    'ok bot: code bot "grid": on · agent-a, pays from embedded',
     'warn bot: code bot "grid" is held: It was changed in bots.toml since it was approved.',
-    "warn bot: code bot \"woke\": paper · paused: its buys are refused, its sells still run. Candle stopped agent-a's key at 05:02 · agent-a, pays from embedded",
-    'ok bot: code bot "sell": paper · buys and sells · agent-a, pays from embedded',
+    "warn bot: code bot \"woke\": paused: its buys are refused, its sells still run. Candle stopped agent-a's key at 05:02 · agent-a, pays from embedded",
+    'ok bot: code bot "sell": buys and sells · agent-a, pays from embedded',
     'ok bot: code bot "sell": the core is selling its WIF position (Sells at -20%.)',
     'ok bot: code bot "sell": the core holds exits on 1 more open position',
   ])

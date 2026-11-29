@@ -2,9 +2,9 @@
 // folder with its command, and it trades only through the core, with a bot token, never its agent's key.
 //
 // - What its card approves is its run settings, not its code: its folder and command, its agent and the wallet it
-//   pays from, paper or live, and the figures the core holds it to whatever its code does (per trade, per day, open
+//   pays from, and the figures the core holds it to whatever its code does (per trade, per day, open
 //   at most) with its slippage bound. The hash binds those. Editing its code needs no card.
-// - Nothing makes one, raises a figure, takes one live, changes its wallet, folder or command, or resumes one but the
+// - Nothing makes one, raises a figure, changes its wallet, folder or command, or resumes one but the
 //   person's press: `save` runs only for an approved card, bound by its hash. Lowering a figure, or tightening its
 //   slippage bound no further than the route's default, is at once, as is pausing. Stopping, resuming as approved and removing are the person's, from
 //   the main view.
@@ -19,8 +19,8 @@
 // - Its token (`chb_…`, tokens.ts) is issued when it's handed to the bot, and each issue replaces the one before. A
 //   bot removed has its token revoked, as has one whose process the core ran and ended (stopped, given up on, or
 //   ended on its own), and one run outside whose approved folder or command changed.
-// - A Build pane can test a bot's code on paper before it's proposed: a test run is a code bot of the pane's agent named
-//   `test:<folder>`, kept in memory only, never in bots.toml, never started by the supervisor and never live. It runs
+// - A Build pane can dry-test a bot's code before it's proposed: a dry test run is a code bot of the pane's agent named
+//   `test:<folder>`, kept in memory only, never in bots.toml, never started by the supervisor and never places orders. It runs
 //   with a token of its own under figures of its own, and ends when its command does, when its Build pane closes, or
 //   after 30 minutes, whichever is first; its token is revoked then.
 import { sharedWithWords, TEST_PREFIX } from "../shared/bot-name"
@@ -35,7 +35,6 @@ import { PLAN_FIX } from "../shared/trigger-grammar"
 import { slippageProblem, underDefaultWords } from "../shared/definition-narrow"
 import { BOTS_PLAN_WORDS, routeSlippageBps, slippageOnCard } from "./bots"
 import { type BotRunState, botNameProblem, type BotsFileStore, type CodeBotEntry, commandProblem, figuresProblem, folderProblem } from "./bots-file"
-import type { Mode } from "./classify"
 import type { BotCardInput, BotRuns, BotSpec } from "./bots-tool"
 import type { Journal, JournalRow } from "./journal"
 import { usd } from "./limits"
@@ -51,7 +50,6 @@ export interface CodeRunSettings {
   agent: string
   /** The paying wallet's address, or `embedded`. */
   wallet: string
-  mode: "paper" | "live"
   folder: string
   command: string[]
   perTradeUsd: number
@@ -63,7 +61,6 @@ export interface CodeRunSettings {
 export const codeRunOf = (b: Omit<CodeBotEntry, "kind" | "name" | "state">): CodeRunSettings => ({
   agent: b.agent,
   wallet: b.wallet,
-  mode: b.mode,
   folder: b.folder,
   command: [...b.command],
   perTradeUsd: b.perTradeUsd,
@@ -101,12 +98,11 @@ export function codeWorstShort(f: Pick<CodeRunSettings, "perTradeUsd" | "maxOpen
 }
 
 /**
- * How a code bot's trades will run: on paper with no card; or live, its buys and swaps through the wallet's figures
+ * How a code bot's trades will run: its buys and swaps through the wallet's figures
  * (inside them with a receipt, over them or on a wallet that asks as a card for the person) and its sells of what it
  * bought with no card on any wallet, since the person approves them with the bot. Every trade is held to its figures.
  */
-export function codeBotRuns(run: Pick<CodeRunSettings, "mode">, pays: PayWalletInfo | undefined): BotRuns {
-  if (run.mode === "paper") return { kind: "paper", entries: "On paper: each buy and sell is a paper trade with no card, and nothing real is bought or sold.", exits: "", buys: "paper trades with no card: nothing real is bought", sells: "paper trades, on their own" }
+export function codeBotRuns(pays: PayWalletInfo | undefined): BotRuns {
   const exits = "Its sells of what it bought run without a card on any wallet: you approve them now, with the bot."
   const sells = "of what it bought, on their own, on any wallet: you approve them now"
   if (!pays) return { kind: "unknown", entries: "The wallet that pays hasn't been read yet, so how its buys run is said when it trades.", exits, buys: "said when it trades: the wallet isn't read yet", sells }
@@ -130,8 +126,6 @@ export interface CodeBotCardContext {
   sharedWith: string[]
   /** Chips toward a wallet of its own. */
   ownWallet: { label: string; line: string }[]
-  /** The saved bot's mode, for a change: paper to live is said as taking it live. */
-  wasMode?: "paper" | "live"
 }
 
 /** What a change card says of a bot the person paused or stopped: it stays so. */
@@ -139,25 +133,22 @@ export const staysWords = (state: "paused" | "stopped"): string => `it stays ${s
 
 /**
  * A code bot's card: its folder and command, its figures, how its trades will run, the way to a wallet of its own
- * where its wallet is shared or asks (a live bot), and what the person approves: the figures, not the code.
+ * where its wallet is shared or asks, and what the person approves: the figures, not the code.
  */
 export function codeBotCard(c: CodeBotCheck, ctx: CodeBotCardContext): BotCardInput {
-  const runs = codeBotRuns(c.run, ctx.pays)
-  const live = ctx.wasMode === "paper" && c.run.mode === "live"
+  const runs = codeBotRuns(ctx.pays)
   const spec: BotSpec = {
     name: c.name,
     words: `Runs ${commandShown(c.run.command)} in ${folderShown(c.run.folder)}.`,
     definition: canonicalJson(c.run),
-    mode: c.run.mode,
     runs,
     worst: `At worst ${c.run.maxOpen === 1 ? `one position of up to ${usd(c.run.perTradeUsd)} is open at a time` : `${c.run.maxOpen} positions of up to ${usd(c.run.perTradeUsd)} each are open at once: ${usd(c.run.perTradeUsd * c.run.maxOpen)} at risk`}, and its buys spend at most ${usd(c.run.perDayUsd)} a day, plus Candle's fee.`,
     parts: { buys: runs.buys ?? runs.entries, sells: runs.sells ?? runs.exits, worst: codeWorstShort(c.run), tested: CODE_BOT_HOLDS },
     code: { folder: folderShown(c.run.folder), command: commandShown(c.run.command), figures: figuresShort(c.run), holds: CODE_BOT_HOLDS },
     ...(c.replaces ? { replaces: true as const } : {}),
     ...(c.changes?.what.length || c.stays ? { changes: [...(c.changes?.what ?? []), ...(c.stays ? [staysWords(c.stays)] : [])].join("; ") } : {}),
-    ...(live ? { live: true as const } : {}),
   }
-  const steer = c.run.mode === "live" && (ctx.sharedWith.length > 0 || runs.kind === "asks")
+  const steer = ctx.sharedWith.length > 0 || runs.kind === "asks"
   const why = ctx.sharedWith.length ? `${theWallet(c.paysFrom)} is shared with ${sharedWithWords(ctx.sharedWith)}` : runs.amber
   const warning = steer ? `${why ? `${why[0]!.toUpperCase()}${why.slice(1)}. ` : ""}A wallet of its own is the better way: the bot can lose only what that wallet holds, and its figures are the bot's alone.` : undefined
   const slip = c.run.maxSlippageBps
@@ -166,7 +157,7 @@ export function codeBotCard(c: CodeBotCheck, ctx: CodeBotCardContext): BotCardIn
     name: c.name,
     spec,
     params: { action: "saveCode", name: c.name, proposal: { name: c.name, run: c.run }, proposer: c.run.agent, hash: c.hash, replace: Boolean(c.replaces) },
-    title: live ? `TAKE CODE BOT "${c.name}" LIVE` : `${c.replaces ? "CHANGE" : "NEW"} CODE BOT "${c.name}"`,
+    title: `${c.replaces ? "CHANGE" : "NEW"} CODE BOT "${c.name}"`,
     paysFrom: c.paysFrom,
     ...(warning ? { warning } : {}),
     ...(steer ? { fills: ctx.ownWallet } : {}),
@@ -181,8 +172,8 @@ export function codeBotWords(run: Pick<CodeRunSettings, "folder" | "command" | "
 
 /**
  * What changes from one code bot's settings to another's, each said short, and which of those are wider: a figure
- * raised, a looser slippage bound or one under the route's default, going live, another wallet, folder or command.
- * Lowering a figure, or tightening a bound no further than the route's default, is narrower; going to paper is a card too, as a rules bot keeps its mode.
+ * raised, a looser slippage bound or one under the route's default, another wallet, folder or command.
+ * Lowering a figure, or tightening a bound no further than the route's default, is narrower.
  */
 export function codeChanges(was: CodeRunSettings, now: CodeRunSettings, routeBps: number, walletName?: (wallet: string) => string): { what: string[]; wider: string[] } {
   const what: string[] = []
@@ -212,7 +203,6 @@ export function codeChanges(was: CodeRunSettings, now: CodeRunSettings, routeBps
     what.push(words)
     wider.push(words)
   }
-  other(now.mode !== was.mode, now.mode === "live" ? "live, from paper" : "paper, from live")
   other(now.wallet !== was.wallet, walletName ? `pays from ${walletName(now.wallet)}, from ${walletName(was.wallet)}` : "another wallet pays")
   other(now.folder !== was.folder, `the folder ${folderShown(now.folder)}, from ${folderShown(was.folder)}`)
   other(canonicalJson(now.command) !== canonicalJson(was.command), `the command ${commandShown(now.command)}, from ${commandShown(was.command)}`)
@@ -253,77 +243,34 @@ interface StateFile {
   planHeld?: boolean
 }
 
-/** What holds a code bot, and whether its sells still run while it's held. */
-export interface CodeBotHeld {
-  code: "NOT_APPROVED" | "CHANGED_OUTSIDE" | "AGENT_GONE" | "PLAN_FREE" | "PLAN_UNKNOWN"
-  words: string
-  sells: boolean
-}
+import {
+  type CodeBotHeld,
+  type CodeBotView,
+  type CodeHeldExitView,
+  type CodeTestEnded,
+  type CodeTestView,
+  TEST_AFTER_END,
+  TEST_FIGURES,
+  TEST_MS,
+  testLeftWords,
+} from "../shared/view-topics"
 
-export interface CodeBotView {
-  kind: "code"
-  name: string
-  agent: string
-  wallet: string
-  paysFrom?: string
-  mode: "paper" | "live"
-  state: BotRunState
-  /** Whether its buys and swaps run now, and whether its sells of its own do. */
-  buys: boolean
-  sells: boolean
-  held?: { code: CodeBotHeld["code"]; words: string }
-  stateWords?: string
-  byCandle?: true
-  folder: string
-  /** Its folder with the home as `~`, and its command as a line. */
-  folderShown: string
-  command: string[]
-  commandShown: string
-  perTradeUsd: number
-  perDayUsd: number
-  maxOpen: number
-  figures: string
-  maxSlippageBps?: number
-  slippageLooser?: true
-  words: string
-  version?: number
-  versions?: number
-  savedAt?: string
-  onSince?: string
-  /** What its buys and swaps spent today, or may (under way), against its day figure. */
-  usedTodayUsd?: number
-  /** Whether a token has been issued to it, and when: the bot can't connect before one is. */
-  token?: { issuedAt: string }
-  /** Whether it's connected to the core now: one that isn't shows as "not connected". */
-  connected: boolean
-  /** What it last said about itself (bot-report.ts), its newest events only: shown as "the bot says", never as figures. */
-  says?: BotReport
-  /** The controls its report offers the person, each with what a click does: at once, or a card. */
-  controls?: { id: string; label: string; how: "at once" | "card" | "same"; words: string }[]
-  /** Its open positions the core holds exits on: each with them in words, who set them, and whether one is selling. */
-  heldExits?: CodeHeldExitView[]
-  /** Its process, as the supervisor runs it: running, restarting after a crash, given up, stopped, or run outside. */
-  process?: BotProcessView
-}
-
-/** One position a code bot holds that the core holds exits on, for the Bots tab: the person may remove them. */
-export interface CodeHeldExitView {
-  position: string
-  mint: string
-  symbol?: string
-  /** The exits, in words: "Sells at +50% or at -20%." */
-  words: string
-  by: "buy" | "bot" | "person"
-  /** One of them is selling it now. */
-  selling?: true
-  /** Why its sell waits, where it does (two failed sells, the breaker, no price). */
-  waits?: string
+export {
+  type CodeBotHeld,
+  type CodeBotView,
+  type CodeHeldExitView,
+  type CodeTestEnded,
+  type CodeTestView,
+  TEST_AFTER_END,
+  TEST_FIGURES,
+  TEST_MS,
+  testLeftWords,
 }
 
 /** A code bot as the build session proposes it. */
 export interface CodeBotProposal {
   name: string
-  run: { agent: string; wallet: string; mode: "paper" | "live"; folder: string; command: string[]; perTradeUsd: number; perDayUsd: number; maxOpen: number; maxSlippageBps?: number }
+  run: { agent: string; wallet: string; folder: string; command: string[]; perTradeUsd: number; perDayUsd: number; maxOpen: number; maxSlippageBps?: number }
 }
 
 export interface CodeBotCheck {
@@ -352,7 +299,6 @@ export interface CodeBotBookDeps {
   journal: Journal
   agents(): string[]
   plan(agent: string): HaccPlan | undefined
-  mode(): Mode
   now(): number
   payWallet(agent: string, wallet: string): PayWalletInfo | undefined
   payRefusal?(agent: string, wallet: string): string | undefined
@@ -361,7 +307,7 @@ export interface CodeBotBookDeps {
   disconnect?(tokenId: string): void
   /** How long a test run lasts at most: 30 minutes, shorter in tests. */
   testMs?: number
-  /** How many positions a code bot holds open, paper and live. */
+  /** How many positions a code bot holds open. */
   openPositions?(name: string): number
   /**
    * A test run ended: each request of its that Candle never answered is let go, so none holds a later test's open
@@ -381,13 +327,7 @@ export interface CodeBotBookDeps {
 
 type From = { clientId: string; how: "view" | "agent" | "build"; agent?: string }
 
-export { isTestName, TEST_PREFIX } from "../shared/bot-name"
-/** How long a test run lasts at most. */
-export const TEST_MS = 30 * 60_000
-/** A test run's figures where the Build pane gives none: on paper, so only what the test spends on paper. */
-export const TEST_FIGURES = { perTradeUsd: 5, perDayUsd: 25, maxOpen: 3 } as const
-
-/** A paper test run, as a Build pane started it. */
+/** A dry test run, as a Build pane started it. */
 interface TestRun {
   entry: CodeBotEntry
   /** The Build pane's token it belongs to: closing the pane ends it. */
@@ -397,40 +337,10 @@ interface TestRun {
   timer: ReturnType<typeof setTimeout> | undefined
 }
 
-/** A test run, for the Build tab: what it runs, under which figures, and until when. */
-export interface CodeTestView {
-  name: string
-  agent: string
-  folder: string
-  folderShown: string
-  commandShown: string
-  figures: string
-  startedAt: string
-  endsAt: string
-  connected: boolean
-  /** What it last said about itself, as a code bot's is shown: never as figures. */
-  says?: BotReport
-  /** What happens to what it holds when it ends, in words. */
-  afterEnd: string
-}
-
-/** A test that ended: what it said as it ended, and how many paper positions it left open. */
-export interface CodeTestEnded {
-  name: string
-  agent: string
-  said: string
-  at: string
-  open?: number
-}
+export { isTestName, TEST_PREFIX } from "../shared/bot-name"
 
 /** How many ended tests the topic keeps saying. */
 const ENDED_KEPT = 3
-
-/** A test's paper positions when it ends: left open, in its agent's paper book, the test's and no bot's. */
-export const testLeftWords = (open: number, agent: string): string =>
-  `${open === 1 ? "Its paper position stays" : `Its ${open} paper positions stay`} open in ${agent}'s paper book: the test's, not counted as any bot's.`
-export const TEST_AFTER_END = (agent: string): string =>
-  `Its exits the core holds sell while it runs. When it ends, anything it still holds stays open in ${agent}'s paper book, as the test's.`
 
 /** Sells every open position of a code bot as its exits sell: set once the core's exit machinery is up. */
 export type CodeFlattener = (bot: CodeBotEntry, by: { how: "view" | "agent"; agent?: string }) => { said: string }
@@ -445,7 +355,7 @@ const hhmm = (iso: string) => {
 /** A version read back from the state file or the journal: its run settings whole, or nothing. */
 function readRun(v: unknown): CodeRunSettings | undefined {
   const r = v as Partial<CodeRunSettings> | undefined
-  if (!r || typeof r.agent !== "string" || typeof r.wallet !== "string" || (r.mode !== "paper" && r.mode !== "live")) return undefined
+  if (!r || typeof r.agent !== "string" || typeof r.wallet !== "string") return undefined
   if (folderProblem(r.folder) || commandProblem(r.command) || figuresProblem({ perTradeUsd: r.perTradeUsd, perDayUsd: r.perDayUsd, maxOpen: r.maxOpen })) return undefined
   return codeRunOf(r as CodeRunSettings)
 }
@@ -527,19 +437,19 @@ export class CodeBotBook {
     return this.tests.has(name)
   }
 
-  /** When a paper test going now started: its figures count from then, not from an earlier test of the same folder. */
+  /** When a dry test going now started. */
   testSince(name: string): number | undefined {
     const t = this.tests.get(name)
     return t ? Date.parse(t.startedAt) : undefined
   }
 
-  /** The test runs going now, as entries: their held exits run while they do, as a saved bot's. */
+  /** The test runs going now, as entries. */
   testEntries(): CodeBotEntry[] {
     return [...this.tests.values()].map((t) => t.entry)
   }
 
   /**
-   * Starts a paper test run of a bot's code for a Build pane: never in bots.toml, never supervised, never live. The
+   * Starts a dry test run of a bot's code for a Build pane: never in bots.toml, never supervised, never places orders. The
    * same folder tested again from the same pane replaces the run before. Returns its token, once.
    */
   async startTest(p: { folder: string; command: string[]; agent: string; buildTokenId: string; perTradeUsd?: number; perDayUsd?: number; maxOpen?: number }): Promise<{ name: string; token: string; endsAt: string; figures: string }> {
@@ -559,7 +469,7 @@ export class CodeBotBook {
     if (was && was.buildTokenId !== p.buildTokenId) throw refused("TEST_RUNNING", `"${name}" is running from another Build pane: it ends with that pane, or within 30 minutes. Nothing was started.`)
     if (was) await this.endTest(name, "replaced")
     const now = this.deps.now()
-    const entry: CodeBotEntry = { kind: "code", name, agent: p.agent, wallet: "embedded", mode: "paper", state: "on", folder: p.folder, command: [...p.command], ...figures }
+    const entry: CodeBotEntry = { kind: "code", name, agent: p.agent, wallet: "embedded", state: "on", folder: p.folder, command: [...p.command], ...figures }
     const ms = this.deps.testMs ?? TEST_MS
     const run: TestRun = { entry, buildTokenId: p.buildTokenId, startedAt: new Date(now).toISOString(), endsAt: now + ms, timer: undefined }
     this.tests.set(name, run)
@@ -570,14 +480,14 @@ export class CodeBotBook {
       await this.deps.tokens.revokeBot(name)
       throw refused("TEST_ENDED", "Its Build pane closed as the test started, so nothing runs.")
     }
-    await this.deps.journal.append({ type: "bot.test", mode: this.deps.mode(), kind: "code", agent: p.agent, name, what: "started", folder: p.folder, command: [...p.command], ...figures, endsAt: new Date(run.endsAt).toISOString() })
+    await this.deps.journal.append({ type: "bot.test", kind: "code", agent: p.agent, name, what: "started", folder: p.folder, command: [...p.command], ...figures, endsAt: new Date(run.endsAt).toISOString() })
     run.timer = setTimeout(() => void this.endTest(name, "timed_out").catch(() => {}), Math.max(0, run.endsAt - this.deps.now()))
     run.timer.unref?.()
     this.deps.onChange()
     return { name, token: minted.token, endsAt: new Date(run.endsAt).toISOString(), figures: figuresShort(figures) }
   }
 
-  /** Ends a test run: its token revoked and its connection ended. Its paper positions stay in the paper book, said. */
+  /** Ends a dry test run: its token revoked and its connection ended. */
   async endTest(name: string, why: "ended" | "replaced" | "pane_closed" | "timed_out" | "agent_gone"): Promise<{ name: string; said: string } | undefined> {
     const run = this.tests.get(name)
     if (!run) return undefined
@@ -585,14 +495,12 @@ export class CodeBotBook {
     if (run.timer) clearTimeout(run.timer)
     const tokenId = await this.deps.tokens.revokeBot(name)
     if (tokenId) this.deps.disconnect?.(tokenId)
-    const open = this.deps.openPositions?.(name) ?? 0
-    const left = open ? ` ${testLeftWords(open, run.entry.agent)}` : ""
     const gone = (await this.deps.letGo?.(name).catch(() => [])) ?? []
-    const unanswered = gone.length ? ` ${gone.length === 1 ? `Its ${gone[0]} had no answer yet` : `${gone.length} of its requests had no answer yet (${gone.join(", ")})`}: let go, so ${gone.length === 1 ? "it holds" : "they hold"} nothing open.` : ""
+    const unanswered = gone.length ? ` ${gone.length === 1 ? `Its ${gone[0]} had no answer yet` : `${gone.length} of its requests had no answer yet (${gone.join(", ")})`}: let go.` : ""
     const how = { ended: "its command ended", replaced: "a new test of the same folder replaced it", pane_closed: "its Build pane closed", timed_out: "30 minutes passed", agent_gone: `${run.entry.agent} isn't one of your agents now` }[why]
-    const said = `The test run "${name}" ended: ${how}.${left}${unanswered}`
-    await this.deps.journal.append({ type: "bot.test", mode: this.deps.mode(), kind: "code", agent: run.entry.agent, name, what: "ended", why, ...(open ? { open } : {}), words: said })
-    this.ended.unshift({ name, agent: run.entry.agent, buildTokenId: run.buildTokenId, said, at: new Date(this.deps.now()).toISOString(), ...(open ? { open } : {}) })
+    const said = `The dry test run "${name}" ended: ${how}.${unanswered}`
+    await this.deps.journal.append({ type: "bot.test", kind: "code", agent: run.entry.agent, name, what: "ended", why, words: said })
+    this.ended.unshift({ name, agent: run.entry.agent, buildTokenId: run.buildTokenId, said, at: new Date(this.deps.now()).toISOString() })
     this.ended.splice(ENDED_KEPT)
     this.deps.onChange()
     return { name, said }
@@ -624,7 +532,7 @@ export class CodeBotBook {
       startedAt: t.startedAt,
       endsAt: new Date(t.endsAt).toISOString(),
       connected: this.deps.connected?.(t.entry.name) ?? false,
-      afterEnd: TEST_AFTER_END(t.entry.agent),
+      afterEnd: TEST_AFTER_END(),
     }))
   }
 
@@ -723,7 +631,6 @@ export class CodeBotBook {
       agent: b.agent,
       wallet: b.wallet,
       ...(pays ? { paysFrom: pays.name } : {}),
-      mode: b.mode,
       state,
       buys: r.buys,
       sells: r.sells,
@@ -776,7 +683,6 @@ export class CodeBotBook {
     // Where the folder really is, links resolved: checked here at proposal, again at approval (save) and at every start.
     const place = this.deps.folderPlace?.(p.run.folder)
     if (place) throw refused("INVALID_CODE_BOT", `${place}. Nothing was proposed.`)
-    if (p.run.mode !== "paper" && p.run.mode !== "live") throw refused("INVALID_MODE", 'A bot runs on "paper" or "live".')
     const bps = p.run.maxSlippageBps
     // A bound the bot already runs at stands as it was approved; a new one has a floor.
     const slipProblem = bps !== undefined && bps !== this.entry(p.name)?.maxSlippageBps ? slippageProblem(bps) : undefined
@@ -833,7 +739,6 @@ export class CodeBotBook {
     this.persist()
     await this.deps.journal.append({
       type: was ? "bot.changed" : "bot.saved",
-      mode: this.deps.mode(),
       kind: "code",
       agent: c.run.agent,
       name: c.name,
@@ -891,7 +796,6 @@ export class CodeBotBook {
     this.persist()
     await this.deps.journal.append({
       type: "bot.changed",
-      mode: this.deps.mode(),
       kind: "code",
       agent: b.agent,
       name,
@@ -945,7 +849,7 @@ export class CodeBotBook {
     s!.by = { how: "view", clientId: from.clientId, at }
     s!.onSince = at
     this.persist()
-    await this.deps.journal.append({ type: "bot.resumed", mode: this.deps.mode(), kind: "code", agent: b.agent, name, by: from.clientId, how: "view" })
+    await this.deps.journal.append({ type: "bot.resumed", kind: "code", agent: b.agent, name, by: from.clientId, how: "view" })
     this.deps.onChange()
     return { name, state: "on", said: `"${name}" is on again, as it was approved.` }
   }
@@ -972,7 +876,6 @@ export class CodeBotBook {
     const w = this.deps.file.write({ [b.name]: { ...b, state: to } })
     await this.deps.journal.append({
       type: to === "paused" ? "bot.paused" : "bot.stopped",
-      mode: this.deps.mode(),
       kind: "code",
       agent: b.agent,
       name: b.name,
@@ -1006,7 +909,7 @@ export class CodeBotBook {
     delete this.state.bots[name]
     this.persist()
     const w = b ? this.deps.file.write({ [name]: undefined }) : ({ ok: true } as const)
-    await this.deps.journal.append({ type: "bot.removed", mode: this.deps.mode(), kind: "code", ...(b ? { agent: b.agent } : {}), name, positions, by: from.clientId, ...(!w.ok ? { fileProblem: w.message } : {}) })
+    await this.deps.journal.append({ type: "bot.removed", kind: "code", ...(b ? { agent: b.agent } : {}), name, positions, by: from.clientId, ...(!w.ok ? { fileProblem: w.message } : {}) })
     this.deps.onChange()
     const left = positions === "leave" ? " Any positions it held are left in the wallet, for you." : sold
     return { name, said: w.ok ? `"${name}" is removed: its token no longer connects.${left}` : `"${name}" won't trade again: its token no longer connects. It stays in bots.toml until its problem is fixed: ${w.message}${left}` }
@@ -1023,7 +926,7 @@ export class CodeBotBook {
     const was = this.deps.tokens.botToken(name)
     const minted = await this.deps.tokens.mintBot(name, b.agent)
     if (was) this.deps.disconnect?.(was.tokenId)
-    await this.deps.journal.append({ type: "bot.token", mode: this.deps.mode(), kind: "code", agent: b.agent, name, tokenId: minted.tokenId, what: was ? "renewed" : "issued", why })
+    await this.deps.journal.append({ type: "bot.token", kind: "code", agent: b.agent, name, tokenId: minted.tokenId, what: was ? "renewed" : "issued", why })
     this.deps.onChange()
     return { token: minted.token, tokenId: minted.tokenId }
   }
@@ -1037,7 +940,7 @@ export class CodeBotBook {
     const tokenId = await this.deps.tokens.revokeBot(name)
     if (!tokenId) return false
     this.deps.disconnect?.(tokenId)
-    await this.deps.journal.append({ type: "bot.token", mode: this.deps.mode(), kind: "code", name, tokenId, what: "revoked", why })
+    await this.deps.journal.append({ type: "bot.token", kind: "code", name, tokenId, what: "revoked", why })
     if (why !== "removed") this.deps.onChange()
     return true
   }
@@ -1059,7 +962,6 @@ export class CodeBotBook {
     if (names.length) {
       await this.deps.journal.append({
         type: held ? "bot.held" : "bot.released",
-        mode: this.deps.mode(),
         kind: "code",
         names,
         reason: "plan",

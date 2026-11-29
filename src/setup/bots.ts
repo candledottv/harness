@@ -38,7 +38,7 @@ function codeLines(c: CodeBotView): string[] {
   const state = c.state === "on" ? (c.buys ? "on" : "on, buys held") : c.state
   const proc = c.process ? c.process.words : "its process isn't run by this core"
   return [
-    `  ${c.name}  code · ${c.agent} · ${c.mode} · ${state} · ${c.connected ? "connected" : "not connected"}`,
+    `  ${c.name}  code · ${c.agent} · ${state} · ${c.connected ? "connected" : "not connected"}`,
     `      ${c.commandShown} in ${c.folderShown} · ${c.figures}`,
     `      ${proc}${c.process?.warning ? ` · ${c.process.warning}` : ""}`,
     ...(c.held ? [`      ${c.held.words}`] : []),
@@ -94,7 +94,7 @@ export async function botsCommand(args: string[], io: OutsideIo, d: OutsideDeps)
       const lines: string[] = []
       if (t.gate) lines.push(t.gate.words)
       for (const c of t.code ?? []) lines.push(...codeLines(c))
-      for (const b of t.bots) lines.push(`  ${b.name}  rules · ${b.agent} · ${b.mode} · ${b.state}`)
+      for (const b of t.bots) lines.push(`  ${b.name}  rules · ${b.agent} · ${b.state}`)
       io.out(lines.length ? `${lines.join("\n")}\n` : "No bots yet. A code bot is made from the Build tab; a rules bot by asking the agent.\n")
       return EXIT.done
     }

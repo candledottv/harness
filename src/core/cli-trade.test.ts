@@ -14,7 +14,6 @@ import { type Payable, resolvePayer, type TeeWallet } from "./agent-wallets"
 import { BASE_ASSETS } from "./assets"
 import type { CliResult } from "./candle-cli"
 import { type Card, CardBook, type CardBookDeps, hashCard } from "./cards"
-import type { Mode } from "./classify"
 import { CliTrades, HIDE_NEEDS_NEWER_CLI, isHideUnknown, mapCliTrade, PRE_BUILD_CODES, swapJobState, teeSwapArgs, weiAsEth } from "./cli-trade"
 import { Operations } from "./execute"
 import { readFill } from "./fill"
@@ -80,7 +79,6 @@ async function cardSetup(opts: { tee?: Record<string, TeeWallet[]>; embedded?: R
   })
   const all = Object.values(tee).flat()
   const spend = new DaySpend()
-  let mode: Mode = "live"
   let paused = false
   const holdingsRead: string[] = []
   const quotes: string[] = []
@@ -88,7 +86,6 @@ async function cardSetup(opts: { tee?: Record<string, TeeWallet[]>; embedded?: R
     journal,
     account: "acct_fake",
     now: () => now,
-    mode: () => mode,
     agents: () => ["momentum", "swing"],
     keyPrefix: (agent) => `${agent.slice(0, 4)}Ab3d`,
     status: { get: (agent) => statusOf(agent) },
@@ -122,7 +119,7 @@ async function cardSetup(opts: { tee?: Record<string, TeeWallet[]>; embedded?: R
   books.push(book)
   const propose = (args: Record<string, unknown>, tool = "candle_trade", client = HARNESS) =>
     book.propose({ client, agent: client.agent, tool, args, params: args, kind: tool === "candle_swap" ? "swap" : "trade", idKey: tool === "candle_swap" ? "clientSwapId" : "clientTradeId" })
-  return { book, journal, spend, holdingsRead, quotes, propose, setMode: (m: Mode) => (mode = m), setPaused: (p: boolean) => (paused = p), tick: (ms: number) => (now += ms) }
+  return { book, journal, spend, holdingsRead, quotes, propose, setPaused: (p: boolean) => (paused = p), tick: (ms: number) => (now += ms) }
 }
 
 async function refusal(p: Promise<unknown>): Promise<{ code: string; message: string; details?: Record<string, unknown> }> {
@@ -213,7 +210,7 @@ describe("a TEE card's argv", () => {
 })
 
 describe("the hash binds what runs", () => {
-  test("changing the argv, the wallet, the agent or the mode after proposal refuses the press", async () => {
+  test("changing the argv, the wallet or the agent after proposal refuses the press", async () => {
     const changes: [string, (c: Card) => void][] = [
       ["argv", (c) => ((c.params as { argv: string[] }).argv[4] = "4")],
       ["wallet", (c) => (c.wallet = TEE_B)],
@@ -225,17 +222,13 @@ describe("the hash binds what runs", () => {
       change(card)
       expect(`${what}: ${(await refusal(s.book.approve("v1", card.cardId, card.cardHash))).code}`).toBe(`${what}: CARD_CHANGED`)
     }
-    const s = await cardSetup()
-    const card = await s.propose({ mint: MOON, side: "buy", amount: "0.04", wallet: "tee-one" })
-    s.setMode("paper")
-    expect((await refusal(s.book.approve("v1", card.cardId, card.cardHash))).code).toBe("CARD_CHANGED")
   })
 
   test("a label never reaches the argv or the hash: the same wallet by label or address is the same card", async () => {
     const s = await cardSetup()
     const byLabel = await s.propose({ mint: MOON, side: "buy", amount: "0.04", wallet: "tee-one" })
     expect(argvOf(byLabel).join(" ")).not.toContain("tee-one")
-    const recomputed = hashCard({ kind: "trade", tool: "candle_trade", params: byLabel.params, opId: byLabel.opId, account: "acct_fake", agent: "momentum", wallet: TEE_A, mode: "live", route: "cli" })
+    const recomputed = hashCard({ kind: "trade", tool: "candle_trade", params: byLabel.params, opId: byLabel.opId, account: "acct_fake", agent: "momentum", wallet: TEE_A, route: "cli" })
     expect(recomputed).toBe(byLabel.cardHash)
     expect(JSON.stringify(s.journal.rows().find((r) => r.type === "card.created")!.params)).not.toContain("tee-one")
   })
@@ -258,14 +251,6 @@ describe("refused when proposed, nothing sent", () => {
     expect((await refusal(inactive.propose({ mint: MOON, side: "buy", amount: "0.04", wallet: "tee-one" }))).code).toBe("TEE_WALLET_INACTIVE")
     const hood = await cardSetup({ tee: { momentum: [HOOD_TEE] } })
     expect((await refusal(hood.propose({ mint: MOON, side: "buy", amount: "0.04", wallet: "hood-tee" }))).code).toBe("WRONG_CHAIN")
-  })
-
-  test("paper mode, whatever the agent's paper says", async () => {
-    const s = await cardSetup()
-    s.setMode("paper")
-    const r = await refusal(s.propose({ mint: MOON, side: "buy", amount: "0.04", wallet: "tee-one" }))
-    expect(r).toMatchObject({ code: "NO_PAPER_TEE" })
-    expect(r.message).toContain("no paper form")
   })
 
   test("a TEE buy or swap while paused; a TEE sell still proposes", async () => {
@@ -788,7 +773,6 @@ describe("the kill switch and the session block", () => {
     dirs.push(dir)
     const kill = await KillSwitch.open({
       journal: s.journal,
-      mode: () => "live",
       statePath: join(dir, "kill.json"),
       now: () => T0,
       agents: () => ["momentum"],

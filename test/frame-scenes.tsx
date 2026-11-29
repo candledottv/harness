@@ -19,6 +19,8 @@ import type { StatusView, ViewCard } from "../src/view/store"
 import { type PnlVariant, pnlScene, pnlSeriesScene } from "./pnl-scene"
 import { type ResearchVariant, researchScene, YOUNG_MINT, YOUNG_SYMBOL, youngMarket } from "./research-scene"
 import { journalScenePage, journalSceneRows } from "./journal-scene"
+import { botsFolderPath, writeBotsFolder } from "../src/build/folder"
+import { readBuildFolder } from "../src/core/workspace-store"
 
 export const CLOCK = 1_800_000_000_000
 /** How far a scene's clock has moved past CLOCK: a test that needs time to pass moves it, and each scene starts at 0. */
@@ -76,6 +78,18 @@ export class SceneSession implements Session {
     // A code bot's log, as the supervisor keeps it: its own lines, its stderr, and the Candle Harness's own.
     if (method === "bots.logs") return { lines: botLogScene(CLOCK), file: `/srv/state/bots/${String(params.name)}.log` } as T
     if (method === "pnl.series") return { points: this.pnlSamples === "none" ? [] : pnlSeriesScene(CLOCK, Math.max(Number(params.from), this.pnlSamplesFrom), Number(params.points) || 120, { change: this.pnlChange }) } as T
+    if (method === "workspace.get") {
+      return {
+        ...(typeof params.buildFolder === "string" ? { buildFolder: await readBuildFolder(params.buildFolder) } : {}),
+      } as T
+    }
+    if (method === "workspace.save") {
+      if (typeof params.writeBuildFolder === "string") {
+        const written = await writeBotsFolder(botsFolderPath(params.writeBuildFolder))
+        return { ok: true, written } as T
+      }
+      return { ok: true } as T
+    }
     return {} as T
   }
   /** The Build pane's folder and harness, as the core keeps them: a fresh install's until the first open. */
@@ -120,7 +134,7 @@ export function botLogScene(clock: number): string[] {
     `${t(25)} out  signal: 4 wallets bought BONKY, mcap $188K`,
     `${t(25)} out  buy $2.00 of BONKY asked, exits -30% / +80% / 24h`,
     `${t(16)} out  skipped MOONX: spread 9.4%`,
-    `${t(9)} err  warn: Hacc read slow (2.3 s), retrying`,
+    `${t(9)} err  warn: Candle Intelligence read slow (2.3 s), retrying`,
     `${t(1)} out  report: ok · watching 38 tokens`,
   ]
 }
@@ -131,7 +145,6 @@ export const status: StatusView = {
     { name: "agent-b", candle: "ready", spentTodayUsd: 0, limits: { perTradeUsd: 10, perDayUsd: 50 } },
   ],
   activeAgent: "agent-a",
-  mode: "live",
   paused: false,
   exposureUsd: 412.5,
   // The P&L window's figure: Candle's, over the last 24 hours.
@@ -236,7 +249,7 @@ const signalRows = Array.from({ length: 30 }, (_, i) => {
 })
 /** The scene's tape, for a Signals tab test to filter as the core would. */
 export const SIGNAL_ROWS = signalRows
-const gap = { kind: "gap", id: "g1", created_at: new Date(CLOCK - 12 * 47_000 - 1_000).toISOString(), from: new Date(CLOCK - 14 * 60_000).toISOString(), to: new Date(CLOCK - 11 * 60_000).toISOString(), words: "Hacc's tape didn't answer" }
+const gap = { kind: "gap", id: "g1", created_at: new Date(CLOCK - 12 * 47_000 - 1_000).toISOString(), from: new Date(CLOCK - 14 * 60_000).toISOString(), to: new Date(CLOCK - 11 * 60_000).toISOString(), words: "Candle Intelligence didn't answer" }
 const signals = { state: "open", rows: [...signalRows.slice(0, 18), gap, ...signalRows.slice(18)] }
 const hacc = { enabled: true, agents: { "agent-a": { plan: "max", key: "ok" }, "agent-b": { plan: "max", key: "ok" } }, stream: { state: "open", mine: { state: "closed" } } }
 
@@ -277,7 +290,6 @@ const portfolio: PortfolioView = {
     { address: TEE, chain: "solana", kind: "tee", label: "tee-one", agents: ["agent-a"], active: true, nativeSymbol: "SOL", native: { amount: 0.5, usd: 75 }, tokens: [{ mint: pad("Trend0"), symbol: "ORBIT", amount: 18, usd: 4.1, buyers: ["agent-a"] }] },
   ],
   readOnly: [],
-  paper: {},
   deposit: EMBEDDED,
 }
 
@@ -298,7 +310,7 @@ const ACTIVITY: [string | undefined, string, "info" | "good" | "bad" | "warn"][]
   ["agent-b", "agent-b proposed BUY 0.05 SOL → LUMEN", "info"],
   ["agent-b", "you rejected BUY 0.05 SOL → LUMEN", "warn"],
   ["agent-b", "over agent-b's $10 per trade: BUY 0.1 SOL → LUMEN", "bad"],
-  ["agent-a", "agent-a followed a wallet on Hacc", "info"],
+  ["agent-a", "agent-a followed a wallet on Candle Intelligence", "info"],
   ["agent-a", "filled SELL 50% QUILL · 0.21 SOL", "good"],
   ["agent-b", "filled BUY 0.04 SOL → LUMEN", "good"],
 ]
@@ -318,7 +330,7 @@ export const card: ViewCard = {
   expiresAt: new Date(CLOCK + 50_000).toISOString(),
   side: "buy",
   params: { mint: MINT, side: "buy", amount: "0.1" },
-  display: { title: "BUY 0.1 SOL (≈$15.00) → JUPF", headline: "BUY 0.1 SOL of JUPF", agent: "agent-a", wallet: EMBEDDED, mode: "live", expiresAt: new Date(CLOCK + 50_000).toISOString(), mint: MINT, mintLabel: "JUPF", price: "JUPF $0.4249", why: "volume up 3× on the hour, holders rising", paysFrom: "pays from embedded" },
+  display: { title: "BUY 0.1 SOL (≈$15.00) → JUPF", headline: "BUY 0.1 SOL of JUPF", agent: "agent-a", wallet: EMBEDDED, expiresAt: new Date(CLOCK + 50_000).toISOString(), mint: MINT, mintLabel: "JUPF", price: "JUPF $0.4249", why: "volume up 3× on the hour, holders rising", paysFrom: "pays from embedded" },
 }
 
 /** Each agent's engine, as the core sends it: the agent pane's border shows `engine · model ▾`. */
@@ -369,7 +381,6 @@ export type SceneName = "followed" | "trending" | "fresh"
 const freshStatus: StatusView = {
   agents: [{ name: "agent-a", candle: "ready", spentTodayUsd: 0, limits: { perTradeUsd: 25, perDayUsd: 100 } }],
   activeAgent: "agent-a",
-  mode: "paper",
   paused: false,
   exposureUsd: 0,
   pnl: { usd: null, label: "24h", from: null, short: false },
@@ -384,7 +395,6 @@ const freshPortfolio: PortfolioView = {
   readAt: CLOCK - 3_000,
   wallets: [{ address: EMBEDDED, chain: "solana", kind: "embedded", agents: ["agent-a"], nativeSymbol: "SOL", native: { amount: 0, usd: 0 }, tokens: [] }],
   readOnly: [],
-  paper: {},
   deposit: EMBEDDED,
 }
 export const freshHacc = { enabled: true, agents: { "agent-a": { plan: "free", key: "ok" } }, stream: { state: "open", mine: { state: "closed" } } }
@@ -396,7 +406,6 @@ export const freshPnl = {
   wallets: [],
   trades: [],
   swaps: [],
-  paper: {},
   samplesFrom: null,
 }
 
@@ -422,22 +431,22 @@ export async function settleJournal(setup: { renderOnce(): Promise<void> }, ms =
 }
 
 /** The tabs a scene can be drawn on, by their place on a fresh install's tab bar. */
-const TAB_AT = { trade: 0, cockpit: 1, trending: 2, signals: 3, pnl: 4, research: 5, journal: 6, perps: 7, bots: 8, build: 9 } as const
+const TAB_AT = { research: 0, build: 1, live: 2, trade: 2, cockpit: 3, trending: 4, signals: 5, pnl: 6, journal: 7, perps: 8, bots: 9 } as const
 
 /** Each scene's tab by its name on the tab bar. */
-const TAB_NAMES: Record<keyof typeof TAB_AT, string> = { trade: "Trade", cockpit: "Cockpit", trending: "Trending", signals: "Signals", pnl: "P&L", research: "Research", journal: "Journal", perps: "Perps", bots: "Bots", build: "Build" }
+const TAB_NAMES: Record<keyof typeof TAB_AT, string> = { research: "Research", build: "Build", live: "Live", trade: "Live", cockpit: "Cockpit", trending: "Trending", signals: "Signals", pnl: "P&L", journal: "Journal", perps: "Perps", bots: "Bots" }
 
 /**
  * The tabs as a person sees them: a fresh install's five, plus the scene's own tab ticked on where a fresh install
  * has it off (Trending, Signals, P&L, the Journal and Perps are a tick away in settings ▾).
  */
-export function tabsShowing(...names: string[]): LayoutStore {
+export function tabsShowing(...names: string[]) {
   const tabs = KNOWN_TABS.filter((k) => k.shown || names.includes(k.tab.name)).map((k) => k.tab)
   return memoryStore(layoutsText({ tabs, own: [] }))
 }
 
 /** Every known tab shown, for a test that walks across them. */
-export const everyTab = (): LayoutStore => memoryStore(layoutsText({ tabs: KNOWN_TABS.map((k) => k.tab), own: [] }))
+export const everyTab = () => memoryStore(layoutsText({ tabs: KNOWN_TABS.map((k) => k.tab), own: [] }))
 
 /**
  * The Signals tab's choice and what the core sent for it: a filter whose rows the tape
@@ -469,8 +478,8 @@ export async function drawScene(scene: SceneName, width: number, height: number,
   if (extra.journal === "empty" || fresh) session.journalEmpty = true
   if (extra.pnl === "fresh" || fresh) session.pnlSamples = "none"
   const store = layouts ?? (KNOWN_TABS.some((k) => !k.shown && k.tab.name === TAB_NAMES[tab]) ? tabsShowing(TAB_NAMES[tab]) : undefined)
-  const shownAt = parseLayouts(store?.read() ?? "", "layouts.toml").tabs.findIndex((t) => t.name === TAB_NAMES[tab])
-  const tabIndex = shownAt >= 0 ? shownAt : TAB_AT[tab]
+  const shownAt = parseLayouts(store?.read() ?? "", "layouts.toml").tabs.findIndex((t) => t.name === TAB_NAMES[tab] || (tab === "trade" && t.name === "Trade"))
+  const tabIndex = shownAt >= 0 ? shownAt : layouts ? 0 : TAB_AT[tab]
   const setup = await testRender(<App session={session} onQuit={() => {}} now={() => CLOCK + moved} tickMs={0} {...(store ? { layouts: store } : {})} {...(extra.themes ? { themes: extra.themes } : {})} {...(extra.onPaste ? { onPaste: extra.onPaste } : {})} {...(extra.spawnBuild ? { spawnBuild: extra.spawnBuild } : {})} {...(extra.spawnPane ? { spawnPane: extra.spawnPane } : {})} />, { width, height, exitOnCtrlC: false })
   const push = async (topic: string, data: unknown, snapshot = false) => {
     await act(async () => session.push(topic, data, snapshot))
@@ -516,7 +525,7 @@ export async function drawScene(scene: SceneName, width: number, height: number,
     await push("pnl", pnl, true)
     // The status bar's figure is the same window's, as the core sends both.
     const figure = { usd: pnl.figure.usd, label: pnl.figure.label, from: pnl.figure.from, short: pnl.figure.short }
-    await push("status", { ...status, pnl: figure, ...(extra.pnl === "paper" ? { mode: "paper" } : {}) }, true)
+    await push("status", { ...status, pnl: figure }, true)
   }
   // Research: the linked token in depth, JUPF from the recorded JUP, or a token minutes old.
   if (extra.research) {
@@ -529,11 +538,22 @@ export async function drawScene(scene: SceneName, width: number, height: number,
     await push("agent", { agent: "agent-a", turnId: "t2", type: "started", user: "and the perps?" })
     await push("agent", { agent: "agent-a", turnId: "t2", type: "text", delta: extra.streaming })
   }
-  if (tab !== "trade") {
-    // Up to the tab bar, along to the tab, and down to its agent pane: where a press of its digit would leave it.
-    // The Build tab's first open takes the keys itself as it shows.
-    for (const arrow of ["up", ...Array.from({ length: tabIndex }, () => "right" as const), ...(tab === "build" ? [] : ["down" as const])] as const) {
-      await act(async () => setup.mockInput.pressArrow(arrow))
+  if (tabIndex !== 0) {
+    // Up to the tab bar, jump to the tab (via digit where 1-9, so Build's first open isn't stepped through),
+    // and down to its agent pane. The Build tab's first open takes the keys itself as it shows.
+    await act(async () => setup.mockInput.pressArrow("up"))
+    await setup.renderOnce()
+    if (tabIndex < 9) {
+      await act(async () => setup.mockInput.pressKey(String(tabIndex + 1)))
+      await setup.renderOnce()
+    } else {
+      for (let i = 0; i < tabIndex; i++) {
+        await act(async () => setup.mockInput.pressArrow("right"))
+        await setup.renderOnce()
+      }
+    }
+    if (tab !== "build") {
+      await act(async () => setup.mockInput.pressArrow("down"))
       await setup.renderOnce()
     }
   }

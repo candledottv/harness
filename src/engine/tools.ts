@@ -24,16 +24,29 @@ import type { EngineCapabilities } from "./engine"
 export const RESEARCH_NAMES = ["web_search", "web_fetch", "read", "write"] as const
 export type ResearchName = (typeof RESEARCH_NAMES)[number]
 
-export type ShellSetting = "off" | "everything" | readonly string[]
+import {
+  RUN_EXAMPLE,
+  runOn,
+  type RunSetting,
+  runWords,
+  SHELL_ON_NOTE,
+  shellFor,
+  type ShellSetting,
+  type ToolSettings,
+} from "../shared/engines"
 
-export interface ToolSettings {
-  shell: ShellSetting
-  /** research_run's programs (core/research-run.ts): off unless a list is set. */
-  run?: RunSetting
-  /** When set, only these are offered. */
-  allow?: readonly string[]
-  deny: readonly string[]
+export {
+  RUN_EXAMPLE,
+  runOn,
+  type RunSetting,
+  runWords,
+  SHELL_ON_NOTE,
+  shellFor,
+  type ShellSetting,
+  type ToolSettings,
 }
+
+export type { EngineCapabilities }
 
 export const DEFAULT_TOOLS: ToolSettings = { shell: "off", deny: [] }
 
@@ -86,11 +99,7 @@ export function toolAllowed(t: ToolSettings, name: string): boolean {
   return !as.some((n) => t.deny.some((p) => fits(p, n)))
 }
 
-/** The shell a turn on an engine gets: a list where the engine can't hold one is off. */
-export function shellFor(t: ToolSettings, caps: Pick<EngineCapabilities, "shellList">): ShellSetting {
-  if (Array.isArray(t.shell) && !caps.shellList) return "off"
-  return t.shell
-}
+
 
 export const shellOn = (s: ShellSetting): boolean => s !== "off"
 
@@ -140,15 +149,7 @@ export function researchCan(caps: Pick<EngineCapabilities, "webSearch" | "webFet
 /** The setting in words: "off", "everything", or "ls, cat". */
 export const shellWords = (s: ShellSetting): string => (s === "off" || s === "everything" ? s : s.join(", "))
 
-/** What the picker and the doctor say when the shell is on. */
-export const SHELL_ON_NOTE = "reads aren't held to the research folder, and cards and limits don't cover what the shell runs"
-
 // The code runner's setting (core/research-run.ts runs it).
-
-export type RunSetting = "off" | readonly string[]
-
-/** The documented example, and what turning the runner on from the picker or the palette writes. */
-export const RUN_EXAMPLE: readonly string[] = ["python3", "bun", "node"]
 
 /** A program on the list: a plain name found on the PATH, or an absolute path. */
 const PROGRAM = /^([A-Za-z0-9._+-]{1,64}|\/[^\0,]{1,1024})$/
@@ -158,8 +159,3 @@ export function runEntryFault(entry: unknown): string | undefined {
   if (typeof entry !== "string" || !PROGRAM.test(entry)) return `${JSON.stringify(entry)} isn't a program: use its name, such as "python3", or its full path`
   return undefined
 }
-
-export const runOn = (s: RunSetting | undefined): s is readonly string[] => Array.isArray(s) && s.length > 0
-
-/** The setting in words: "off", or "python3, bun, node". */
-export const runWords = (s: RunSetting | undefined): string => (runOn(s) ? s.join(", ") : "off")

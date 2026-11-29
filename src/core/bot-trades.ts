@@ -16,7 +16,7 @@ import { randomBytes } from "node:crypto"
 import { refused } from "../shared/rpc"
 import { RouteWaits, TradePace } from "./breaker"
 import type { Card } from "./cards"
-import { classify, type Mode, normaliseForMode } from "./classify"
+import { classify, normaliseTradeArgs } from "./classify"
 import { FAILED_SELLS_HOLD, FailedSells } from "./failed-sells"
 import type { JournalRow } from "./journal"
 import type { Side } from "./limits"
@@ -31,19 +31,17 @@ export interface BotRun {
   kind?: "rules" | "code"
   name: string
   agent: string
-  /** Paper or live, approved on its card: its trades go so whatever the Candle Harness's mode is. */
-  mode: "paper" | "live"
   /** The slippage bound approved on its card, where it has one. */
   slippageBps?: number
 }
 
-/** What one trade of a bot is: an entry or an exit, and what it's about. Never its mode or slippage. */
+/** What one trade of a bot is: an entry or an exit, and what it's about. Never its wallet or slippage. */
 export type BotAct = Pick<BotOrigin, "act" | "position" | "signal" | "reason" | "outside" | "request" | "partial" | "sellsRaw">
 
 /** A code bot's request id: one per trade it asks for, journalled before the trade is proposed. */
 export const botRequestId = (): string => `req_${randomBytes(9).toString("base64url")}`
 
-/** The core's own client for one trade of a bot: its mode and slippage from its run settings, nothing else. */
+/** The core's own client for one trade of a bot: its slippage from its run settings, nothing else. */
 export function botClient(run: BotRun, act: BotAct): FaceClient {
   const bot: BotOrigin = {
     name: run.name,
@@ -52,7 +50,6 @@ export function botClient(run: BotRun, act: BotAct): FaceClient {
     ...(act.signal !== undefined ? { signal: act.signal } : {}),
     ...(act.reason !== undefined ? { reason: act.reason } : {}),
     ...(act.outside !== undefined ? { outside: act.outside } : {}),
-    mode: run.mode,
     ...(run.slippageBps !== undefined ? { slippageBps: run.slippageBps } : {}),
     ...(run.kind === "code" ? { kind: "code" as const } : {}),
     ...(act.request !== undefined ? { request: act.request } : {}),
@@ -112,8 +109,6 @@ export class BotTrades {
     this.failedSells.note(row)
     this.pace.note(row)
     this.routes.note(row)
-    // Paper runs Candle's breaker too: a paper trade it refused for a stopped key pauses the key's bots as a live one does.
-    if (row.type === "paper.call" && row.isError === true && typeof row.agent === "string" && /RISK_LIMIT_REACHED/.test(String(row.answer ?? ""))) void this.deps.pauseKeyBots(row.agent).catch(() => {})
   }
 
   /** An operation's outcome: Candle stopping the key pauses every bot on it, so none enters when the owner resumes it. */
@@ -183,21 +178,18 @@ export class BotTrades {
   }
 
   /**
-   * A bot's trade, as its own, by its own client, in its own mode: a paper trade, or a card proposed and run through
+   * A bot's trade, as its own, by its own client: a card proposed and run through
    * its wallet's figures (a buy or swap) or its own exit rule (a sell of its own), never typed-instant. Answers as
-   * `cards.propose` does (with `instant` where it ran with no card), or `{ paper }`. A refusal before anything reached
+   * `cards.propose` does (with `instant` where it ran with no card). A refusal before anything reached
    * Candle throws, and an exit's card it left open is withdrawn, so nobody is asked to press it. `check` sees the card
    * as proposed (valued) before it can run: a refusal it names withdraws the card, and nothing is sent.
    */
-  async send(trade: { tool: string; args: Record<string, unknown> }, given: FaceClient, botMode: Mode, reason: string, check?: (card: Card) => { code: string; words: string } | undefined): Promise<unknown> {
-    // The bot's own mode, whatever the Candle Harness's: the face and the card desk read it from the client's bot.
-    const client: FaceClient = { ...given, ...(given.bot ? { bot: { ...given.bot, mode: botMode } } : {}) }
-    const verdict = classify(trade.tool, trade.args, botMode)
+  async send(trade: { tool: string; args: Record<string, unknown> }, client: FaceClient, reason: string, check?: (card: Card) => { code: string; words: string } | undefined): Promise<unknown> {
+    const verdict = classify(trade.tool, trade.args)
     if (verdict.class === "refused") throw refused(verdict.code, verdict.reason)
-    if (verdict.class === "paper") return { paper: await this.deps.face().call(client, trade.tool, trade.args) }
     if (verdict.class !== "card") throw refused("NOT_A_CARD", "A bot only buys and sells.")
     const cards = this.deps.cards()
-    const card = await cards.propose({ client, agent: client.agent, tool: trade.tool, args: trade.args, params: normaliseForMode(trade.tool, trade.args, botMode), kind: verdict.kind, idKey: verdict.idKey, reason })
+    const card = await cards.propose({ client, agent: client.agent, tool: trade.tool, args: trade.args, params: normaliseTradeArgs(trade.tool, trade.args), kind: verdict.kind, idKey: verdict.idKey, reason })
     const proposed = cards.get(card.cardId)
     const no = check ? (proposed ? check(proposed) : { code: "CARD_GONE", words: "Its card closed before it could be checked, so nothing was sent." }) : undefined
     if (no) {

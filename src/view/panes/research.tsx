@@ -8,8 +8,7 @@
 //   - Mentions: posts on X by the accounts Hacc follows, newest first, each author and age, the text as data.
 // Every string arrives cleaned by the core. ctrl-t's questions are the Candle Harness's own words (ask.ts): never a
 // label, a handle or a post's text.
-import type { CandleCheck, HaccFacts, Mentions, Part, ResearchPart, ResearchView, TraderRow } from "../../core/research-reads"
-import type { SignalRow } from "../../core/signal-stream"
+import type { CandleCheck, HaccFacts, Mentions, Part, ResearchPart, ResearchView, SignalRow, TraderRow } from "../../shared/view-topics"
 import type { PaneId } from "../../shared/panes"
 import { askSymbol } from "../ask"
 import { compactNumber, compactUsd, shortAddress, wrap } from "../format"
@@ -55,11 +54,11 @@ const say = (text: string, width: number, fg: string = C.dim): Line[] => wrap(te
 function noToken(id: ResearchPane, width: number): Line[] {
   const what: Record<ResearchPane, string> = {
     check: "The linked token's whole check shows here: its flags, mint, sell probe, holders, dev wallet, liquidity and age.",
-    traders: "Hacc's top traders on the linked token show here, with their P&L.",
-    "token-signals": "Hacc's signals on the linked token show here.",
-    mentions: "Posts about the linked token on X, by the accounts Hacc follows, show here.",
+    traders: "Candle Intelligence's top traders on the linked token show here, with their P&L.",
+    "token-signals": "Candle Intelligence's signals on the linked token show here.",
+    mentions: "Posts about the linked token on X, by accounts Candle Intelligence follows, show here.",
   }
-  return [...say(what[id], width), line(""), ...say("Pick a token in any list, or ask the agent about one.", width)]
+  return [...say(what[id], width), line(""), ...say("Pick a token in any list, or ask Quant about one.", width)]
 }
 
 /**
@@ -69,7 +68,7 @@ function noToken(id: ResearchPane, width: number): Line[] {
 function partState<T>(part: Part<T> | undefined, reading: string, width: number): Line[] | undefined {
   if (!part || (part.at === null && !part.cant)) return say(reading, width)
   if (part.cant) return say(part.cant, width)
-  if (part.data === null) return say(`${sentence(part.failed?.words ?? "Hacc didn't answer")} It's read again within a minute.`, width, C.look)
+  if (part.data === null) return say(`${sentence(part.failed?.words ?? "Candle Intelligence didn't answer")} It's read again within a minute.`, width, C.look)
   return undefined
 }
 
@@ -175,7 +174,7 @@ function haccLines(h: HaccFacts, width: number, now: number): Line[] {
     out.push(row("holders", [{ text: [holders, top].filter(Boolean).join(" · "), fg: h.top10Pct !== undefined && h.top10Pct >= 50 ? C.hi : C.ink }], width))
   }
   // Hacc's own figure, said as Hacc's: the token pane's "liq" is Candle's market read, and the two can differ widely.
-  out.push(row("liquidity", h.liquidityUsd !== undefined ? [{ text: compactUsd(h.liquidityUsd), fg: C.ink }, { text: " on Hacc", fg: C.dim }] : [{ text: h.stage === "bonding_curve" ? "on the curve, no pool yet" : "—", fg: C.ink }], width))
+  out.push(row("liquidity", h.liquidityUsd !== undefined ? [{ text: compactUsd(h.liquidityUsd), fg: C.ink }, { text: " on Intelligence", fg: C.dim }] : [{ text: h.stage === "bonding_curve" ? "on the curve, no pool yet" : "—", fg: C.ink }], width))
   if (h.createdAt !== undefined) out.push(row("age", [{ text: age(h.createdAt, now), fg: C.ink }], width))
   const stage = h.stage === "bonding_curve" ? `on ${h.launchpad ?? "its launchpad"}'s curve${h.progress !== undefined ? `, ${Math.floor(h.progress * 100)}% along` : ""}` : h.stage === "migrated" ? "graduated" : h.stage?.replace(/_/g, " ")
   if (stage) out.push(row("stage", [{ text: stage, fg: C.ink }], width))
@@ -201,12 +200,12 @@ export function checkLines(view: ResearchView | undefined, opts: { width: number
   const h = c?.hacc
   if (h?.data) out.push(...haccLines(h.data, width, now))
   else if (h?.cant) out.push(...say(h.cant, width))
-  else if (h?.failed) out.push(...say(`Hacc's holders and age didn't load (${h.failed.words.replace(/\.$/, "")}).`, width))
-  else out.push(...say("Reading Hacc's holders and age…", width))
+  else if (h?.failed) out.push(...say(`Candle Intelligence's holders and age didn't load (${h.failed.words.replace(/\.$/, "")}).`, width))
+  else out.push(...say("Reading Candle Intelligence holders and age…", width))
   const unchecked = candle?.data?.unchecked ?? []
   if (unchecked.length) out.push(...say(`Not checked: ${unchecked.map((u) => u.replace(/_/g, " ")).join(", ")}. Unknown, not clean.`, width))
   // Where each figure is from, and when.
-  const when = [candle?.data && candle.at !== null ? `Candle ${clock(new Date(candle.at).toISOString())}` : "", h?.data && h.at !== null ? `Hacc ${clock(new Date(h.at).toISOString())}` : ""].filter(Boolean)
+  const when = [candle?.data && candle.at !== null ? `Candle ${clock(new Date(candle.at).toISOString())}` : "", h?.data && h.at !== null ? `Intelligence ${clock(new Date(h.at).toISOString())}` : ""].filter(Boolean)
   if (when.length) out.push(...say(`read: ${when.join(" · ")}`, width))
   return out
 }
@@ -226,11 +225,11 @@ export function traderLines(view: ResearchView | undefined, opts: { width: numbe
   const { width } = opts
   if (!view?.token) return noToken("traders", width)
   const part = view.traders
-  const state = partState(part, "Reading Hacc's top traders…", width)
+  const state = partState(part, "Reading Candle Intelligence top traders…", width)
   if (state) return state
   const rows = part!.data as TraderRow[]
   const sym = symbolOf(view)!
-  if (rows.length === 0) return [...say(`Hacc has no traders on ${sym} in the last 24 hours.`, width), ...failedLine(part!, width)]
+  if (rows.length === 0) return [...say(`Candle Intelligence has no traders on ${sym} in the last 24 hours.`, width), ...failedLine(part!, width)]
   // Unrealised only where both figures fit beside the wallet.
   const both = width >= WALLET + FIGURE * 2
   const nameRoom = width - WALLET - FIGURE * (both ? 2 : 1) - 2
@@ -265,10 +264,10 @@ export function tokenSignalLines(view: ResearchView | undefined, opts: { width: 
   const { width, now } = opts
   if (!view?.token) return noToken("token-signals", width)
   const part = view.signals
-  const state = partState(part, "Reading Hacc's signals on it…", width)
+  const state = partState(part, "Reading Candle Intelligence signals on it…", width)
   if (state) return state
   const rows = part!.data as SignalRow[]
-  if (rows.length === 0) return [...say(`No signals on Hacc's tape for ${symbolOf(view)}: none of Hacc's tracked wallets has done anything with it that Hacc flags.`, width), ...failedLine(part!, width)]
+  if (rows.length === 0) return [...say(`No signals on Candle Intelligence's tape for ${symbolOf(view)}: none of its tracked wallets has done anything with it that Candle Intelligence flags.`, width), ...failedLine(part!, width)]
   return [...runs(rows.toReversed().map((r) => withoutToken(r, width, now)), width), ...failedLine(part!, width)]
 }
 
@@ -324,10 +323,10 @@ export function mentionLines(view: ResearchView | undefined, opts: { width: numb
   const m = part!.data as Mentions
   const sym = symbolOf(view)!
   const span = spanWords(m.from, now)
-  if (m.rows.length === 0) return [...say(`No posts about ${sym} by the accounts Hacc follows on X${span}.`, width), ...failedLine(part!, width)]
+  if (m.rows.length === 0) return [...say(`No posts about ${sym} by accounts Candle Intelligence follows on X${span}.`, width), ...failedLine(part!, width)]
   const latest = m.rows[0]!
-  const ask = `What do you make of the posts about ${sym} on X? From Research: ${plural(m.accounts ?? new Set(m.rows.map((r) => r.handle)).size, "account")} Hacc follows posted, the latest ${since(latest.at, now)} ago.`
-  const out: Line[] = [...say(`${plural(m.rows.length, "post")} by ${plural(m.accounts ?? new Set(m.rows.map((r) => r.handle)).size, "account")} Hacc follows${span}:`, width)]
+  const ask = `What do you make of the posts about ${sym} on X? From Research: ${plural(m.accounts ?? new Set(m.rows.map((r) => r.handle)).size, "account")} Candle Intelligence follows posted, the latest ${since(latest.at, now)} ago.`
+  const out: Line[] = [...say(`${plural(m.rows.length, "post")} by ${plural(m.accounts ?? new Set(m.rows.map((r) => r.handle)).size, "account")} Candle Intelligence follows${span}:`, width)]
   for (const r of m.rows) {
     const id = `${r.handle}:${r.at}`
     const who: Line["segs"] = [

@@ -74,21 +74,19 @@ describe("the pace", () => {
     }
   })
 
-  test("the person's and the agent's trades count, live and paper; a core trade isn't counted twice when it's sent", () => {
+  test("the person's and the agent's trades count; a core trade isn't counted twice when it's sent", () => {
     const pace = new TradePace([
       row("operation.submitting", T0, { agent: "momentum", kind: "trade", opId: "op-1" }),
       row("operation.submitting", T0, { agent: "momentum", kind: "swap", opId: "op-2" }),
-      row("paper.call", T0, { agent: "momentum", tool: "candle_trade", role: "harness" }),
-      // Not trades: a launch, a read.
+      row("operation.submitting", T0, { agent: "momentum", kind: "trade", opId: "op-4" }),
+      // Not trades: a launch.
       row("operation.submitting", T0, { agent: "momentum", kind: "launch", opId: "op-3" }),
-      row("paper.call", T0, { agent: "momentum", tool: "candle_get_market", role: "view" }),
     ])
     expect(pace.used("momentum", T0 + 1)).toBe(3)
     // The core's own: its slot is taken when proposed, so its card and its submission add nothing.
     expect(pace.take("momentum", T0 + 2).ok).toBe(true)
     pace.note(row("card.created", T0 + 2, { agent: "momentum", role: "core", opId: "op-core" }))
     pace.note(row("operation.submitting", T0 + 3, { agent: "momentum", kind: "trade", opId: "op-core" }))
-    pace.note(row("paper.call", T0 + 3, { agent: "momentum", tool: "candle_trade", role: "core" }))
     expect(pace.used("momentum", T0 + 4)).toBe(4)
     expect(pace.used("momentum", T0 + 75_001)).toBe(1)
   })
@@ -116,10 +114,10 @@ describe("the pace after a restart", () => {
     expect(rebuilt.take("momentum", T0)).toMatchObject({ ok: false, until: sent + 75_000 })
   })
 
-  test("the core's own paper trades count in the read-back too, once each", () => {
+  test("each submitting trade row counts once in the read-back", () => {
     const rebuilt = new TradePace([
-      row("paper.call", T0, { agent: "momentum", tool: "candle_trade", role: "core" }),
-      row("paper.call", T0, { agent: "momentum", tool: "candle_trade", role: "core" }),
+      row("operation.submitting", T0, { agent: "momentum", kind: "trade", opId: "op-r1" }),
+      row("operation.submitting", T0, { agent: "momentum", kind: "swap", opId: "op-r2" }),
     ])
     expect(rebuilt.used("momentum", T0 + 1)).toBe(2)
   })

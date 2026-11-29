@@ -30,7 +30,7 @@ const agents = [
 ]
 
 test("each wallet once, with the agents allowed on it, holdings valued where priced and never at zero otherwise", () => {
-  const view = portfolioView({ portfolio, readAt: 1_000, prices, agents, buyers: (m) => (m === MOON ? ["swing", "momentum"] : []), paper: {} })
+  const view = portfolioView({ portfolio, readAt: 1_000, prices, agents, buyers: (m) => (m === MOON ? ["swing", "momentum"] : []) })
   expect(view.readAt).toBe(1_000)
   expect(view.wallets).toHaveLength(2)
   const embedded = view.wallets[0]!
@@ -44,23 +44,23 @@ test("each wallet once, with the agents allowed on it, holdings valued where pri
 })
 
 test("an agent denied the embedded wallet is read only, with the owner's command", () => {
-  const view = portfolioView({ portfolio, readAt: 1_000, prices, agents, buyers: () => [], paper: {} })
+  const view = portfolioView({ portfolio, readAt: 1_000, prices, agents, buyers: () => [] })
   expect(view.readOnly).toEqual([{ agent: "watcher", command: "candle keys update ij90kl12 --embedded-wallet allow" }])
 })
 
 test("before any read: no wallets, and the deposit address when an agent's status names one", () => {
-  const view = portfolioView({ portfolio: undefined, readAt: null, prices, agents, buyers: () => [], paper: {} })
+  const view = portfolioView({ portfolio: undefined, readAt: null, prices, agents, buyers: () => [] })
   expect(view).toMatchObject({ readAt: null, wallets: [], deposit: W })
 })
 
 test("an unreadable SOL balance is null, not zero", () => {
-  const view = portfolioView({ portfolio: { embedded: [{ address: W, tokens: [] }] }, readAt: 1, prices, agents, buyers: () => [], paper: {} })
+  const view = portfolioView({ portfolio: { embedded: [{ address: W, tokens: [] }] }, readAt: 1, prices, agents, buyers: () => [] })
   expect(view.wallets[0]!.native).toBeNull()
 })
 
 test("a token the portfolio gives no symbol is named from Candle's market read", () => {
   const unnamed = { embedded: [{ chain: "solana", address: W, lamports: "0", tokens: [{ mint: PEPE, amountRaw: "5000000", decimals: 6 }] }] }
-  const view = portfolioView({ portfolio: unnamed, readAt: 1_000, prices, agents, buyers: () => [], paper: {}, symbolOf: (m) => (m === PEPE ? "PEPE" : undefined) })
+  const view = portfolioView({ portfolio: unnamed, readAt: 1_000, prices, agents, buyers: () => [], symbolOf: (m) => (m === PEPE ? "PEPE" : undefined) })
   expect(view.wallets[0]!.tokens![0]).toMatchObject({ mint: PEPE, symbol: "PEPE" })
 })
 
@@ -87,7 +87,7 @@ test("a TEE wallet names the agent whose key it's bound to, and its active flag;
       { id: "t2", chain: "solana", address: "TeeOther111111111111111111111111111111111111", label: "old", active: true, lamports: "0", tokens: [] },
     ],
   }
-  const view = portfolioView({ portfolio, readAt: 1, prices, agents, buyers: () => [], paper: {}, boundTo: (a) => (a === T ? "swing" : undefined) })
+  const view = portfolioView({ portfolio, readAt: 1, prices, agents, buyers: () => [], boundTo: (a) => (a === T ? "swing" : undefined) })
   expect(view.wallets.map((w) => [w.kind, w.label ?? "", w.agents, w.active])).toEqual([
     ["embedded", "", ["momentum", "swing"], undefined],
     ["tee", "bot", ["swing"], false],
@@ -97,9 +97,9 @@ test("a TEE wallet names the agent whose key it's bound to, and its active flag;
 })
 
 test("on Free, the TEE wallets carry the note that they're a Pro or Max feature", () => {
-  const view = portfolioView({ portfolio, readAt: 1, prices, agents, buyers: () => [], paper: {}, tier: "free" })
+  const view = portfolioView({ portfolio, readAt: 1, prices, agents, buyers: () => [], tier: "free" })
   expect(view.teeNote).toBe("TEE wallets are a Pro or Max feature")
-  expect(portfolioView({ portfolio, readAt: 1, prices, agents, buyers: () => [], paper: {}, tier: "max" }).teeNote).toBeUndefined()
+  expect(portfolioView({ portfolio, readAt: 1, prices, agents, buyers: () => [], tier: "max" }).teeNote).toBeUndefined()
 })
 
 test("a stopped TEE wallet carries its balance read on chain, priced; one Candle stopped listing is marked; an unread one says why", () => {
@@ -111,7 +111,6 @@ test("a stopped TEE wallet carries its balance read on chain, priced; one Candle
     prices,
     agents,
     buyers: () => [],
-    paper: {},
     stopped: [{ address: A, label: "desk", agent: "momentum", outside: true }, { address: B }],
     stoppedBalance: (address) => (address === A ? { lamports: 500_000_000n, tokens: 1, readAt: 900 } : { error: "rpc.example: rate limited", readAt: 900 }),
   })
@@ -130,7 +129,6 @@ test("a stopped wallet's balance error is made safe for the terminal; a SOL read
     prices,
     agents,
     buyers: () => [],
-    paper: {},
     stopped: [{ address: A }, { address: B }],
     stoppedBalance: (address) =>
       address === A ? { error: "rpc.example: \u001b]0;owned\u0007\u001b[31mrate limited", readAt: 900 } : { lamports: 500_000_000n, tokens: null, tokensError: "rpc.example: HTTP 429", readAt: 900 },
@@ -160,7 +158,7 @@ const withHood = (tee: Record<string, unknown>, embedded: Record<string, unknown
 })
 
 test("a Hood TEE wallet is drawn as Hood with its ETH balance, and the embedded EVM wallet with the agents allowed on it", () => {
-  const view = portfolioView({ portfolio: withHood({}), readAt: 1, prices: hoodPrices, agents: agents.map((a) => ({ ...a, evmWallet: EVM.toLowerCase() })), buyers: () => [], paper: {}, boundTo: (a) => (a === HOOD_TEE ? "momentum" : undefined) })
+  const view = portfolioView({ portfolio: withHood({}), readAt: 1, prices: hoodPrices, agents: agents.map((a) => ({ ...a, evmWallet: EVM.toLowerCase() })), buyers: () => [], boundTo: (a) => (a === HOOD_TEE ? "momentum" : undefined) })
   const tee = view.wallets.find((w) => w.address === HOOD_TEE)!
   expect(tee).toMatchObject({ chain: "hood", kind: "tee", nativeSymbol: "ETH", native: { amount: 0.002 }, agents: ["momentum"], active: true })
   expect(tee.native!.usd).toBeCloseTo(6.6)
@@ -177,35 +175,35 @@ test("a Hood TEE wallet is drawn as Hood with its ETH balance, and the embedded 
 
 test("a Hood TEE wallet holding tokens and no ETH needs ETH to trade; one with ETH, or empty, doesn't", () => {
   const held = [{ chain: "hood", mint: USDG, amountRaw: "5000000", decimals: 6, symbol: "USDG" }]
-  const at = (tee: Record<string, unknown>) => portfolioView({ portfolio: withHood(tee), readAt: 1, prices: hoodPrices, agents, buyers: () => [], paper: {} }).wallets.find((w) => w.address === HOOD_TEE)!
+  const at = (tee: Record<string, unknown>) => portfolioView({ portfolio: withHood(tee), readAt: 1, prices: hoodPrices, agents, buyers: () => [] }).wallets.find((w) => w.address === HOOD_TEE)!
   expect(at({ wei: "0", tokens: held }).needsNative).toBe(true)
   expect(at({ wei: "1000", tokens: held }).needsNative).toBeUndefined()
   expect(at({ wei: "0", tokens: [] }).needsNative).toBeUndefined()
   // An unread balance isn't said to be empty.
   expect(at({ wei: null, tokens: held }).needsNative).toBeUndefined()
   // The embedded wallet's gas isn't the TEE route's: no note there.
-  const embedded = portfolioView({ portfolio: withHood({}, { wei: "0", tokens: held }), readAt: 1, prices: hoodPrices, agents, buyers: () => [], paper: {} }).wallets.find((w) => w.address === EVM)!
+  const embedded = portfolioView({ portfolio: withHood({}, { wei: "0", tokens: held }), readAt: 1, prices: hoodPrices, agents, buyers: () => [] }).wallets.find((w) => w.address === EVM)!
   expect(embedded.needsNative).toBeUndefined()
 })
 
 test("an account whose only Hood wallet is the empty embedded one sees its wallets as before", () => {
   const empty = { ...portfolio, hood: { embedded: [{ address: EVM, chain: "hood", wei: "0", tokens: [] }], tee: [], unavailable: [] } }
-  const view = portfolioView({ portfolio: empty, readAt: 1, prices, agents, buyers: () => [], paper: {} })
+  const view = portfolioView({ portfolio: empty, readAt: 1, prices, agents, buyers: () => [] })
   expect(view.wallets.map((w) => w.address)).toEqual([W, "TeeWallet1111111111111111111111111111111111"])
 })
 
 test("a stopped Hood TEE wallet is Hood's, in ETH, and the account uses Hood while it's there", () => {
-  const view = portfolioView({ portfolio, readAt: 1, prices: hoodPrices, agents, buyers: () => [], paper: {}, stopped: [{ address: HOOD_TEE, label: "bot-1-h" }] })
+  const view = portfolioView({ portfolio, readAt: 1, prices: hoodPrices, agents, buyers: () => [], stopped: [{ address: HOOD_TEE, label: "bot-1-h" }] })
   expect(view.wallets.find((w) => w.address === HOOD_TEE)).toMatchObject({ chain: "hood", nativeSymbol: "ETH", stopped: true, native: null })
   expect(view.chains).toEqual(["solana", "hood"])
 })
 
 test("an embedded Hood wallet Candle couldn't read: no Hood for a Solana-only account; a known Hood account keeps it, unread", () => {
   const unread = { ...portfolio, hood: { embedded: [{ address: EVM, chain: "hood", wei: null, tokens: null }], tee: [], unavailable: [EVM] } }
-  const plain = portfolioView({ portfolio: unread, readAt: 1, prices: hoodPrices, agents, buyers: () => [], paper: {} })
+  const plain = portfolioView({ portfolio: unread, readAt: 1, prices: hoodPrices, agents, buyers: () => [] })
   expect(plain.chains).toEqual(["solana"])
   expect(plain.wallets.map((w) => w.chain)).toEqual(["solana", "solana"])
-  const known = portfolioView({ portfolio: unread, readAt: 1, prices: hoodPrices, agents, buyers: () => [], paper: {}, chains: ["solana", "hood"] })
+  const known = portfolioView({ portfolio: unread, readAt: 1, prices: hoodPrices, agents, buyers: () => [], chains: ["solana", "hood"] })
   expect(known.chains).toEqual(["solana", "hood"])
   expect(known.wallets.find((w) => w.address === EVM)).toMatchObject({ chain: "hood", native: null, tokens: null })
 })

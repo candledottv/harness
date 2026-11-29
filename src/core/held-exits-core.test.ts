@@ -17,8 +17,8 @@ import { startCore } from "./core-main"
 const MOON = "MoonFake11111111111111111111111111111111111"
 const FAKE_WALLET = "WalletFake111111111111111111111111111111111"
 const FOLDER = "/srv/bots/momentum"
-const PAPER = { name: "paper-bot", wallet: "embedded", mode: "paper", folder: FOLDER, command: ["bun", "run", "bot.ts"], perTradeUsd: 2, perDayUsd: 5, maxOpen: 2 }
-const LIVE = { name: "live-bot", wallet: "embedded", mode: "live", folder: FOLDER, command: ["bun", "run", "bot.ts"], perTradeUsd: 2, perDayUsd: 5, maxOpen: 2 }
+const GUARDED = { name: "paper-bot", wallet: "embedded", folder: FOLDER, command: ["bun", "run", "bot.ts"], perTradeUsd: 2, perDayUsd: 5, maxOpen: 2 }
+const LIVE = { name: "live-bot", wallet: "embedded", folder: FOLDER, command: ["bun", "run", "bot.ts"], perTradeUsd: 2, perDayUsd: 5, maxOpen: 2 }
 
 const cores: TestCore[] = []
 afterEach(async () => {
@@ -83,7 +83,7 @@ async function core(o: { inside?: boolean } = {}) {
   }
   const minted = await c.core.tokens.mintBuild("Build pane", "momentum")
   const { client: build } = await c.hello(minted.token)
-  const probe: CodeBotProposal = { name: "probe", run: { agent: "momentum", ...PAPER, mode: "paper" } as CodeBotProposal["run"] }
+  const probe: CodeBotProposal = { name: "probe", run: { agent: "momentum", ...GUARDED } as CodeBotProposal["run"] }
   await until(() => {
     try {
       c.core.codeBots.check(probe, "momentum")
@@ -151,13 +151,13 @@ test("a live buy carrying a stop: recorded with it before anything's proposed; o
   expect(sells(c.p)).toHaveLength(1)
 })
 
-test("not connected, paused and with the kill switch on, a held max hold still sells, on paper", async () => {
-  const { c, view, build } = await core()
-  const { client } = await bot(c, view, build, PAPER)
+test("not connected, paused and with the kill switch on, a held max hold still sells", async () => {
+  const { c, view, build } = await core({ inside: true })
+  const { client } = await bot(c, view, build, GUARDED)
   const bought = result(await client.request("bot.buy", { request: rid(), mint: MOON, amountUsd: 1, exits: { max_hold_hours: 1 } }))
   expect(bought).toMatchObject({ state: "filled" })
   client.close()
-  await view.request("bots.pause", { name: PAPER.name })
+  await view.request("bots.pause", { name: GUARDED.name })
   await view.request("kill", {})
   await until(() => c.core.botExits.tokens().length === 1)
   await beat(c.core)
@@ -165,14 +165,14 @@ test("not connected, paused and with the kill switch on, a held max hold still s
   expect(sells(c.p)).toHaveLength(0)
   await beat(c.core, 3_600_000)
   await until(() => sells(c.p).length === 1)
-  expect(sells(c.p)[0]!.args).toMatchObject({ mint: MOON, side: "sell", paper: true })
-  expect(c.core.journal.rows().find((r) => r.type === "bot.exiting")).toMatchObject({ kind: "code", name: PAPER.name, reason: "max_hold", botMode: "paper" })
+  expect(sells(c.p)[0]!.args).toMatchObject({ mint: MOON, side: "sell" })
+  expect(c.core.journal.rows().find((r) => r.type === "bot.exiting")).toMatchObject({ kind: "code", name: GUARDED.name, reason: "max_hold" })
   await until(() => c.core.botExits.tokens().length === 0)
 })
 
 test("the bot sets, changes and clears them on a position it holds; what it can't set is refused, and a buy with a bad one sends nothing", async () => {
-  const { c, view, build } = await core()
-  const { client } = await bot(c, view, build, PAPER)
+  const { c, view, build } = await core({ inside: true })
+  const { client } = await bot(c, view, build, GUARDED)
   // A bad one on a buy: refused before anything's recorded, so its id is free.
   const id = rid()
   const bad = await client.request("bot.buy", { request: id, mint: MOON, amountUsd: 1, exits: { stop_loss_pct: 20, exit_on_signal: true } })
@@ -255,8 +255,8 @@ test("the bot's own sell under way: its held exit waits for it", async () => {
 })
 
 test("a restart: a buy's exits hold from the journal, with no bot connected, and sell once", async () => {
-  const { c, view, build } = await core()
-  const { client } = await bot(c, view, build, PAPER)
+  const { c, view, build } = await core({ inside: true })
+  const { client } = await bot(c, view, build, GUARDED)
   result(await client.request("bot.buy", { request: rid(), mint: MOON, amountUsd: 1, exits: { max_hold_hours: 1 } }))
   const p = c.p
   cores.splice(cores.indexOf(c), 1)
@@ -277,8 +277,8 @@ test("a restart: a buy's exits hold from the journal, with no bot connected, and
 })
 
 test("the Bots tab's book: a position the core holds exits on carries them as prices, one its code sells carries none; today's use beside the day figure", async () => {
-  const { c, view, build } = await core()
-  const { client } = await bot(c, view, build, PAPER)
+  const { c, view, build } = await core({ inside: true })
+  const { client } = await bot(c, view, build, GUARDED)
   moonAt(c.p, 0.01)
   const held = rid()
   result(await client.request("bot.buy", { request: held, mint: MOON, amountUsd: 1, exits: { stop_loss_pct: 40, take_profit_pct: 50, max_hold_hours: 24 } }))
@@ -286,11 +286,12 @@ test("the Bots tab's book: a position the core holds exits on carries them as pr
   const plain = rid()
   result(await client.request("bot.buy", { request: plain, mint: MOON, amountUsd: 1.5 }))
   await until(() => told(client).some((t) => t.kind === "request" && t.request === plain && t.state === "filled"))
+  await beat(c.core)
   const topic = result<BotsTopic>(await view.request("bots.list", {}))
-  const me = topic.code!.find((b) => b.name === "paper-bot")!
+  const me = topic.code!.find((b) => b.name === GUARDED.name)!
   expect(me.usedTodayUsd).toBe(2.5)
   expect(me.heldExits).toHaveLength(1)
-  const open = topic.books!["paper-bot"]!.open
+  const open = topic.books![GUARDED.name]!.open
   expect(open).toHaveLength(2)
   const guarded = open.find((p) => p.id === me.heldExits![0]!.position)!
   const own = open.find((p) => p.id !== guarded.id)!
@@ -304,18 +305,18 @@ test("the Bots tab's book: a position the core holds exits on carries them as pr
 })
 
 test("the Bots tab's price for a code bot's position follows each heartbeat, with nothing else changing", async () => {
-  const { c, view, build } = await core()
-  const { client } = await bot(c, view, build, PAPER)
+  const { c, view, build } = await core({ inside: true })
+  const { client } = await bot(c, view, build, GUARDED)
   moonAt(c.p, 0.01)
   const held = rid()
   result(await client.request("bot.buy", { request: held, mint: MOON, amountUsd: 1, exits: { stop_loss_pct: 40 } }))
   await until(() => told(client).some((t) => t.kind === "request" && t.request === held && t.state === "filled"))
   await beat(c.core)
-  await until(() => lastOf<BotsTopic>(view, "bots")?.books?.["paper-bot"]?.open[0]?.nowUsd === 0.01)
+  await until(() => lastOf<BotsTopic>(view, "bots")?.books?.[GUARDED.name]?.open[0]?.nowUsd === 0.01)
   // Only the price moves: no bot row, no report. The next heartbeat's read reaches the view.
   moonAt(c.p, 0.012)
   await beat(c.core)
-  await until(() => lastOf<BotsTopic>(view, "bots")?.books?.["paper-bot"]?.open[0]?.nowUsd === 0.012, 3_000)
+  await until(() => lastOf<BotsTopic>(view, "bots")?.books?.[GUARDED.name]?.open[0]?.nowUsd === 0.012, 3_000)
 })
 
 test("a held exit's sell that fills is off the Bots topic at once: no position left saying an exit is selling it", async () => {

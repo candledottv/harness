@@ -38,8 +38,6 @@ export interface Colours {
   ctlBg: string
   ctlHover: string
   badBg: string
-  /** PAPER's block in the status bar. */
-  paperBg: string
   // The agent's reply (markdown.ts), each style its own role so a theme can set it.
   /** A heading in a reply. */
   mdHead: string
@@ -75,7 +73,6 @@ const DARK: Colours = {
   ctlBg: "#16263a",
   ctlHover: "#1f3654",
   badBg: "#3a1619",
-  paperBg: "#2a2f3a",
   mdHead: "#f6f8fb",
   mdBright: "#f6f8fb",
   mdDim: "#959dab",
@@ -103,7 +100,6 @@ const LIGHT: Colours = {
   ctlBg: "#e2efff",
   ctlHover: "#cfe3fc",
   badBg: "#ffe9e8",
-  paperBg: "#d9dee6",
   mdHead: "#0d1117",
   mdBright: "#0d1117",
   mdDim: "#5c6470",
@@ -190,7 +186,6 @@ const PAIRS: readonly [Role, Role, number, string][] = [
   ["bad", "badBg", TEXT_FLOOR, "the kill chip: bad on badBg"],
   ["page", "good", TEXT_FLOOR, "LIVE in the status bar: page on good"],
   ["page", "bad", TEXT_FLOOR, "PAUSED in the status bar: page on bad"],
-  ["hi", "paperBg", TEXT_FLOOR, "PAPER in the status bar: hi on paperBg"],
   ["mdHead", "term", TEXT_FLOOR, "a reply's headings: mdHead on term"],
   ["mdBright", "term", TEXT_FLOOR, "a reply's bold: mdBright on term"],
   ["mdCode", "term", TEXT_FLOOR, "a reply's code: mdCode on term"],
@@ -292,7 +287,6 @@ export function terminalColours(t: TerminalColours): Colours | undefined {
       good,
       bad,
       ctl,
-      paperBg: mix(bg, fg, 0.18),
       mdHead: head,
       mdBright: hi,
       mdDim: dim,

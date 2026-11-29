@@ -2,7 +2,7 @@
 // thing: what the agent's next turn runs on. Short, since a header of preset, memory and model was long and
 // confusing: no preset, no memory count, and no "last → next"; the preset is in the picker, the memory
 // under the palette's memory rows, and a switch in Activity. A click opens the picker, as ctrl-g does.
-import { ENGINE_LABELS, type EngineId } from "../engine/engine"
+import { ENGINE_LABELS, type EngineId } from "../shared/engines"
 import { Chip, chipText } from "./chip"
 import type { Rect } from "./layout"
 import type { EngineTopic } from "./panes/engines"

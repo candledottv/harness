@@ -23,13 +23,13 @@ const FRESH = def({ chain: "solana", entry: { source: "pattern", pattern: "new_t
 const WOKE = def({ chain: "solana", entry: { source: "pattern", pattern: "dormancy" }, exit: { take_profit_pct: 80, stop_loss_pct: 30 }, sizing: { usd_per_trade: 1.5, max_concurrent: 1 } })
 const TEST1 = def({ chain: "solana", entry: { source: "pattern", pattern: "large_move" }, exit: { stop_loss_pct: 20, max_hold_hours: 1 }, sizing: { usd_per_trade: 1, max_concurrent: 1 } })
 
-const bot = (over: Partial<BotView> & Pick<BotView, "name" | "definition">): BotView => ({ kind: "rules", agent: "agent-a", wallet: "embedded", paysFrom: "embedded", mode: "live", state: "on", entries: true, exits: true, words: definitionWords(over.definition), ...over })
+const bot = (over: Partial<BotView> & Pick<BotView, "name" | "definition">): BotView => ({ kind: "rules", agent: "agent-a", wallet: "embedded", paysFrom: "embedded", state: "on", entries: true, exits: true, words: definitionWords(over.definition), ...over })
 
 export const BOTS: BotsTopic = {
   problems: [],
   bots: [
     bot({ name: "conf", definition: CONF, wallet: TEE, paysFrom: "bot-conf", onSince: at(62 * H), open: 2 }),
-    bot({ name: "fresh", definition: FRESH, agent: "agent-b", mode: "paper", onSince: at(30 * H), open: 1 }),
+    bot({ name: "fresh", definition: FRESH, agent: "agent-b", onSince: at(30 * H), open: 1 }),
     bot({ name: "woke", definition: WOKE, state: "paused", entries: false, stateWords: "paused by agent-a at 05:02", open: 1 }),
     bot({ name: "test1", definition: TEST1, state: "stopped", entries: false, exits: false, stateWords: "stopped by you, Jan 13" }),
   ],
@@ -45,13 +45,13 @@ export const BOTS: BotsTopic = {
       unrealizedUsd: 0.45,
       valued: true,
       exitsBy: [{ reason: "take_profit", count: 7 }, { reason: "stop_loss", count: 4 }, { reason: "trailing_stop", count: 1 }],
-      skips: { total: 31, by: [{ why: "its market cap", count: 18 }, { why: "no price on Candle", count: 7 }, { why: "no free slot", count: 4 }, { why: "Hacc's filters", count: 2 }] },
+      skips: { total: 31, by: [{ why: "its market cap", count: 18 }, { why: "no price on Candle", count: 7 }, { why: "no free slot", count: 4 }, { why: "Candle's filters", count: 2 }] },
       recent: [
         { at: at(0.42 * H), act: "in", token: "BONKX", usd: 2 },
         { at: at(0.95 * H), act: "out", token: "MOONQ", reason: "take_profit", usd: 4.02, realizedUsd: 2.01 },
         { at: at(2.17 * H), act: "in", token: "WIFZ", usd: 2.01 },
       ],
-      backtest: { what: "Hacc's replay 4412 of this exact definition", verdict: "pass", trades: 41, pnlUsd: 9.12, drawdownPct: 18.4, from: "2027-01-05T00:00:00Z", to: "2027-01-12T00:00:00Z" },
+      backtest: { what: "Candle Intelligence's replay 4412 of this exact definition", verdict: "pass", trades: 41, pnlUsd: 9.12, drawdownPct: 18.4, from: "2027-01-05T00:00:00Z", to: "2027-01-12T00:00:00Z" },
       lab: true,
     },
     fresh: { open: [{ id: "paper:88", mint: "PepexFake11111111111111111111111111111111111", token: "PEPEX", since: at(0.5 * H), costUsd: 1, entryUsd: 0.00021, nowUsd: 0.000241, peakUsd: 0.000252, unrealizedUsd: 0.15, stopUsd: 0.0001575, targetUsd: 0.000315, holdUntil: new Date(CLOCK + 1.5 * H).toISOString() }], closed: 5, realizedUsd: 0.95, todayUsd: 0.4, unrealizedUsd: 0.15, valued: true, exitsBy: [{ reason: "take_profit", count: 3 }, { reason: "max_hold", count: 2 }], recent: [{ at: at(0.5 * H), act: "in", token: "PEPEX", usd: 1 }], lab: true },
@@ -71,7 +71,6 @@ const momentum: CodeBotView = {
   agent: "agent-a",
   wallet: "embedded",
   paysFrom: "embedded",
-  mode: "live",
   state: "on",
   buys: true,
   sells: true,
@@ -106,7 +105,6 @@ const relay: CodeBotView = {
   ...momentum,
   name: "relay",
   agent: "agent-b",
-  mode: "paper",
   folder: "/srv/bots/relay",
   folderShown: "~/candle-bots/relay",
   command: ["python3", "relay.py"],

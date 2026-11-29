@@ -8,12 +8,10 @@
 //
 // What it never does: start a harness unasked, stop a daemon a harness left behind unasked, or write over a file in
 // the bots folder the person changed (build/folder.ts).
-import { readdir } from "node:fs/promises"
-import { homedir } from "node:os"
 import { useCallback, useEffect, useRef, useState } from "react"
-import { botsFolderPath, folderWriteWords, type FolderWrite, writeBotsFolder } from "../build/folder"
-import { commandArgv, DEFAULT_FOLDER, folderProblem, isEngineHarness } from "../core/build-prefs"
-import { ENGINE_IDS, ENGINE_LABELS, type EngineId } from "../engine/engine"
+import { commandArgv, DEFAULT_FOLDER, folderProblem, type FolderWrite, folderWriteWords, isEngineHarness } from "../shared/build-prefs"
+import { CODING_ENGINE_IDS, type CodingEngineId, ENGINE_LABELS } from "../shared/engines"
+import type { WorkspaceSaveResult, WorkspaceSnapshot } from "../shared/workspace"
 import { type BuildSpawner, buildTokenFile, forgetBuildToken, keepBuildToken } from "./build-process"
 import type { BuildFolder } from "./build-view"
 import { wrap } from "./format"
@@ -32,17 +30,17 @@ export interface BuildPrefsAnswer {
   opened: boolean
   /** The saved folder is one the core won't open (/, the home, or one of the Candle Harness's own): asked for again. */
   folderRefused?: string
-  bins: Partial<Record<EngineId, string>>
+  bins: Partial<Record<CodingEngineId, string>>
 }
 
 /** Where the pane is: asking (first open), the files written, ready to start, started and not drawn yet, running, or exited. */
 export type BuildStage = "loading" | "ask" | "written" | "ready" | "starting" | "running" | "exited"
 
 /** The harness rows that are engines. */
-const engineRows = (): EngineId[] => HARNESS_ROWS.filter((r): r is EngineId => r !== "command")
+const engineRows = (): CodingEngineId[] => HARNESS_ROWS.filter((r): r is CodingEngineId => r !== "command")
 
 /** Each engine checked again, its version and sign-in read afresh, in the background: the picker follows the topic. */
-function recheckEngines(request: <T>(method: string, params?: Record<string, unknown>) => Promise<T>, ids: readonly EngineId[]): void {
+function recheckEngines(request: <T>(method: string, params?: Record<string, unknown>) => Promise<T>, ids: readonly CodingEngineId[]): void {
   for (const engine of ids) void request("engine.check", { engine, again: true }).catch(() => {})
 }
 
@@ -69,7 +67,7 @@ export interface Daemon {
 }
 
 /** The harness rows of the first open: each engine, then "another command…". */
-export const HARNESS_ROWS: readonly (EngineId | "command")[] = [...ENGINE_IDS, "command"]
+export const HARNESS_ROWS: readonly (CodingEngineId | "command")[] = [...CODING_ENGINE_IDS, "command"]
 
 /** A harness's name as the pane shows it: an engine's label, or the command's first word. */
 export function harnessLabel(harness: string | undefined): string {
@@ -79,17 +77,18 @@ export function harnessLabel(harness: string | undefined): string {
 }
 
 /** The argv a harness starts with: an engine's binary as config names it, or the command's words. */
-export function harnessArgv(harness: string, bins: Partial<Record<EngineId, string>>): string[] {
+export function harnessArgv(harness: string, bins: Partial<Record<CodingEngineId, string>>): string[] {
   if (isEngineHarness(harness)) return [bins[harness] ?? ENGINE_BIN[harness]]
   return commandArgv(harness)
 }
 
-const ENGINE_BIN: Record<EngineId, string> = { "claude-code": "claude", codex: "codex", grok: "grok", opencode: "opencode", pi: "pi" }
+const ENGINE_BIN: Record<CodingEngineId, string> = { "claude-code": "claude", codex: "codex", grok: "grok", opencode: "opencode", pi: "pi" }
 
-const tilde = (path: string, home = process.env.HOME || homedir()) => (path === home ? "~" : path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path)
+const envHome = () => (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.HOME
+const tilde = (path: string, home = envHome()) => (home && path === home ? "~" : home && path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path)
 
 /** The engine's state as the picker reads it, in a few words. */
-function engineWords(id: EngineId, engine: EngineTopic | undefined): { version: string; words: string; fg: string; runs: boolean } {
+function engineWords(id: CodingEngineId, engine: EngineTopic | undefined): { version: string; words: string; fg: string; runs: boolean } {
   const info = engine?.engines[id]
   if (!info) return { version: "", words: "checking…", fg: C.dim, runs: false }
   if (!info.check) return { version: "", words: "checking…", fg: C.dim, runs: false }
@@ -148,13 +147,14 @@ export function buildScreenLines(input: {
     return out
   }
   if (input.gate) {
-    para(`${input.gate.words.replace(/\.$/, "")}. Your harness and the bots folder still work here; a bot can't be tested on paper or proposed until then.`, C.ink)
+    para(`${input.gate.words.replace(/\.$/, "")}. Your harness and the bots folder still work here; a bot can't be proposed until then.`, C.ink)
     if (input.gate.fix) out.push({ segs: [{ text: " ", fg: C.ink }, { ...chip(input.gate.fix, "fill"), ref: input.gate.fix }, { text: "  goes on the input line", fg: C.dim }] })
     out.push(blank())
   }
   if (stage === "written" && input.write) {
     const changed = input.write.written.length + input.write.updated.length
-    out.push(blank(), line(`${tilde(input.write.folder)} is ready · ${changed ? `${changed} files written` : "nothing needed writing"}`, C.head), blank())
+    const shownFolder = input.prefs?.folder?.startsWith("~/") && input.write.folder.endsWith(input.prefs.folder.slice(1)) ? input.prefs.folder : tilde(input.write.folder)
+    out.push(blank(), line(`${shownFolder} is ready · ${changed ? `${changed} files written` : "nothing needed writing"}`, C.head), blank())
     const rows: [string, string][] = [
       ["AGENTS.md", "the rules every bot runs under, and how to propose one"],
       ["CLAUDE.md", "@AGENTS.md, so Claude Code reads the same"],
@@ -181,12 +181,12 @@ export function buildScreenLines(input: {
   }
   if (stage === "exited") {
     out.push(blank(), line(`${harnessLabel(input.ran ?? harness)} exited${input.exited ? ` (status ${input.exited})` : ""}.`, C.ink))
-    para("Your bots and the folder are as it left them. A paper test it started has ended with it.", C.dim)
+    para("Your bots and the folder are as it left them. A dry test it started has ended with it.", C.dim)
     out.push(blank(), { segs: [{ text: " ", fg: C.ink }, { ...chip(`⏎ start ${harnessLabel(harness)} again`, "build"), ref: "start" }, { text: "  ", fg: C.ink }, { ...chip("harness ▾", "build"), ref: "harness" }] })
     return out
   }
   out.push(blank(), line(`${harnessLabel(harness)} opens in ${folder}, signed in as you.`, C.ink))
-  para("It reads the folder's AGENTS.md: the rules every bot runs under, the client, and Candle's bot-building skills. It can test a bot on paper and propose it; a bot runs only once you approve its card.", C.dim)
+  para("It reads the folder's AGENTS.md: the rules every bot runs under, the client, and Candle's bot-building skills. It can dry-test a bot and propose it; a bot runs only once you approve its card.", C.dim)
   out.push(blank(), { segs: [{ text: " ", fg: C.ink }, { ...chip(`⏎ start ${harnessLabel(harness)}`, "build"), ref: "start" }, { text: "  ", fg: C.ink }, { ...chip("harness ▾", "build"), ref: "harness" }] })
   return out
 }
@@ -212,13 +212,15 @@ export function terminalRect(pane: Rect): Rect {
   return { x: pane.x + 1 + pad, y: pane.y + 1, w: innerCols(pane), h: innerRows(pane) }
 }
 
-/** The bots folder's own folders, by name: each a bot's, hidden ones and dependencies left out. */
-export async function readBuildFolder(folder: string): Promise<BuildFolder | undefined> {
-  const path = botsFolderPath(folder)
+/** Fetches the bots folder's own folders through Core's workspace.get RPC method. */
+export async function readBuildFolder(
+  folder: string,
+  request?: <T>(method: string, params?: Record<string, unknown>) => Promise<T>,
+): Promise<BuildFolder | undefined> {
+  if (!request) return undefined
   try {
-    const entries = await readdir(path, { withFileTypes: true })
-    const subs = entries.filter((e) => e.isDirectory() && !e.name.startsWith(".") && e.name !== "node_modules").map((e) => e.name).sort()
-    return { path, shown: tilde(path), subs }
+    const snap = await request<WorkspaceSnapshot>("workspace.get", { buildFolder: folder })
+    return snap.buildFolder
   } catch {
     return undefined
   }
@@ -385,7 +387,7 @@ export function useBuild(input: {
   useEffect(() => {
     if (!input.shown || !prefs?.opened) return
     let gone = false
-    const read = () => void readBuildFolder(prefs.folder).then((f) => !gone && setFolder(f))
+    const read = () => void readBuildFolder(prefs.folder, live.current.request).then((f) => !gone && setFolder(f))
     read()
     const timer = setInterval(read, 3_000)
     return () => {
@@ -420,7 +422,7 @@ export function useBuild(input: {
       let started: PaneProcess
       const file = keep(o)
       try {
-        started = i.spawn!({ argv, cwd: botsFolderPath(p.folder), token: o.token, socketPath: o.socketPath, ...(file ? { tokenFile: file } : {}), cols: size.w, rows: size.h })
+        started = i.spawn!({ argv, cwd: folder?.path ?? p.folder, token: o.token, socketPath: o.socketPath, ...(file ? { tokenFile: file } : {}), cols: size.w, rows: size.h })
       } catch (error) {
         return i.say(`${harnessLabel(p.harness)} couldn't start: ${error instanceof Error ? error.message : String(error)}`, "error")
       }
@@ -444,7 +446,7 @@ export function useBuild(input: {
       i.focus()
       void started.exited.then(async (code) => {
         // A harness may have updated itself while it ran: its version and sign-in are read again.
-        if (isEngineHarness(p.harness!)) recheckEngines(live.current.request, [p.harness as EngineId])
+        if (isEngineHarness(p.harness!)) recheckEngines(live.current.request, [p.harness as CodingEngineId])
         if (procRef.current !== started) return
         setExited(code)
         setStage("exited")
@@ -483,13 +485,17 @@ export function useBuild(input: {
     }
     let written: FolderWrite
     try {
-      written = await writeBotsFolder(botsFolderPath(ask.folder))
+      const saved = await i.request<WorkspaceSaveResult>("workspace.save", { writeBuildFolder: ask.folder })
+      if (!saved.written) throw new Error("Core didn't return written folder status.")
+      written = saved.written
     } catch (error) {
       return setAsk((a) => ({ ...a, field: "folder", error: error instanceof Error ? error.message : String(error) }))
     }
     try {
       const p = await i.request<BuildPrefsAnswer>("build.prefs", { set: { opened: true } })
       setPrefs(p)
+      const f = await readBuildFolder(ask.folder, i.request)
+      if (f) setFolder(f)
     } catch (error) {
       return i.say(`The Build pane's choices couldn't be kept: ${error instanceof Error ? error.message : String(error)}`, "error")
     }
@@ -561,16 +567,17 @@ export function useBuild(input: {
         return setAsk((a) => ({ ...a, index, field: HARNESS_ROWS[index] === "command" ? "command" : "harness", error: undefined }))
       }
       if (ref === "openFolder" && prefs) {
-        const path = botsFolderPath(prefs.folder)
-        const opener = process.platform === "darwin" ? "open" : "xdg-open"
-        // Over SSH, or a Linux box with no desktop, there's nothing to open it in: the path is what helps.
-        const desktop = process.platform === "darwin" ? !process.env.SSH_CONNECTION : !!(process.env.DISPLAY || process.env.WAYLAND_DISPLAY)
-        if (!desktop) return i.say(`Your bots folder is ${tilde(path)}.`)
+        const path = folder?.path ?? prefs.folder
+        const shownPath = folder?.shown ?? prefs.folder
+        const opener = typeof process !== "undefined" && process.platform === "darwin" ? "open" : "xdg-open"
+        const env = typeof process !== "undefined" ? process.env : {}
+        const desktop = typeof process !== "undefined" && process.platform === "darwin" ? !env.SSH_CONNECTION : !!(env.DISPLAY || env.WAYLAND_DISPLAY)
+        if (!desktop || typeof Bun === "undefined") return i.say(`Your bots folder is ${shownPath}.`)
         try {
           Bun.spawn([opener, path], { stdout: "ignore", stderr: "ignore" })
-          return i.say(`Opened ${tilde(path)}.`)
+          return i.say(`Opened ${shownPath}.`)
         } catch {
-          return i.say(`Your bots folder is ${tilde(path)}.`)
+          return i.say(`Your bots folder is ${shownPath}.`)
         }
       }
       if (ref.startsWith("daemon:")) return stopDaemon(Number(ref.slice(7)))
@@ -591,12 +598,12 @@ export function useBuild(input: {
     setDaemons((all) => all.filter((x) => x.pid !== pid))
   }
 
-  // A paper test is the Build pane's to end: its token's. Ending the harness ends it too.
+  // A dry test is the Build pane's to end: its token's. Ending the harness ends it too.
   const endTest = (name: string) => {
     const o = opened.current
     if (!o) return live.current.say("This view didn't start that test; it ends with its own pane, or in 30 minutes.")
     void live.current.request("build.endTest", { name }).then(
-      () => live.current.say(`Ended the paper test ${name.slice(TEST_PREFIX.length)}.`),
+      () => live.current.say(`Ended the dry test ${name.slice(TEST_PREFIX.length)}.`),
       (error: unknown) => live.current.say(`The test couldn't be ended here: ${error instanceof Error ? error.message : String(error)}`, "error"),
     )
   }

@@ -104,7 +104,7 @@ describe("each tab's choice", () => {
     expect(signalsChips({ chain: "hood" }, 40).map((c) => c.text)).toEqual(["Hood ▾", "all ▾"])
     expect(signalsChips({ pattern: "large_move" }, 156).map((c) => c.text)).toEqual(["big move ▾", "chain ▾", "all ▾"])
     expect(signalsChips({ mine: true }, 156).map((c) => c.text)).toEqual(["mine ▾"])
-    expect(signalsTitle({ pattern: "dormancy" })).toBe("Signals · Hacc's tape")
+    expect(signalsTitle({ pattern: "dormancy" })).toBe("Signals · Candle Intelligence")
     // With the status bar's chain filter on screen the chain is its: no chain chip, set or not.
     expect(signalsChips({ folded: true }, 156).map((c) => c.text)).toEqual(["pattern ▾", "all ▾"])
     expect(signalsChips({ folded: true, chain: "hood" }, 40).map((c) => c.text)).toEqual(["all ▾"])
@@ -124,10 +124,10 @@ describe("a filter that matches nothing says over what span", () => {
   const since = "2026-10-29T02:10:00Z"
   const lines = (held: Parameters<typeof signalsLines>[0], pick = { pattern: "deployer" }) => signalsLines(held, { hacc, pick, width: 120, now: NOW }).map(textOf)
   test("while the read-back is out, after it found none, and when it failed; each with clear filters", () => {
-    expect(lines({ rows: [], since })[0]).toBe("Reading Hacc's tape back for deployer signals…")
-    expect(lines({ rows: [], since, back: { at: since, ok: true, rows: 0 } })[0]).toBe("No deployer signals on Hacc's tape, nor in what the core has heard since 02:10.")
+    expect(lines({ rows: [], since })[0]).toBe("Reading Candle Intelligence's tape back for deployer signals…")
+    expect(lines({ rows: [], since, back: { at: since, ok: true, rows: 0 } })[0]).toBe("No deployer signals on Candle Intelligence's tape, nor in what the core has heard since 02:10.")
     const failed = lines({ rows: [], since, back: { at: since, ok: false, rows: 0, words: "HTTP 503: upstream busy" } }).join(" ")
-    expect(failed).toContain("Hacc's read-back didn't answer (HTTP 503: upstream busy)")
+    expect(failed).toContain("Candle Intelligence's read-back didn't answer (HTTP 503: upstream busy)")
     for (const held of [{ rows: [], since }, { rows: [], back: { at: since, ok: true, rows: 0 } }]) {
       const drawn = signalsLines(held, { hacc, pick: { pattern: "deployer" }, width: 120, now: NOW })
       expect(drawn.at(-1)?.segs[0]).toMatchObject({ text: " clear filters ", act: "signals" })
@@ -150,7 +150,7 @@ describe("a filter that matches nothing says over what span", () => {
 })
 
 describe("the keys", () => {
-  const ctx = (over: Partial<UiContext> = {}): UiContext => ({ cards: [], seenAt: {}, mode: "live", agents: ["agent-a"], activeAgent: "agent-a", commands: { agents: ["agent-a"], knownTokens: new Map() }, ...over })
+  const ctx = (over: Partial<UiContext> = {}): UiContext => ({ cards: [], seenAt: {}, agents: ["agent-a"], activeAgent: "agent-a", commands: { agents: ["agent-a"], knownTokens: new Map() }, ...over })
   const run = (actions: UiAction[], c: UiContext = ctx(), start: UiState = INITIAL_UI) => {
     let state = start
     const effects: Effect[] = []

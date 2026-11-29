@@ -6,9 +6,8 @@
 // At 50 wallets the list is the
 // Wallets pane's groups: the embedded wallet, then each group, the picked wallet's open and the rest folded,
 // one line a wallet. Typing on the list finds a wallet. Each wallet keeps its own setting.
-import type { AutonomyTopic, AutonomyWallet } from "../core/autonomy"
-import type { LimitLine } from "../core/limits"
-import { groupsOf, type WalletGroup } from "../core/wallet-groups"
+import type { AutonomyTopic, AutonomyWallet, LimitLine } from "../shared/wallets-view"
+import { groupsOf, type WalletGroup } from "../shared/wallet-groups"
 import { money } from "./theme"
 import { groupedWallets, groupHow, NO_GROUP } from "./wallet-list"
 

@@ -47,7 +47,7 @@
       "id": "setup",
       "name": "Setup",
       "page": "getting-started",
-      "what": "With no agent yet, the Candle Harness opens on setup: sign in to Candle, connect your agent's engine, a vault or the embedded wallet only, the agent's key with Candle's cap, its wallet, limits and approvals, then funds or paper. A run that stops picks up where it was. candle-harness setup runs it again to add an agent.",
+      "what": "With no agent yet, the Candle Harness opens on setup: sign in to Candle, connect your agent's engine, a vault or the embedded wallet only, the agent's key with Candle's cap, its wallet, limits and approvals, then fund or explore. A run that stops picks up where it was. candle-harness setup runs it again to add an agent.",
       "subcommands": ["setup"],
       "doctor": ["setup"]
     },
@@ -55,7 +55,7 @@
       "id": "funding",
       "name": "Funding a wallet",
       "page": "getting-started",
-      "what": "Setup shows the wallet's address with a copy chip, and moves on once a deposit lands. Paper needs no funds."
+      "what": "Setup shows the wallet's address with a copy chip, and moves on once a deposit lands."
     },
     {
       "id": "tour",
@@ -68,22 +68,14 @@
       "id": "opening-tab",
       "name": "Where to start",
       "page": "getting-started",
-      "what": "Trade or the Cockpit, picked at the end of setup and kept as the tab the Candle Harness opens on."
-    },
-    {
-      "id": "paper-live",
-      "name": "Paper and live",
-      "page": "trading",
-      "what": "Paper trades are recorded at the quoted price and never sent; live trades move real funds. Switching to live asks first, and the mode last picked survives a restart.",
-      "typed": ["paper","live"],
-      "palette": ["mode:paper","mode:live"],
-      "settings": ["config.toml mode"]
+      "what": "Research or Live, picked at the end of setup and kept as the tab the Candle Harness opens on."
     },
     {
       "id": "status-bar",
       "name": "The status bar",
       "page": "the-screen",
-      "what": "Along the top: the mode, the active agent, the P&L figure with its window, and the kill switch's chip."
+      "what": "Along the top: the active agent, the active market (SOL · Hood or Hyperliquid, switched with tab or a click), the P&L figure with its window, key & safety ▾, and the kill switch's chip.",
+      "keys": ["market"]
     },
     {
       "id": "tab-bar",
@@ -110,9 +102,9 @@
       "id": "palette",
       "name": "The palette",
       "page": "the-screen",
-      "what": "ctrl-k lists every action, tab, layout, pane, agent, preset, memory, token, alias, theme and Candle command, and typing searches them all. A pick does what its key or click does; it never approves a card or quits. Its settings row opens the settings menu by keys.",
+      "what": "ctrl-k lists every action, tab, layout, pane, agent, preset, memory, token, alias and theme, with Candle commands under > prefix, and typing searches them all. A pick does what its key or click does; it never approves a card or quits. Its settings and key & safety rows open those menus by keys.",
       "keys": ["palette"],
-      "palette": ["settings"]
+      "palette": ["settings", "safety", "cli:prefix"]
     },
     {
       "id": "input-line",
@@ -209,7 +201,7 @@
       "id": "agent-history",
       "name": "The agent's history",
       "page": "your-agent",
-      "what": "The agent reads its own past turns, cards and paper trades, further back than its conversation, and what happened since your last session.",
+      "what": "The agent reads its own past turns and cards, further back than its conversation, and what happened since your last session.",
       "tools": ["harness_history"]
     },
     {
@@ -535,10 +527,10 @@
     },
     {
       "id": "trade-tab",
-      "name": "Trade",
+      "name": "Live",
       "page": "tabs",
       "what": "The agent with its cards, beside the token, positions, wallets and activity.",
-      "tabs": ["Trade"],
+      "tabs": ["Live"],
       "panes": ["agent","positions","activity"]
     },
     {
@@ -676,7 +668,7 @@
       "what": "Candle dark, Candle light, Terminal (your terminal's own colours), and your own in the themes folder, naming only what they change. Each is checked for contrast when it loads.",
       "palette": ["theme:none"],
       "doctor": ["theme"],
-      "settings": ["config.toml theme.name","theme base","theme page","theme bar","theme pane","theme border","theme selected","theme focus","theme bright","theme text","theme dim","theme heading","theme attention","theme good","theme bad","theme control","theme control_bg","theme control_hover","theme bad_bg","theme paper_bg","theme reply.heading","theme reply.bright","theme reply.dim","theme reply.code","theme reply.quote"]
+      "settings": ["config.toml theme.name","theme base","theme page","theme bar","theme pane","theme border","theme selected","theme focus","theme bright","theme text","theme dim","theme heading","theme attention","theme good","theme bad","theme control","theme control_bg","theme control_hover","theme bad_bg","theme reply.heading","theme reply.bright","theme reply.dim","theme reply.code","theme reply.quote"]
     },
     {
       "id": "agent-view",
@@ -712,7 +704,6 @@
         "triggers.toml triggers.<name>.on",
         "triggers.toml triggers.<name>.again",
         "triggers.toml triggers.<name>.cooldown",
-        "triggers.toml triggers.<name>.mode",
         "triggers.toml triggers.<name>.chain",
         "config.toml agents.<name>.wake.perHour",
         "config.toml agents.<name>.wake.perDay"
@@ -723,11 +714,10 @@
       "id": "bots",
       "name": "Rules bots",
       "page": "bots",
-      "what": "A Hacc strategy definition the Candle Harness runs for you: it enters on Hacc's tape and sells by its exits, from the wallet and agent it was approved with, on paper or live. The agent writes each one with you and proposes it as a card; your press saves it, and only your press widens one or takes it live. Pausing one stops new entries while its exits still sell; stopping one trades nothing and leaves its positions to you. A narrower bot (a smaller stake, a tighter stop, stricter filters) takes at once. Pro and Max.",
+      "what": "A Hacc strategy definition the Candle Harness runs for you: it enters on Hacc's tape and sells by its exits, live from the wallet and agent it was approved with. The agent writes each one with you and proposes it as a card; your press saves it, and only your press widens one. Pausing one stops new entries while its exits still sell; stopping one trades nothing and leaves its positions to you. A narrower bot (a smaller stake, a tighter stop, stricter filters) takes at once. Pro and Max.",
       "settings": [
         "bots.toml bots.<name>.agent",
         "bots.toml bots.<name>.wallet",
-        "bots.toml bots.<name>.mode",
         "bots.toml bots.<name>.state",
         "bots.toml bots.<name>.maxSlippageBps",
         "bots.toml bots.<name>.definition"
@@ -739,7 +729,7 @@
       "id": "code-bots",
       "name": "Code bots",
       "page": "code-bots",
-      "what": "A program of yours, in a folder of yours, that trades through the Candle Harness with a token of its own, never its agent's key. Its card shows its folder and command, the wallet it pays from, paper or live, and the figures it's held to whatever its code does: a trade's, a day's, and how many positions it may hold at once. Your press saves it; editing its code needs none. Lowering a figure takes at once; raising one, going live, or another wallet, folder or command is a new card. Pro and Max.",
+      "what": "A program of yours, in a folder of yours, that trades through the Candle Harness with a token of its own, never its agent's key. Its card shows its folder and command, the wallet it pays from, and the figures it's held to whatever its code does: a trade's, a day's, and how many positions it may hold at once. Your press saves it; editing its code needs none. Lowering a figure takes at once; raising one, or another wallet, folder or command is a new card. Pro and Max.",
       "settings": [
         "bots.toml bots.<name>.kind",
         "bots.toml bots.<name>.folder",
@@ -760,14 +750,14 @@
       "id": "build-commands",
       "name": "Building bots with your own harness",
       "page": "build",
-      "what": "A bots folder of your own, ~/candle-bots unless you pick another, holds each code bot in a folder of its own. The Candle Harness writes AGENTS.md there with the rules every bot runs under, the client a bot trades through, and Candle's bot-building skills where coding harnesses read them; a file you change is never written over. `candle-harness bots init` writes it. In the Build tab, your own coding harness runs `candle-harness build` to read every bot's book, a bot's log and its agent's record, to test a bot's code once on paper (never live, over within 30 minutes), and to propose a bot as a card for you to approve.",
+      "what": "A bots folder of your own, ~/candle-bots unless you pick another, holds each code bot in a folder of its own. The Candle Harness writes AGENTS.md there with the rules every bot runs under, the client a bot trades through, and Candle's bot-building skills where coding harnesses read them; a file you change is never written over. `candle-harness bots init` writes it. In the Build tab, your own coding harness runs `candle-harness build` to read every bot's book, a bot's log and its agent's record, to dry-test a bot's code once (no orders placed, over within 30 minutes), and to propose a bot as a card for you to approve.",
       "subcommands": ["build"]
     },
     {
       "id": "build-tab",
       "name": "The Build tab",
       "page": "build",
-      "what": "Your own coding harness (Claude Code, Codex, Grok, OpenCode, Pi, or a command of yours), unmodified and signed in as you, in a terminal pane in your bots folder, with the bots folder and the paper test running beside it. The first time, the pane asks where your bots live and which harness, writes the folder, then starts it. Every key is the harness's while the pane has focus, but ctrl-] leaves it and ctrl-x twice is still the kill switch; a click goes back in. It keeps running when you switch tabs, and ⏎ starts it again after it exits. A bot it proposes opens whole over the frame: ⏎ approves it, Esc goes back to the harness and the card waits. Proposed while you're typing in the harness, it opens without the keys, and ctrl-] or a click moves to it. A daemon a harness leaves behind is listed with a stop chip, never stopped unasked. Below 100 columns the folder and the test run fold into a strip under the harness. On Free, the harness and the folder still work; testing or proposing a bot needs Pro or Max.",
+      "what": "Your own coding harness (Claude Code, Codex, Grok, OpenCode, Pi, or a command of yours), unmodified and signed in as you, in a terminal pane in your bots folder, with the bots folder and the dry test running beside it. The first time, the pane asks where your bots live and which harness, writes the folder, then starts it. Every key is the harness's while the pane has focus, but ctrl-] leaves it and ctrl-x twice is still the kill switch; a click goes back in. It keeps running when you switch tabs, and ⏎ starts it again after it exits. A bot it proposes opens whole over the frame: ⏎ approves it, Esc goes back to the harness and the card waits. Proposed while you're typing in the harness, it opens without the keys, and ctrl-] or a click moves to it. A daemon a harness leaves behind is listed with a stop chip, never stopped unasked. Below 100 columns the folder and the test run fold into a strip under the harness. On Free, the harness and the folder still work; proposing a bot needs Pro or Max.",
       "keys": ["buildPane"],
       "tabs": ["Build"],
       "panes": ["build", "build-folder", "build-test"],
@@ -779,7 +769,7 @@
       "id": "bots-tab",
       "name": "The Bots tab",
       "page": "bots",
-      "what": "Your bots on the left, the one you pick on the right: its words, paper or live, each open position on a line from its stop to its target with its entry, its trailing level once armed and the price now, its book from its own fills, the backtest of its exact definition, what it skipped and its newest fills. Its chips pause it, put it back on as you approved it, stop it, flatten it (asking once), remove it, or put a change for the agent on the input line. The status bar's chip, settings ▾ and the palette open it; with no tab showing it, the same list opens over the frame.",
+      "what": "Your bots on the left, the one you pick on the right: its words, live status, each open position on a line from its stop to its target with its entry, its trailing level once armed and the price now, its book from its own fills, the backtest of its exact definition, what it skipped and its newest fills. Its chips pause it, put it back on as you approved it, stop it, flatten it (asking once), remove it, or put a change for the agent on the input line. The status bar's chip, settings ▾ and the palette open it; with no tab showing it, the same list opens over the frame.",
       "tabs": ["Bots"],
       "panes": ["bots", "bot"],
       "palette": ["bots"]

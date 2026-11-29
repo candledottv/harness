@@ -3,9 +3,8 @@
 // pinned at the top until resume.
 // An operation Candle didn't answer is pinned under it, with re-send and abandon, until it settles.
 // Cards sit at the bottom, inline: every open card, and the active agent's recent closed ones.
-import type { KillReport } from "../../core/kill"
-import { type ActivityEntry, doneWord, notFollowedFurther, PAPER_CLOSED_WORDS } from "../../core/trade-log"
-import { walletName } from "../../core/wallet-names"
+import { type ActivityEntry, type AwaySummary, doneWord, type KillReport, notFollowedFurther } from "../../shared/view-topics"
+import { walletName } from "../../shared/wallet-names"
 import { ago, cellWidth, firingMark, shortAddress, usd, wrap } from "../format"
 import type { Rect } from "../layout"
 import { type Exchange, unanswered, type ViewCard, type ViewOperation } from "../store"
@@ -15,9 +14,8 @@ import { cardLines } from "./card"
 import { type Act, blank, chip, type Line, line, Lines, type Seg } from "./lines"
 import { type PaneEdges, innerCols, innerRows, Pane } from "./pane"
 import { MARK, markdownRows, type Run, type Style } from "../markdown"
-import type { AwaySummary } from "../../core/away"
 import { awayNoteLines } from "./away"
-import type { OnboardingView } from "../../setup/onboarding"
+import type { OnboardingView } from "../../shared/onboarding"
 
 const STATE_WORDS: Record<string, string> = { failed: "failed", refused: "refused", unknown: "no answer yet", abandoned: "abandoned", pending: "pending", submitting: "sending" }
 
@@ -69,8 +67,7 @@ export function killReportLines(report: KillReport, operations: Readonly<Record<
   const inFlight: Line[] = []
   for (const op of report.inFlight) {
     const state = operations[op.opId]?.state ?? op.state
-    // A live sell Candle closed as paper sold nothing live: never "filled".
-    const ended = operations[op.opId]?.paper ? PAPER_CLOSED_WORDS : doneWord(operations[op.opId]?.kind)
+    const ended = doneWord(operations[op.opId]?.kind)
     // A lost swap or stake is read back by sending it again under its id, so that waits for a resume.
     const held = op.held && state === "unknown" ? "no answer yet; reading it back re-sends it under its id, so that waits until you resume" : undefined
     // A bridge once sent is out of the kill switch's reach: the report says so, and how it ends.
@@ -79,7 +76,7 @@ export function killReportLines(report: KillReport, operations: Readonly<Record<
   }
   const standing: Line[] = []
   const s = report.standing
-  const pnl = pnlWords(s.pnl, undefined, now)
+  const pnl = pnlWords(s.pnl, now)
   if (s.portfolioAgeMs === null || s.wallets.length === 0) {
     standing.push(...labelled("standing", `— (no portfolio read yet) · ${pnl}`, width))
   } else {
@@ -196,8 +193,8 @@ export function resendsUnderId(op: ViewOperation): boolean {
 }
 
 /** What a re-send came to, as the chip promised it: under its id, or with none, so it may have run twice. */
-export function resentWords(op: ViewOperation, r: { state: string; paper?: boolean }): string {
-  const came = r.state === "succeeded" ? (r.paper ? PAPER_CLOSED_WORDS : doneWord(op.kind)) : r.state === "unknown" ? "still no answer, reading it back" : r.state
+export function resentWords(op: ViewOperation, r: { state: string }): string {
+  const came = r.state === "succeeded" ? doneWord(op.kind) : r.state === "unknown" ? "still no answer, reading it back" : r.state
   return resendsUnderId(op) ? `Re-sent under the same id: ${came}.` : `Re-sent with no id, so it may have run twice: ${came}. Check candle.tv.`
 }
 
@@ -229,8 +226,8 @@ export function unansweredLines(operations: Readonly<Record<string, ViewOperatio
     const since = op.startedAt ? ` · ${ago(op.startedAt, now, Number.POSITIVE_INFINITY).text}` : ""
     // A Hacc change is read back from Hacc's state and never sent again: abandon only.
     if (op.kind === "hacc") {
-      out.push(...wrap(`NO ANSWER FROM HACC · ${operationTitle(op, cards)} · ${op.agent}${since}`, Math.max(10, width)).map((t) => line(t, C.look)))
-      out.push(...wrap("The core reads Hacc's state back and settles it here. It's never sent again; if it stays, abandon it and ask again:", Math.max(10, width - 2)).map((t) => line(`  ${t}`, C.dim)))
+      out.push(...wrap(`NO ANSWER FROM CANDLE INTELLIGENCE · ${operationTitle(op, cards)} · ${op.agent}${since}`, Math.max(10, width)).map((t) => line(t, C.look)))
+      out.push(...wrap("The core reads Candle Intelligence's state back and settles it here. It's never sent again; if it stays, abandon it and ask again:", Math.max(10, width - 2)).map((t) => line(`  ${t}`, C.dim)))
       out.push(...chipRows([chip("abandon (stop following it)", "abandon")], width).map((l) => ({ ...l, cardId: op.cardId })))
       continue
     }
@@ -307,7 +304,6 @@ export interface SetUpSummary {
   limits?: string
   /** The wallet it pays from asks every time: each trade is a card. Unset where that isn't known. */
   asksEveryTime?: boolean
-  mode?: "paper" | "live"
 }
 
 /** The welcome's first lines after setup: what was set up, each part a labelled row, before the agent's own words. */
@@ -316,7 +312,7 @@ export function setUpLines(s: SetUpSummary, width: number): Line[] {
     [s.agent, s.engine ? `${s.engine}${s.profile ? `, as ${s.profile}` : ""}` : undefined],
     ["wallet", s.wallet],
     ["limits", s.limits],
-    ["mode", s.mode === "paper" ? "paper; go live from the status bar" : s.mode === "live" ? `live: real funds${s.asksEveryTime ? ", a card per trade" : ""}` : undefined],
+    ["execution", s.asksEveryTime === true ? "live: real funds, a card per trade" : s.asksEveryTime === false ? "live: real funds" : undefined],
   ]
   const label = Math.max(...rows.map(([l]) => l.length)) + 2
   const out: Line[] = [{ segs: [{ text: "✓ ", fg: C.good }, { text: "Set up, and ready", fg: C.head }] }]
@@ -354,7 +350,7 @@ export const WHEN_I_ACT = "I act on your messages and your triggers."
 export function setupLines(setup: OnboardingView | undefined, width: number): Line[] {
   const out: Line[] = [...wrap("No agent yet: setup runs full screen in the main window, and each step is read back from where it lives.", width).map((t) => line(t, C.ink)), blank()]
   if (!setup) return [...out, line("Reading where setup stands…", C.dim)]
-  const revoke = setup.steps.find((s) => s.id === "key")?.revoke ?? []
+  const revoke = setup.steps.find((s) => s.id === "connect")?.revoke ?? []
   for (const r of revoke) out.push(...wrap(`A key was made but not stored: revoke ${r.prefix} before making another (${r.line}).`, width).map((t) => line(t, C.look)), blank())
   return [...out, ...wrap("Nothing trades until your agent and its limits exist.", width).map((t) => line(t, C.dim))]
 }
@@ -512,23 +508,7 @@ export function withPrompt(convo: readonly Line[], start: number, end: number, w
   return [more ? { segs: [...prompt.segs.slice(0, -1), { ...prompt.segs.at(-1)!, text: `${prompt.segs.at(-1)!.text} …` }] } : prompt, ...shown.slice(1)]
 }
 
-/**
- * A trigger's paper trade, which makes no card, as the line a card's firing gets ("⚡ jup stop  JUP was $0.2617,
- * under $0.264 → paper sell …"): the agent pane says what its triggers did, paper or live. A paper bot's line too
- * ("bot conf bought BONK, WIF · took profit on MOON").
- */
-export function paperFiringLines(e: ActivityEntry, width: number): Line[] {
-  if (!e.firing) return []
-  // ⚡ takes two cells, one more than its length.
-  const mark = firingMark(e.firing)
-  const words = wrap(e.firing.said, Math.max(10, width - cellWidth(mark) - 2))
-  const fg = e.tone === "bad" ? C.bad : e.tone === "warn" ? C.look : e.tone === "good" ? C.good : C.ink
-  return words.map((t, i) => ({ segs: i === 0 ? [{ text: mark, fg: C.head }, { text: "  ", fg: C.ink }, { text: t, fg }] : [{ text: `${" ".repeat(cellWidth(mark) + 2)}${t}`, fg }] }))
-}
-
 export interface AgentPaneProps {
-  /** This agent's triggers' paper trades, which make no card, oldest first. */
-  firings?: readonly ActivityEntry[]
   rect: Rect
   agent: string
   /** No agent yet: setup's steps in place of the conversation, as the core last read them. */
@@ -629,7 +609,6 @@ export function AgentPane(p: AgentPaneProps) {
   const drawCard = (c: ViewCard) =>
     cardBlock.push(...cardLines(c, { now: p.now, focused: c.cardId === shaded, width, op: p.operations[c.opId], maxRows: short ? 1 : Math.max(1, cardRoom - 1), ...(fitRows !== undefined && c.state === "awaiting_approval" ? { fitRows } : {}), ...(p.runnable ? { runnable: p.runnable } : {}), ...(p.paneHasKeys ? { keysElsewhere: true } : {}) }))
   for (const c of p.cards) if (c.state !== "awaiting_approval") drawCard(c)
-  for (const e of p.firings ?? []) cardBlock.push(...paperFiringLines(e, width))
   if (open.length) cardBlock.push(line(waitingWords(open.length, p.paneHasKeys), p.cardsFocused ? C.look : C.dim))
   for (const c of open) drawCard(c)
   const cardsShown = cardBlock.slice(-cardRoom)

@@ -4,8 +4,11 @@
 // that invents or mistypes an address is caught by the harness, not by hoping the prompt holds.
 
 import { addressKey as keyOf } from "../shared/address-key"
+import { addressSpellings, extractAddresses } from "../shared/engines"
 import { terminalText } from "../shared/terminal-text"
 import { EVM_ADDRESS_SOURCE, SOLANA_ADDRESS_SOURCE } from "../shared/chains"
+
+export { addressSpellings, extractAddresses }
 
 /** Where an address was seen. "you": the person's own message this turn, which no tool vouches for. */
 export type Source = "candle" | "hacc" | "web" | "shell" | "file" | "you"
@@ -14,54 +17,6 @@ export type GateResult = { ok: boolean; labelled: { address: string; source: Sou
 
 /** Most trusted first. */
 const RANK: Record<Source, number> = { candle: 0, hacc: 1, web: 2, shell: 3, file: 4, you: 5 }
-
-const BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
-const BASE58_WORD = new RegExp(`^${SOLANA_ADDRESS_SOURCE}$`)
-// Whole words only: an address glued to letters or digits on either side is part of something else
-// (a longer id, a hash), not an address.
-const WORD = /[0-9A-Za-z]+/g
-const EVM = new RegExp(`(?<![0-9A-Za-z])${EVM_ADDRESS_SOURCE}(?![0-9A-Za-z])`, "g")
-
-/** Bytes a base58 string decodes to: one zero byte per leading "1", then the number's own bytes. */
-function base58Length(s: string): number {
-  let zeros = 0
-  while (s[zeros] === "1") zeros++
-  let n = 0n
-  for (const ch of s.slice(zeros)) n = n * 58n + BigInt(BASE58.indexOf(ch))
-  let bytes = 0
-  while (n > 0n) {
-    n >>= 8n
-    bytes++
-  }
-  return zeros + bytes
-}
-
-
-/** Every address in `text`, Solana (base58 words that decode to exactly 32 bytes) and EVM, in order of
- *  appearance, each spelling once: an EVM address written in two cases is there twice. */
-export function addressSpellings(text: string): string[] {
-  const found: { at: number; address: string }[] = []
-  for (const m of text.matchAll(EVM)) found.push({ at: m.index, address: m[0] })
-  for (const m of text.matchAll(WORD)) {
-    const word = m[0]
-    if (BASE58_WORD.test(word) && base58Length(word) === 32) found.push({ at: m.index, address: word })
-  }
-  found.sort((a, b) => a.at - b.at)
-  return [...new Set(found.map((f) => f.address))]
-}
-
-/** Solana addresses and EVM addresses, deduplicated (an EVM address by any case), in order of appearance. */
-export function extractAddresses(text: string): string[] {
-  const seen = new Set<string>()
-  const out: string[] = []
-  for (const address of addressSpellings(text)) {
-    const key = keyOf(address)
-    if (seen.has(key)) continue
-    seen.add(key)
-    out.push(address)
-  }
-  return out
-}
 
 // A word with Markdown's emphasis or code markers inside it: the pane draws it with them gone.
 const MARKED_WORD = /[0-9A-Za-z]+(?:[*`]+[0-9A-Za-z]+)+/g

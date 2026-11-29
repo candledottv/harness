@@ -241,7 +241,7 @@ export function viewOpening(p: Paths, asked?: { straightIn: boolean; asked: bool
     held = undefined
   }
   const noAgents = Object.keys(config.agents).length === 0
-  const onboarding = asked ?? (noAgents || unfinished(held) ? { straightIn: held?.straightIn === true, asked: false } : undefined)
+  const onboarding = asked ?? ((noAgents && held?.explored !== true) || unfinished(held) ? { straightIn: held?.straightIn === true, asked: false } : undefined)
   return { ...(onboarding ? { onboarding } : {}), warnings }
 }
 
@@ -359,9 +359,25 @@ async function readKeyFromStdin(prompt: string): Promise<string> {
  * one: headless, and a core already running isn't a failure, so the service manager doesn't restart it.
  */
 async function runCore(args: string[], io: Io): Promise<number> {
-  const unknown = args.filter((a) => a !== "--exit-when-idle" && a !== "--service")
-  if (unknown.length > 0 || (args.includes("--exit-when-idle") && args.includes("--service"))) {
-    io.err(`Usage: candle-harness core\n`)
+  let wsPort: number | undefined
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i]!
+    if (a === "--exit-when-idle" || a === "--service") continue
+    if (a === "--ws-port" || a.startsWith("--ws-port=")) {
+      const raw = a.startsWith("--ws-port=") ? a.slice("--ws-port=".length) : args[++i]
+      const n = raw !== undefined && /^\d+$/.test(raw) ? Number(raw) : NaN
+      if (!Number.isInteger(n) || n < 0 || n > 65_535) {
+        io.err("Usage: candle-harness core [--ws-port <port>]\n")
+        return 2
+      }
+      wsPort = n
+      continue
+    }
+    io.err(`Usage: candle-harness core [--ws-port <port>]\n`)
+    return 2
+  }
+  if (args.includes("--exit-when-idle") && args.includes("--service")) {
+    io.err(`Usage: candle-harness core [--ws-port <port>]\n`)
     return 2
   }
   const stop = await moveOldHome(io)
@@ -379,9 +395,9 @@ async function runCore(args: string[], io: Io): Promise<number> {
     const { startCore } = await import("./core/core-main")
     let resolveStopped!: (reason: string) => void
     const stopped = new Promise<string>((resolve) => (resolveStopped = resolve))
-    core = await startCore({ paths: p, config, env: process.env, headless: !args.includes("--exit-when-idle"), onStopped: resolveStopped })
+    core = await startCore({ paths: p, config, env: process.env, headless: !args.includes("--exit-when-idle"), ...(wsPort !== undefined ? { wsPort } : {}), onStopped: resolveStopped })
     for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => void core!.stop(signal))
-    io.err(`candle-harness core ${VERSION} listening at ${p.socket}\n`)
+    io.err(`candle-harness core ${VERSION} listening at ${p.socket}${core.wsUrl ? ` and ${core.wsUrl}` : ""}\n`)
     await retireOld(io)
     const { losesNextReply, LOSE_NEXT_REPLY_NOTE, operationLogLine } = await import("./core/execute")
     if (losesNextReply(process.env)) io.err(`debug: ${LOSE_NEXT_REPLY_NOTE}\n`)
