@@ -2,12 +2,12 @@
 // group can't outlive the stop, a pipe left open never holds the agent's next run, and no socket of any kind is
 // made, by the usual call numbers or another calling convention's.
 import { afterAll, expect, test } from "bun:test"
-import { mkdtempSync, realpathSync, rmSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { selfCommand } from "../engine/registry"
 import { holdSupport } from "./hold"
-import { elapsed, parsePs, parseStrayPs, ProcessTree, researchRun, RUN_OUTPUT_GRACE_MS, sandboxStrays } from "./research-run"
+import { elapsed, parsePs, parseStrayPs, ProcessTree, researchRun, RUN_OUTPUT_GRACE_MS, sandboxStrays, whichProgram } from "./research-run"
 
 const held = (await holdSupport()).ok && process.platform === "linux" && Bun.which("python3") !== null
 const dirs: string[] = []
@@ -93,6 +93,27 @@ print("other-abi", r, ctypes.get_errno())
   expect(r.body.stdout).toBe("held udp 1\nheld unix 1\nother-abi -1 1\n")
 }, 20_000)
 
+test.skipIf(!held)("core files are off in the hold, and a sleeper started from bun actually runs before the stop ends it", async () => {
+  const core = await run(folder(), "import resource\nprint(resource.getrlimit(resource.RLIMIT_CORE))")
+  if (!core.ok) throw new Error(core.message)
+  expect(core.body.stdout).toBe("(0, 0)\n")
+
+  if (!Bun.which("bun")) return
+  const root = folder()
+  const marker = `chrn-escape-${process.pid}-bun`
+  const code = `import { spawn } from "node:child_process"
+const c = spawn("/bin/sh", ["-c", ': > started && /bin/sleep 25; :', "${marker}"], { detached: true, stdio: "ignore" })
+c.unref()
+await new Promise((r) => setTimeout(r, 400))
+`
+  const r = await researchRun({ root, programs: ["bun"], args: { program: "bun", code }, path: process.env.PATH, home: process.env.HOME, self: selfCommand(), timeoutMs: 5000 })
+  if (!r.ok) throw new Error(r.message)
+  expect(r.body.exitCode).toBe(0)
+  expect(existsSync(join(root, "started"))).toBe(true)
+  await Bun.sleep(200)
+  expect(running(marker)).toEqual([])
+}, 20_000)
+
 test("following what a program started: its group, its children's children, and one that took its own session", () => {
   const tree = new ProcessTree(100)
   const ps = (text: string) => parsePs(text)
@@ -115,6 +136,19 @@ test("following what a program started: its group, its children's children, and 
 
 test("ps's rows are read as numbers, and anything else is left out", () => {
   expect(parsePs(" 12  1 12 340\nheader line\n 13 12 12 x\n\n")).toEqual([{ pid: 12, ppid: 1, pgid: 12, rssKb: 340 }])
+})
+
+test("whichProgram passes over a mise shim symlink to reach the real runtime behind it on PATH", () => {
+  const d = folder()
+  const miseDir = join(d, "mise-bin")
+  const shims = join(d, "shims")
+  const real = join(d, "real-bin")
+  for (const p of [miseDir, shims, real]) mkdirSync(p)
+  writeFileSync(join(miseDir, "mise"), "#!/bin/sh\n", { mode: 0o755 })
+  symlinkSync(join(miseDir, "mise"), join(shims, "python3"))
+  writeFileSync(join(real, "python3"), "#!/bin/sh\n", { mode: 0o755 })
+  expect(whichProgram("python3", `${shims}:${real}`)).toBe(join(real, "python3"))
+  expect(whichProgram("python3", shims)).toBeNull()
 })
 
 test("the macOS sweep: a process of the person's in this run's sandbox, started during the run, from a folder the hold runs, its parent gone, and its children", async () => {
