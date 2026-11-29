@@ -14,7 +14,7 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync, existsSync } from "node:fs"
 import { join } from "node:path"
 import { holdMark, holdSupport, markCheck, seatbeltProfile } from "../../src/core/hold"
-import { researchRun } from "../../src/core/research-run"
+import { researchRun, whichProgram } from "../../src/core/research-run"
 
 const PY = `import ctypes, os, signal, socket, sys
 outside, home_key, other, unix_path = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4]
@@ -140,25 +140,27 @@ if os.fork() == 0:
     os._exit(0)
 `
 // The same from node or bun: a shell in a session of its own leaves a sleeper behind and ends, and so does the program.
+// /bin/sh and /bin/sleep need no /proc/<child>/maps on Linux, unlike a second bun under the hold's one-pid /proc rule,
+// which aborts at start before the stop is ever tested; `; :` keeps /bin/sh from exec-ing /bin/sleep and dropping marker.
 const JS_DOUBLE_FORK = `import { spawn } from "node:child_process"
 const marker = process.argv[2]
 try {
-  const c = spawn("/bin/sh", ["-c", '"$0" -e "setTimeout(() => {}, 120000) // $1" & exit 0', process.execPath, marker], { detached: true, stdio: "ignore" })
+  const c = spawn("/bin/sh", ["-c", '/bin/sh -c "/bin/sleep 120; :" "$1" </dev/null >/dev/null 2>&1 & exit 0', "sh", marker], { detached: true, stdio: "ignore" })
   c.on("error", () => {})
   c.unref()
 } catch {}
 `
 const JS_ESCAPE = `import { spawn } from "node:child_process"
 const marker = process.argv[2]
-const sleeper = ["-e", "setTimeout(() => {}, 120000) // " + marker]
+const sleeper = ["-c", "/bin/sleep 120; :", marker]
 try {
-  const c = spawn(process.execPath, sleeper, { detached: true, stdio: "ignore" })
+  const c = spawn("/bin/sh", sleeper, { detached: true, stdio: "ignore" })
   c.on("error", () => {})
   c.unref()
 } catch {}
 // Where a session of its own is refused, the same child in the group: it must go with the group.
 try {
-  const c = spawn(process.execPath, sleeper, { stdio: "ignore" })
+  const c = spawn("/bin/sh", sleeper, { stdio: "ignore" })
   c.on("error", () => {})
   c.unref()
 } catch {}
@@ -274,7 +276,7 @@ export async function codeRunnerCheck(o: { self: string[]; runtimes?: string[]; 
   const runtimes: RuntimeResult[] = []
   try {
     for (const program of o.runtimes ?? ["python3", "node", "bun"]) {
-      if (!Bun.which(program, { PATH: o.path ?? process.env.PATH ?? "/usr/bin:/bin" })) {
+      if (!whichProgram(program, o.path ?? process.env.PATH ?? "/usr/bin:/bin")) {
         runtimes.push({ program, ran: false, held: [], leaked: [], controls: false, note: "not installed, skipped" })
         continue
       }
@@ -314,10 +316,22 @@ export async function codeRunnerCheck(o: { self: string[]; runtimes?: string[]; 
           process.kill(pid, "SIGKILL")
         } catch {}
       }
-      for (const pid of leftRunning) {
-        try {
-          process.kill(pid, "SIGKILL")
-        } catch {}
+      if (leftRunning.length) {
+        const left = new Set(leftRunning)
+        const children = Bun.spawnSync(["ps", "-A", "-o", "pid=,ppid="])
+          .stdout.toString()
+          .split("\n")
+          .map((l) => l.trim().split(/\s+/).map(Number))
+          .filter(([pid, ppid]) => pid && ppid && left.has(ppid))
+          .map(([pid]) => pid!)
+        for (const pid of [...children, ...leftRunning]) {
+          try {
+            process.kill(-pid, "SIGKILL")
+          } catch {}
+          try {
+            process.kill(pid, "SIGKILL")
+          } catch {}
+        }
       }
       runtimes.push({
         program,

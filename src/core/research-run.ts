@@ -8,7 +8,7 @@
 // it. The core runs it, so it's the same on every engine; its runs are journalled with the command.
 import { mkdir, readdir, rm, writeFile } from "node:fs/promises"
 import { realpathSync } from "node:fs"
-import { basename, isAbsolute, join } from "node:path"
+import { basename, dirname, isAbsolute, join } from "node:path"
 export { RUN_EXAMPLE, runEntryFault, runOn, type RunSetting, runWords } from "../engine/tools"
 import { HOLD_DATA_LIMIT, RuntimePlaceRefused, appleShimWithoutTools, heldCommand, heldEnv, holdMark, holdSupport, inThisHold, installReads, seatbeltExecRoots } from "./hold"
 
@@ -94,6 +94,31 @@ export function researchRun(o: RunOptions): Promise<RunAnswer> {
   return next
 }
 
+/**
+ * Finds `program` on `path`, passing over a multi-call `mise` shim (`…/shims/<program>` -> `…/mise`): `realpath`
+ * turns the link into `mise` itself, which runs no `program` when entered as `mise` and can't read `~/.config/mise`
+ * inside the hold anyway, while a real install further down `PATH` (`…/usr/bin/python3`) can.
+ */
+export function whichProgram(program: string, path = "/usr/bin:/bin"): string | null {
+  if (isAbsolute(program)) return program
+  let dirs = path.split(":")
+  while (dirs.length) {
+    const found = Bun.which(program, { PATH: dirs.join(":") })
+    if (!found) return null
+    try {
+      if (basename(realpathSync(found)) === "mise" && basename(program) !== "mise") {
+        const shimDir = dirname(found).replace(/\/+$/, "")
+        const next = dirs.filter((d) => d.replace(/\/+$/, "") !== shimDir)
+        if (next.length === dirs.length) return null
+        dirs = next
+        continue
+      }
+    } catch {}
+    return found
+  }
+  return null
+}
+
 async function runOnce(o: RunOptions): Promise<RunAnswer> {
   const now = o.now ?? Date.now
   const platform = o.platform ?? process.platform
@@ -107,7 +132,7 @@ async function runOnce(o: RunOptions): Promise<RunAnswer> {
 
   const support = await holdSupport(platform)
   if (!support.ok) return refuse("NOT_HELD", `The code runner can't be held on this machine, so it ran nothing: ${support.why}.`)
-  const found = isAbsolute(program) ? program : Bun.which(program, { PATH: o.path ?? "/usr/bin:/bin" })
+  const found = whichProgram(program, o.path ?? "/usr/bin:/bin")
   if (!found) return refuse("NOT_INSTALLED", `${program} isn't installed on this machine, so it ran nothing.`)
   let bin: string
   let folder: string
