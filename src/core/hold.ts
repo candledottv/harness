@@ -12,7 +12,7 @@
 //   starts stay in the one process group the runner stops; and it keeps the kernel's wider surfaces shut: unshare(),
 //   clone() with any namespace flag, bpf(), perf_event_open(), userfaultfd() and the key calls get EPERM, and clone3()
 //   ENOSYS (its flags are in memory a filter can't read; the C library falls back to clone()). Files it writes are
-//   capped (RLIMIT_FSIZE) and so is how many more processes it can start (RLIMIT_NPROC).
+//   capped (RLIMIT_FSIZE), core files are off (RLIMIT_CORE), and how many more processes it can start is capped (RLIMIT_NPROC).
 // - macOS: Seatbelt, through /usr/bin/sandbox-exec, with a profile that denies by default: the system and the
 //   runtime read-only, the folder read and write, no network, signals and process information inside the hold only.
 //   Seatbelt can't refuse setsid, so there the runner follows the program's descendants itself (research-run.ts).
@@ -328,10 +328,12 @@ export async function runHeldStage(argv: string[], err: (text: string) => void):
   if (l.symbols.setrlimit!(2 /* RLIMIT_DATA */, ptr(limit)) !== 0) return fail("setrlimit refused")
   const files = new BigUint64Array([BigInt(HOLD_FILE_LIMIT), BigInt(HOLD_FILE_LIMIT)])
   if (l.symbols.setrlimit!(1 /* RLIMIT_FSIZE */, ptr(files)) !== 0) return fail("setrlimit refused the file size cap")
+  const core = new BigUint64Array([0n, 0n])
+  if (l.symbols.setrlimit!(4 /* RLIMIT_CORE */, ptr(core)) !== 0) return fail("setrlimit refused the core cap")
   const procs = BigInt(procLimit())
   const tasks = new BigUint64Array([procs, procs])
   if (l.symbols.setrlimit!(6 /* RLIMIT_NPROC */, ptr(tasks)) !== 0) return fail("setrlimit refused the process cap")
-  kept.push(limit, files, tasks)
+  kept.push(limit, files, core, tasks)
   if (l.symbols.prctl!(38 /* PR_SET_NO_NEW_PRIVS */, 1n, 0n, 0n, 0n) !== 0) return fail("no_new_privs refused")
   if (sys(l, LL_RESTRICT, ruleset, 0, 0) !== 0) return fail("Landlock refused to hold")
   closeSync(ruleset)

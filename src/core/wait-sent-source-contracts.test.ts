@@ -21,7 +21,7 @@ const row = (id: string) => {
   return found
 }
 const scenario = (name: string) => rows.filter((r) => r.scenario === name)
-const SOURCE_COMMIT = "ead243bdc14b9076c248191aef9be97297ae1cdb"
+const SOURCE_COMMIT = "5d7a861a83bcc5c4f2c3dace9897c325b3525e43"
 const VERSIONS = { cli: "0.13.47", mcp: "0.10.45", sdk: "0.6.39" }
 
 test("the recording names the exact source commit, its CLI and SDK versions, and the files the submit lives in", () => {
@@ -39,7 +39,7 @@ test("nothing in the recording is a key, an address, a signature, an RPC's path 
   const text = JSON.stringify(fixture)
   for (const secret of ["fixture-only-not-a-key", "fixture-internal-not-a-key", "fixture-path-not-a-key", "fixture-account", "BEGIN", "postgres://", "cndl_"]) expect(text).not.toContain(secret)
   // No Solana address, signature or hash: every one is a placeholder.
-  expect(text.match(/[1-9A-HJ-NP-Za-km-z]{32,88}/g) ?? []).toEqual([])
+  expect((text.match(/[1-9A-HJ-NP-Za-km-z]{32,88}/g) ?? []).filter((m) => m !== SOURCE_COMMIT)).toEqual([])
   expect(text).not.toContain("<unexpected>")
   expect(text).not.toContain("\u2014")
 })
@@ -219,8 +219,8 @@ test("the worker books a sent trade the request did not, once, and keeps the sig
 
 test("the worker's confirm answers unseen only for a marked trade, and confirms only a linked Solana trade with a signature", () => {
   expect(row("resolve-confirm-unseen").outcome).toEqual({ answer: "unseen", chainReads: 1, wireReads: 0 })
-  expect(row("resolve-confirm-unseen-without-marker").outcome).toEqual({ answer: "refused", chainReads: 1, wireReads: 1 })
-  for (const id of ["resolve-confirm-hood", "resolve-confirm-main-payer", "resolve-confirm-no-signature"]) expect(row(id).outcome, id).toEqual({ answer: "refused", chainReads: 0, wireReads: 0 })
+  expect(row("resolve-confirm-unseen-without-marker").outcome).toEqual({ answer: { outcome: "refused", status: 400, code: "VALIDATION_FAILED", retryable: true }, chainReads: 1, wireReads: 1 })
+  for (const [id, code] of [["resolve-confirm-hood", "unsupported_chain"], ["resolve-confirm-main-payer", "unsupported_payer"], ["resolve-confirm-no-signature", "missing_signature"]] as const) expect(row(id).outcome, id).toEqual({ answer: { outcome: "refused", code }, chainReads: 0, wireReads: 0 })
   expect(row("worker-confirm-binds-or-retries").outcome).toMatchObject({ found: true, code: "SWAP_FAILED", retryable: true })
   expect(row("worker-confirm-unseen").outcome).toMatchObject({ found: true, code: "VALIDATION_FAILED", retryable: true })
 })
@@ -273,6 +273,10 @@ const MAPPED: Record<string, string> = {
   SWAP_FAILED: "refused or unknown, by stage",
   TRADE_REVERTED: "failed",
   USAGE: "refused",
+  // The worker's own refusal reasons, answered to the worker and never relayed as an API code.
+  missing_signature: "not relayed",
+  unsupported_chain: "not relayed",
+  unsupported_payer: "not relayed",
 }
 
 test("mapped codes only: every code an answer here carries is one the Candle Harness maps, and none reads as a fill", () => {
@@ -310,14 +314,15 @@ test("a broadcast answer is never a fill to the Candle Harness: it is read back,
   expect(jobState({ status: "built", signature: "<signature>" })).toBe("unknown")
 })
 
-test("the Candle Harness never asks for wait sent: its TEE card's argv has no --wait-sent, and candle_cli refuses the flag", () => {
+test("the Candle Harness never asks for wait sent: its TEE card's argv has no --wait-sent, and candle_cli routes the flag to the card", () => {
   const argv = teeSwapArgs({ from: "SOL", to: "<mint>", sizing: { amount: "1" }, wallet: "tee", opId: "op-1" })
   expect(argv).not.toContain("--wait-sent")
   expect(argv).not.toContain("--wait")
-  // The CLI table is read at its own pinned commit, which has no --wait-sent on swap.
-  expect(sourceFor("swap", null)?.flags?.boolean ?? []).not.toContain("--wait-sent")
+  // The pinned CLI table (0.13.47) lists --wait-sent on swap, but the card builds its own argv and never forwards it.
+  expect(sourceFor("swap", null)?.flags?.boolean ?? []).toContain("--wait-sent")
   const ctx = { defaultAgent: "momentum", agents: new Set(["momentum"]) }
-  expect(resolveCall({ command: "swap", args: ["SOL", "<mint>", "--amount", "1", "--wallet", "tee", "--wait-sent"] }, ctx)).toEqual({ ok: false, code: "FLAG_NOT_ALLOWED", message: "candle swap has no --wait-sent flag." })
+  const waitSent = resolveCall({ command: "swap", args: ["SOL", "<mint>", "--amount", "1", "--wallet", "tee", "--wait-sent"] }, ctx)
+  expect(waitSent.ok && waitSent.call.route).toBe("card")
   // Following a booking is a read the agent may run.
   const status = resolveCall({ command: "swap", subcommand: "status", args: ["cli-sent-1"] }, ctx)
   expect(status.ok && status.call.rule).toBe("read")

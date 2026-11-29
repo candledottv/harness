@@ -2,7 +2,7 @@
   "about": "Offline wait:\"sent\" contracts (BE-3929): a linked Solana trade's POST /api/v1/trade/agent/submit with wait \"sent\" answers HTTP 202 (status broadcast, signature, clientTradeId) once the RPC acknowledges the send, and Candle books it in the background; the trading-background-booking worker books any the request did not, once, with zero double-booking and zero lost fees. Recorded by running Candle's own broadcaster, confirm loop, Solana wire checks, pre-send record rules, confirmSolanaTrade booking races, worker pass and worker confirm against stand-ins, with the route's checks pinned as source text, and the SDK and CLI through their own code, from the source commit named below (CLI 0.13.47, MCP 0.10.45, SDK 0.6.39); every fetch is intercepted and no database is used.",
   "source": {
     "repo": "candledottv/candle-monorepo",
-    "commit": "ead243bdc14b9076c248191aef9be97297ae1cdb",
+    "commit": "5d7a861a83bcc5c4f2c3dace9897c325b3525e43",
     "versions": {
       "cli": "0.13.47",
       "mcp": "0.10.45",
@@ -1143,7 +1143,12 @@
         "signature": "<signature>"
       },
       "outcome": {
-        "answer": "refused",
+        "answer": {
+          "outcome": "refused",
+          "status": 400,
+          "code": "VALIDATION_FAILED",
+          "retryable": true
+        },
         "chainReads": 1,
         "wireReads": 1
       }
@@ -1159,7 +1164,10 @@
         "signature": "<signature>"
       },
       "outcome": {
-        "answer": "refused",
+        "answer": {
+          "outcome": "refused",
+          "code": "unsupported_chain"
+        },
         "chainReads": 0,
         "wireReads": 0
       }
@@ -1174,7 +1182,10 @@
         "signature": "<signature>"
       },
       "outcome": {
-        "answer": "refused",
+        "answer": {
+          "outcome": "refused",
+          "code": "unsupported_payer"
+        },
         "chainReads": 0,
         "wireReads": 0
       }
@@ -1189,7 +1200,10 @@
         "signature": null
       },
       "outcome": {
-        "answer": "refused",
+        "answer": {
+          "outcome": "refused",
+          "code": "missing_signature"
+        },
         "chainReads": 0,
         "wireReads": 0
       }
@@ -2426,7 +2440,10 @@
           "TRADE_REVERTED",
           "UNRECOGNIZED_TRANSACTION",
           "USAGE",
-          "VALIDATION_FAILED"
+          "VALIDATION_FAILED",
+          "missing_signature",
+          "unsupported_chain",
+          "unsupported_payer"
         ]
       }
     }
