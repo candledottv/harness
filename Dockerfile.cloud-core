@@ -12,6 +12,7 @@ COPY scripts ./scripts
 COPY skills ./skills
 COPY skills-harness ./skills-harness
 COPY build-skills ./build-skills
+COPY client ./client
 
 RUN bun run build
 
