@@ -1,4 +1,4 @@
-// candle-harness [view|core|stop|service|ask|trigger|bots|mcp|key add|doctor|version|cli-pane]. With no subcommand, it runs the view.
+// candle-harness [view|core|stop|service|bridge|ask|trigger|bots|mcp|key add|doctor|version|cli-pane]. With no subcommand, it runs the view.
 import { spawnSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { homedir } from "node:os"
@@ -21,9 +21,10 @@ const USAGE = `Usage: candle-harness [command]
   (none), view   open the Candle Harness, starting the core if none is running; with no agent yet, onboarding
   setup          onboarding again on a set-up machine, to add an agent (--straight-in: skip the tour)
   view --pane <id>  one pane alone, popped out of the main view (ctrl-p there starts it in a tmux or cmux split)
-  core           run the core headless
+  core           run the core headless (--cloud-ws for isolated cloud runner mode)
   stop           stop the core, saying what it stopped (triggers stop watching until a core runs again)
   service        install | uninstall | status: run the core at login, for triggers with no terminal open
+  bridge         enable | disable | status | run: outbound TLS WSS Local Companion bridge to Candle Cloud
   ask            send an agent your message from a script or another terminal, and print its reply:
                  ask [--agent <name>] [--no-wait] [--json] <words…> (the words from stdin when there are none)
   cards          list the cards waiting and how each ended, from a script; it only reads, and never approves:
@@ -74,6 +75,10 @@ export async function main(argv: string[], io: Io): Promise<number> {
       const { serviceCommand, defaultServiceDeps } = await import("./setup/service")
       const { selfCommand } = await import("./engine/registry")
       return serviceCommand(rest, io, defaultServiceDeps(process.env, selfCommand(), loginName()))
+    }
+    case "bridge": {
+      const { bridgeCommand } = await import("./core/cloud-bridge")
+      return bridgeCommand(rest, { ...io, readStdin: async () => (process.stdin.isTTY ? undefined : Bun.stdin.text()) }, { env: process.env })
     }
     case "ask": {
       const { askCommand } = await import("./setup/ask")
@@ -360,24 +365,39 @@ async function readKeyFromStdin(prompt: string): Promise<string> {
  */
 async function runCore(args: string[], io: Io): Promise<number> {
   let wsPort: number | undefined
+  let wsHost: string | undefined
+  let cloudWs = false
   for (let i = 0; i < args.length; i++) {
     const a = args[i]!
     if (a === "--exit-when-idle" || a === "--service") continue
+    if (a === "--cloud-ws") {
+      cloudWs = true
+      continue
+    }
+    if (a === "--ws-host" || a.startsWith("--ws-host=")) {
+      const raw = a.startsWith("--ws-host=") ? a.slice("--ws-host=".length) : args[++i]
+      if (!raw || raw.trim().length === 0) {
+        io.err("Usage: candle-harness core [--ws-port <port>] [--ws-host <host>] [--cloud-ws]\n")
+        return 2
+      }
+      wsHost = raw.trim()
+      continue
+    }
     if (a === "--ws-port" || a.startsWith("--ws-port=")) {
       const raw = a.startsWith("--ws-port=") ? a.slice("--ws-port=".length) : args[++i]
       const n = raw !== undefined && /^\d+$/.test(raw) ? Number(raw) : NaN
       if (!Number.isInteger(n) || n < 0 || n > 65_535) {
-        io.err("Usage: candle-harness core [--ws-port <port>]\n")
+        io.err("Usage: candle-harness core [--ws-port <port>] [--ws-host <host>] [--cloud-ws]\n")
         return 2
       }
       wsPort = n
       continue
     }
-    io.err(`Usage: candle-harness core [--ws-port <port>]\n`)
+    io.err(`Usage: candle-harness core [--ws-port <port>] [--ws-host <host>] [--cloud-ws]\n`)
     return 2
   }
   if (args.includes("--exit-when-idle") && args.includes("--service")) {
-    io.err(`Usage: candle-harness core [--ws-port <port>]\n`)
+    io.err(`Usage: candle-harness core [--ws-port <port>] [--ws-host <host>] [--cloud-ws]\n`)
     return 2
   }
   const stop = await moveOldHome(io)
@@ -391,11 +411,20 @@ async function runCore(args: string[], io: Io): Promise<number> {
     // With no agent yet, the core runs for onboarding: no Candle reads, nothing trades.
     const { config, warnings } = loadConfig(p, { setup: true })
     for (const warning of warnings) io.err(`config: ${warning}\n`)
-    if (Object.keys(config.agents).length === 0) io.err(`candle-harness core: no agent yet, so it's in setup: nothing reads Candle or trades until the first agent is made.\n`)
+    if (Object.keys(config.agents).length === 0 && !cloudWs) io.err(`candle-harness core: no agent yet, so it's in setup: nothing reads Candle or trades until the first agent is made.\n`)
     const { startCore } = await import("./core/core-main")
     let resolveStopped!: (reason: string) => void
     const stopped = new Promise<string>((resolve) => (resolveStopped = resolve))
-    core = await startCore({ paths: p, config, env: process.env, headless: !args.includes("--exit-when-idle"), ...(wsPort !== undefined ? { wsPort } : {}), onStopped: resolveStopped })
+    core = await startCore({
+      paths: p,
+      config,
+      env: process.env,
+      headless: !args.includes("--exit-when-idle"),
+      ...(cloudWs ? { cloudWs: true } : {}),
+      ...(wsPort !== undefined ? { wsPort } : {}),
+      ...(wsHost !== undefined ? { wsHost } : {}),
+      onStopped: resolveStopped,
+    })
     for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => void core!.stop(signal))
     io.err(`candle-harness core ${VERSION} listening at ${p.socket}${core.wsUrl ? ` and ${core.wsUrl}` : ""}\n`)
     await retireOld(io)

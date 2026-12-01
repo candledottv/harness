@@ -53,7 +53,19 @@ import {
 import { EventHub, type Subscriber, topicAllowed } from "./events"
 import type { Journal } from "./journal"
 import type { PaneTickets } from "./tickets"
-import { cleanName, type Role, type TokenBook } from "./tokens"
+import { cleanName, type Role, sameSecret, type TokenBook } from "./tokens"
+
+/** Methods hard-disabled when running in `--cloud-ws` cloud runner mode (no local PTYs or prompt panes). */
+export const CLOUD_DISABLED_METHODS: ReadonlySet<string> = new Set([
+  "pane.spawned",
+  "pane.redeem",
+  "pane.report",
+  "cli.run",
+  "onboarding.harness",
+])
+
+/** Default concurrent view cap in `--cloud-ws` mode (oldest idle view is evicted with SESSION_EVICTED). */
+export const DEFAULT_MAX_CLOUD_VIEWS = 8
 
 /** `yes`: may call. `own`: may call, scoped to its own cards, operations or topics. `no`: refused. */
 export type Access = "yes" | "own" | "no"
@@ -105,6 +117,10 @@ export const METHOD_ROLES: Readonly<Record<string, { view: Access; harness: Acce
   "core.usage": { view: "yes", harness: "no" },
   // Stopping the core: the person's, from `candle-harness stop` with the view token. No agent stops it.
   "core.stop": { view: "yes", harness: "no" },
+  // Zero-downtime rolling deploy drain: pauses new entries/triggers, waits for submitting ops, flushes and exits cleanly.
+  "core.drain": { view: "yes", harness: "no" },
+  // RAM-only key injection for cloud runners: never writes plaintext key files to disk.
+  "core.injectKey": { view: "yes", harness: "no" },
   // Keep-awake (macOS): the person's setting, from the main view.
   "core.keepAwake": { view: "yes", harness: "no" },
   "tools.list": { view: "yes", harness: "yes" },
@@ -162,6 +178,8 @@ export const METHOD_ROLES: Readonly<Record<string, { view: Access; harness: Acce
   "bots.remove": { view: "yes", harness: "no" },
   "bots.exits.remove": { view: "yes", harness: "no" },
   "bots.control": { view: "yes", harness: "no" },
+  // Single-leader bot lease ownership ("cloud" | "local") across cloud core and bridged local cores.
+  "bots.lease": { view: "yes", harness: "no" },
   // A code bot's process, the supervisor's: started, stopped (the bot stays on) and started again; its token written to a
   // 0600 file in its folder for running it elsewhere; and its log.
   "bots.process.start": { view: "yes", harness: "no" },
@@ -244,6 +262,12 @@ export function accessFor(method: string, role: Role): Access {
   return roles?.[role] ?? "no"
 }
 
+export interface ViewPrincipal {
+  privyDid?: string
+  deviceId?: string
+  sessionId?: string
+}
+
 export interface ClientInfo {
   clientId: string
   role: Role
@@ -256,6 +280,8 @@ export interface ClientInfo {
   bot?: string
   /** A pane: the ticket it said hello with, by id. */
   ticketId?: string
+  /** Cloud gateway view principal identity, when attached in --cloud-ws mode. */
+  viewPrincipal?: ViewPrincipal
   connectedAt: string
 }
 
@@ -286,11 +312,13 @@ interface Peer {
   isClosed(): boolean
   destroy(): void
   end(): void
+  closeWithCode?(code: number, reason: string): void
   peerPid(): number | undefined
 }
 
 interface WsData {
   connectionId: string
+  gatewayAuthed: boolean
 }
 
 interface Connection {
@@ -298,6 +326,8 @@ interface Connection {
   client?: ClientInfo
   helloTimer?: ReturnType<typeof setTimeout>
   queue: Promise<void>
+  gatewayAuthed?: boolean
+  lastActiveAt: number
 }
 
 const wsDecoder = new TextDecoder()
@@ -318,6 +348,14 @@ export class CoreServer {
       socketPath: string
       /** Optional localhost WebSocket port (0 picks an ephemeral free port on 127.0.0.1). */
       wsPort?: number
+      /** Optional WebSocket bind host (defaults to 127.0.0.1, or 0.0.0.0 in cloudWs mode). */
+      wsHost?: string
+      /** Cloud runner mode (--cloud-ws): gateway multi-view attach, no pane/PTY methods, view cap. */
+      cloudWs?: boolean
+      /** Shared gateway service secret for validating cloud view connections in --cloud-ws mode. */
+      gatewaySecret?: string
+      /** Maximum concurrent view connections in --cloud-ws mode (default 8). */
+      maxCloudViews?: number
       coreVersion: string
       journal: Journal
       redactor: Redactor
@@ -366,13 +404,16 @@ export class CoreServer {
     return [...this.connections.values()].flatMap((connection) => (connection.client ? [{ ...connection.client }] : []))
   }
 
-  /** Returns the active localhost WebSocket address if `--ws-port` / env enabled it. */
+  /** Returns the active WebSocket address if `--ws-port` / `--cloud-ws` enabled it. */
   wsAddress(): { port: number; url: string } | undefined {
     const port = this.wsServer?.port
-    return port !== undefined ? { port, url: `ws://127.0.0.1:${port}` } : undefined
+    if (port === undefined) return undefined
+    const host = this.options.wsHost ?? (this.options.cloudWs ? "0.0.0.0" : "127.0.0.1")
+    const connectHost = host === "0.0.0.0" || host === "::" ? "127.0.0.1" : host
+    return { port, url: `ws://${connectHost}:${port}` }
   }
 
-  /** Listens at the socket path and optional localhost WebSocket listener. The caller holds the instance lock and has cleared a stale socket. */
+  /** Listens at the socket path and optional WebSocket listener. The caller holds the instance lock and has cleared a stale socket. */
   async listen(): Promise<void> {
     const server = createServer((socket) => this.accept(socket))
     await new Promise<void>((resolve, reject) => {
@@ -385,12 +426,15 @@ export class CoreServer {
     await chmod(this.options.socketPath, 0o600)
     this.server = server
     if (this.options.wsPort !== undefined) {
+      const hostname = this.options.wsHost ?? (this.options.cloudWs ? "0.0.0.0" : "127.0.0.1")
       this.wsServer = Bun.serve<WsData>({
-        hostname: "127.0.0.1",
+        hostname,
         port: this.options.wsPort,
         fetch: (req, srv) => {
           const connectionId = `c_${randomBytes(9).toString("base64url")}`
-          if (srv.upgrade(req, { data: { connectionId } })) return undefined
+          const gwHeader = req.headers.get("x-candle-gateway-secret")
+          const gatewayAuthed = this.options.cloudWs === true && sameSecret(gwHeader, this.options.gatewaySecret)
+          if (srv.upgrade(req, { data: { connectionId, gatewayAuthed } })) return undefined
           return new Response("Not Found", { status: 404 })
         },
         websocket: {
@@ -428,7 +472,7 @@ export class CoreServer {
       end: () => socket.end(),
       peerPid: () => peerPid(socket),
     }
-    const connection: Connection = { peer, queue: Promise.resolve() }
+    const connection: Connection = { peer, queue: Promise.resolve(), lastActiveAt: this.options.now() }
     this.connections.set(connectionId, connection)
     const decoder = new LineDecoder()
     connection.helloTimer = setTimeout(() => {
@@ -472,9 +516,13 @@ export class CoreServer {
         closed = true
         ws.close()
       },
+      closeWithCode: (code: number, reason: string) => {
+        closed = true
+        ws.close(code, reason)
+      },
       peerPid: () => undefined,
     }
-    const connection: Connection = { peer, queue: Promise.resolve() }
+    const connection: Connection = { peer, queue: Promise.resolve(), gatewayAuthed: ws.data.gatewayAuthed, lastActiveAt: this.options.now() }
     this.connections.set(connectionId, connection)
     connection.helloTimer = setTimeout(() => {
       if (connection.client === undefined) peer.destroy()
@@ -528,6 +576,7 @@ export class CoreServer {
       return
     }
     try {
+      connection.lastActiveAt = this.options.now()
       const result =
         connection.client === undefined
           ? await this.hello(connectionId, connection, request.method, params as Record<string, unknown>)
@@ -551,8 +600,21 @@ export class CoreServer {
     if (protocolMajor(params.protocol) !== protocolMajor(PROTOCOL_VERSION)) {
       throw closing(refused("PROTOCOL_MISMATCH", `This core speaks protocol ${PROTOCOL_VERSION}.`, { core: PROTOCOL_VERSION, client: typeof params.protocol === "string" ? params.protocol : null }))
     }
-    if (typeof params.token === "string" && params.token.startsWith("chp_")) return this.paneHello(connectionId, connection, params.token)
-    const who = this.options.tokens.authenticate(params.token)
+    if (typeof params.token === "string" && params.token.startsWith("chp_")) {
+      if (this.options.cloudWs) {
+        await this.options.journal.append({ type: "client.refused", reason: "CLOUD_MODE_DISABLED", role: "pane" })
+        throw closing(refused("CLOUD_MODE_DISABLED", "Prompt panes are disabled in --cloud-ws mode."))
+      }
+      return this.paneHello(connectionId, connection, params.token)
+    }
+    let who = this.options.tokens.authenticate(params.token)
+    if (who === undefined && this.options.cloudWs) {
+      if (sameSecret(params.token, this.options.gatewaySecret)) {
+        who = { role: "view", multiView: true }
+      } else if (connection.gatewayAuthed && typeof params.token === "string" && params.token.length > 0 && params.token.length <= 512) {
+        who = { role: "view", multiView: true }
+      }
+    }
     if (who === undefined) {
       await this.options.journal.append({ type: "client.refused", reason: "UNAUTHENTICATED" })
       throw closing(refused("UNAUTHENTICATED", "The token isn't one this core issued, or it's been replaced. A view reads the current one from view.token."))
@@ -564,8 +626,9 @@ export class CoreServer {
         throw closing(refused(no.code, no.message))
       }
     }
-    // A view's token is single-use: the next view reads the new one from view.token.
-    if (who.role === "view") {
+    // A local view's token is single-use: the next view reads the new one from view.token.
+    // Gateway-authenticated cloud views attach concurrently without rotating local state/view.token.
+    if (who.role === "view" && !who.multiView) {
       try {
         await this.options.tokens.rotateViewToken()
       } catch {
@@ -575,9 +638,19 @@ export class CoreServer {
         throw closing(refused("VIEW_TOKEN_NOT_WRITTEN", "The core couldn't write a new view token, so this attach was refused. The token in view.token still works: check the disk and the state folder, then open the Candle Harness again."))
       }
     }
+    // Enforce concurrent view cap in --cloud-ws mode (evict oldest idle view with SESSION_EVICTED).
+    if (this.options.cloudWs && who.role === "view") {
+      const maxViews = this.options.maxCloudViews ?? DEFAULT_MAX_CLOUD_VIEWS
+      while (this.viewCount() >= maxViews) {
+        const oldest = this.oldestIdleView()
+        if (!oldest) break
+        await this.evictView(oldest[0], oldest[1])
+      }
+    }
     // A bot is named by its own name, whatever it says; the rest by what they say, or their token's name.
     const clientName = who.role === "bot" ? who.bot : (cleanName(params.clientName) ?? (who.role === "view" ? "view" : who.name))
     const harnessKind = who.role === "harness" ? cleanName(params.harnessKind) : undefined
+    const viewPrincipal = who.role === "view" && this.options.cloudWs ? parseViewPrincipal(params.viewPrincipal) : undefined
     const client: ClientInfo = {
       clientId: connectionId,
       role: who.role,
@@ -585,6 +658,7 @@ export class CoreServer {
       ...(harnessKind !== undefined ? { harnessKind } : {}),
       ...(who.role !== "view" ? { tokenId: who.tokenId, agent: who.agent } : {}),
       ...(who.role === "bot" ? { bot: who.bot } : {}),
+      ...(viewPrincipal ? { viewPrincipal } : {}),
       connectedAt: new Date(this.options.now()).toISOString(),
     }
     if (connection.helloTimer) clearTimeout(connection.helloTimer)
@@ -631,6 +705,10 @@ export class CoreServer {
       await this.options.journal.append({ type: "call.forbidden", clientId: client.clientId, role: client.role, method })
       throw new RpcError(RPC_FORBIDDEN_FOR_ROLE, "FORBIDDEN_FOR_ROLE", `A ${client.role} may not call ${method}.`)
     }
+    if (this.options.cloudWs && CLOUD_DISABLED_METHODS.has(method)) {
+      await this.options.journal.append({ type: "call.disabled", clientId: client.clientId, role: client.role, method, reason: "CLOUD_MODE_DISABLED" })
+      throw refused("CLOUD_MODE_DISABLED", `${method} is disabled in --cloud-ws mode.`)
+    }
     const handler = this.handlers.get(method)
     if (handler === undefined) throw refused("METHOD_NOT_AVAILABLE", `${method} isn't in this build of the core yet.`)
     return handler(params, { client, access, agent: client.agent ?? this.options.identity().activeAgent, server: this })
@@ -647,6 +725,32 @@ export class CoreServer {
     if (client.role === "view") this.viewsChanged()
     if (client.role === "pane" && client.ticketId) for (const listener of this.paneListeners) listener(client.ticketId)
     for (const listener of this.detachListeners) listener({ ...client })
+  }
+
+  private oldestIdleView(): [string, Connection] | undefined {
+    let oldest: [string, Connection] | undefined
+    for (const entry of this.connections) {
+      if (entry[1].client?.role !== "view") continue
+      if (!oldest || entry[1].lastActiveAt < oldest[1].lastActiveAt) oldest = entry
+    }
+    return oldest
+  }
+
+  private async evictView(clientId: string, connection: Connection): Promise<void> {
+    this.connections.delete(clientId)
+    this.events.unsubscribe(clientId)
+    try {
+      this.send(connection.peer, {
+        jsonrpc: "2.0",
+        method: "event",
+        params: { topic: "notices", seq: 0, data: { kind: "session_evicted", code: "SESSION_EVICTED", reason: "Maximum concurrent views reached." } },
+      })
+    } catch {}
+    if (connection.peer.closeWithCode) connection.peer.closeWithCode(4001, "SESSION_EVICTED")
+    else connection.peer.destroy()
+    await this.options.journal.append({ type: "client.evicted", clientId, role: "view", reason: "SESSION_EVICTED" }).catch(() => {})
+    this.viewsChanged()
+    if (connection.client) for (const listener of this.detachListeners) listener({ ...connection.client })
   }
 
   private viewsChanged(): void {
@@ -758,4 +862,15 @@ function closing(error: RpcError): RpcError {
 
 function errorBody(rpcCode: number, code: string, message: string): RpcErrorBody {
   return { code: rpcCode, message, data: { code } }
+}
+
+function parseViewPrincipal(raw: unknown): ViewPrincipal | undefined {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return undefined
+  const r = raw as Record<string, unknown>
+  const clean = (v: unknown) => (typeof v === "string" && v.trim().length > 0 && v.length <= 128 ? terminalText(v.trim()) : undefined)
+  const privyDid = clean(r.privyDid)
+  const deviceId = clean(r.deviceId)
+  const sessionId = clean(r.sessionId)
+  if (!privyDid && !deviceId && !sessionId) return undefined
+  return { ...(privyDid ? { privyDid } : {}), ...(deviceId ? { deviceId } : {}), ...(sessionId ? { sessionId } : {}) }
 }

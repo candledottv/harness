@@ -86,8 +86,9 @@ describe("roles", () => {
     const viewClient = await c.view()
     const { client: harnessClient } = await c.harness(viewClient)
     const forbidden: string[] = []
-    // core.stop last: a view's call stops the core.
-    for (const [method, roles] of Object.entries(METHOD_ROLES).sort(([a], [b]) => Number(a === "core.stop") - Number(b === "core.stop"))) {
+    // core.drain and core.stop last: a view's call stops the core.
+    const order = (m: string) => (m === "core.drain" ? 1 : m === "core.stop" ? 2 : 0)
+    for (const [method, roles] of Object.entries(METHOD_ROLES).sort(([a], [b]) => order(a) - order(b))) {
       if (method === "core.hello") continue
       const answer = await harnessClient.request(method, {})
       const refused = answer.error?.data?.code === "FORBIDDEN_FOR_ROLE"

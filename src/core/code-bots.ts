@@ -309,6 +309,8 @@ export interface CodeBotBookDeps {
   testMs?: number
   /** How many positions a code bot holds open. */
   openPositions?(name: string): number
+  /** Single-leader lease check: returns a BOT_LEASED_ELSEWHERE hold if another core owns this bot. */
+  leaseCheck?(name: string): { code: "BOT_LEASED_ELSEWHERE"; words: string } | undefined
   /**
    * A test run ended: each request of its that Candle never answered is let go, so none holds a later test's open
    * figure; answers what was let go, in a few words each.
@@ -565,6 +567,8 @@ export class CodeBotBook {
       return { code: "CHANGED_OUTSIDE", sells: true, words: "It was changed in bots.toml since it was approved, so its buys are held; its sells of its own still run, by what was approved. Propose the change, and approve its card." }
     }
     if (!this.deps.agents().includes(b.agent)) return { code: "AGENT_GONE", sells: false, words: `${b.agent} isn't one of your agents now, so it doesn't trade.` }
+    const lease = this.deps.leaseCheck?.(b.name)
+    if (lease) return { code: lease.code, sells: false, words: lease.words }
     const gate = this.gate(b.agent)
     if (gate.state === "free") return { code: "PLAN_FREE", sells: true, words: `The plan is Free now. ${BOTS_PLAN_WORDS} to buy; its sells of its own still run, and it comes back on with one.` }
     if (gate.state === "unknown") return { code: "PLAN_UNKNOWN", sells: true, words: `${gate.words} Its sells of its own still run.` }
@@ -603,6 +607,8 @@ export class CodeBotBook {
     const b = this.entry(name)
     if (!b || !this.state.bots[name]) return { code: "UNKNOWN_BOT", message: `No code bot named "${name}" is approved here.` }
     if (!this.deps.agents().includes(b.agent)) return { code: "AGENT_GONE", message: `${b.agent} isn't one of your agents now, so its bots don't connect.` }
+    const lease = this.deps.leaseCheck?.(name)
+    if (lease) return { code: lease.code, message: lease.words }
     if (this.gate(b.agent).state === "free") return { code: "BOTS_NEED_PLAN", message: `${BOTS_PLAN_WORDS}. This account is on Free, so no bot connects.` }
     return undefined
   }

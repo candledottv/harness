@@ -37,6 +37,7 @@ import { type CardDesk, type CardState, type CardView, type FaceClient, type Ope
 import type { TriggerSpec } from "./triggers-tool"
 import type { BotSpec } from "./bots-tool"
 import { short, walletName } from "./wallet-names"
+import { parseWebAuthnAssertion, type WebAuthnVerifier } from "./webauthn"
 import { type ChainSlug, enabledChains, isChainSlug, maybeChain, requestChain } from "../shared/chains"
 
 export const OPEN_CARD_CAP = 5
@@ -214,8 +215,8 @@ export interface BridgeDisplay {
  * `inside-limits`: the core ran it without a card, inside its wallet's figures. `bot-exit`: the core ran a rules bot's
  * sell without a card, on any wallet, since the person approved its exits with the bot. Only the core says either.
  */
-export type ApprovedHow = "enter" | "click" | "instant" | "typed" | "view" | "inside-limits" | "bot-exit"
-const VIEW_HOW: readonly string[] = ["enter", "click"]
+export type ApprovedHow = "enter" | "click" | "instant" | "typed" | "view" | "inside-limits" | "bot-exit" | "web-session-stepup"
+const VIEW_HOW: readonly string[] = ["enter", "click", "web-session-stepup"]
 
 export interface Card extends CardView {
   params: Record<string, unknown>
@@ -388,6 +389,10 @@ export interface CardBookDeps {
   turnOf?: (tokenId: string) => { turnId: string; msSinceStart: number; woken?: { trigger: string; fireId: string }; correcting?: true } | undefined
   /** Whether the turn a harness token was minted for was stopped or is over: what it still asks for makes no card. */
   turnEnded?: (tokenId: string) => boolean
+  /** Optional cryptographic WebAuthn verifier hook for interactive card approvals (required in cloud mode). */
+  webauthnVerifier?: WebAuthnVerifier
+  /** When true (cloud mode), interactive approvals require WebAuthn unless marked web-session-stepup on eligible cards. */
+  requireWebAuthn?: boolean
   onChange?: (card: Card) => void
   /** A closed card left the book: whatever was kept by its id can go too. */
   onDropped?: (card: Card) => void
@@ -848,7 +853,7 @@ export class CardBook implements CardDesk {
    * (and still matches the agent and wallet it was made for), it hasn't expired, buying isn't
    * paused, and the day limit still holds with the stored value. No network call.
    */
-  async approve(viewClientId: string, cardId: unknown, cardHash: unknown, how: unknown = "view"): Promise<ApproveResult> {
+  async approve(viewClientId: string, cardId: unknown, cardHash: unknown, how: unknown = "view", opts: { webauthn?: unknown } = {}): Promise<ApproveResult> {
     const now = this.deps.now()
     const card = typeof cardId === "string" ? this.cards.get(cardId) : undefined
     if (card === undefined) throw refused("CARD_NOT_FOUND", "No card with that id.")
@@ -879,13 +884,56 @@ export class CardBook implements CardDesk {
     // A new address is approved by a click on "yes, a new address", never a key press or the core.
     if (card.display.newAddress && approvedHow !== "click") return this.refuseApproval(card, viewClientId, "NEW_ADDRESS_NEEDS_A_CLICK", "This sends to a new address: check it in full, then click yes, a new address. Nothing was approved.")
     if (card.route === "pane" && !this.deps.openPane) throw refused("METHOD_NOT_AVAILABLE", "The prompt pane isn't in this build of the core.")
+
+    const isInteractive = !CORE_HOWS.includes(approvedHow)
+    const needsWebAuthn = isInteractive && (this.deps.requireWebAuthn === true || this.deps.webauthnVerifier !== undefined)
+    const isWideningOrNewAddress = Boolean(card.display.newAddress) || card.kind === "autonomy" || card.kind === "bot" || card.kind === "trigger"
+    const stepupFallback = approvedHow === "web-session-stepup" && !isWideningOrNewAddress
+
     this.approving.add(card.cardId)
+    let webauthnCredentialId: string | undefined
+    let expiredDuringVerify = false
     try {
+      if (needsWebAuthn) {
+        if (opts.webauthn !== undefined) {
+          const assertion = parseWebAuthnAssertion(opts.webauthn)
+          if (!assertion) return await this.refuseApproval(card, viewClientId, "WEBAUTHN_INVALID_ASSERTION", "Malformed WebAuthn assertion payload. Nothing was approved.")
+          if (!this.deps.webauthnVerifier) return await this.refuseApproval(card, viewClientId, "WEBAUTHN_NOT_CONFIGURED", "WebAuthn verifier is not configured on this core. Nothing was approved.")
+          const verified = await this.deps.webauthnVerifier({ cardId: card.cardId, cardHash: card.cardHash, viewClientId, card, assertion })
+          if (!verified.ok) return await this.refuseApproval(card, viewClientId, verified.code, verified.message)
+          webauthnCredentialId = verified.credentialId
+        } else if (!stepupFallback) {
+          return await this.refuseApproval(
+            card,
+            viewClientId,
+            "WEBAUTHN_REQUIRED",
+            isWideningOrNewAddress
+              ? "This high-risk approval requires a verified WebAuthn passkey bound to the card hash. Nothing was approved."
+              : "This approval requires a WebAuthn passkey assertion bound to the card hash. Nothing was approved.",
+          )
+        }
+        // Re-check expiry, pause, and limits after any async verifier await.
+        const afterNow = this.deps.now()
+        if (afterNow >= Date.parse(card.expiresAt)) {
+          expiredDuringVerify = true
+        } else {
+          if (pausedStops(card) && this.deps.paused()) return await this.refuseApproval(card, viewClientId, "PAUSED", `${pausedMessage(card).split(". ")[0]}. Nothing was sent.`)
+          if (card.side) {
+            const limitAfter = this.deps.limits.check({ usd: card.value.usd, side: card.side, agent: card.agent, now: afterNow })
+            if (!limitAfter.ok) return await this.refuseApproval(card, viewClientId, limitAfter.code, `${limitAfter.message} Nothing was sent.`)
+          }
+        }
+      }
+      if (expiredDuringVerify) {
+        this.approving.delete(card.cardId)
+        return await this.repropose(card, viewClientId)
+      }
       // The day's spend is recorded before the first await, so a racing approval sees it (the agent's own
       // day limit too: one agent's parallel calls race as two agents do). Settled unspent if the journal fails.
+      const spendNow = this.deps.now()
       const counted = spends && card.value.usd !== undefined
-      if (counted) this.deps.spend.record(card.opId, card.agent, card.value.usd!, now)
-      if (counted && approvedHow === "inside-limits") this.deps.walletSpend?.record(card.opId, card.wallet, card.value.usd!, now)
+      if (counted) this.deps.spend.record(card.opId, card.agent, card.value.usd!, spendNow)
+      if (counted && approvedHow === "inside-limits") this.deps.walletSpend?.record(card.opId, card.wallet, card.value.usd!, spendNow)
       try {
         await this.deps.journal.append({
           type: "card.approved",
@@ -895,6 +943,7 @@ export class CardBook implements CardDesk {
           opId: card.opId,
           viewClientId,
           how: approvedHow,
+          ...(webauthnCredentialId ? { webauthnCredentialId } : {}),
           ...triggerFields(card.origin.trigger),
           ...botFields(card.origin.bot),
           wallet: card.wallet,
@@ -1149,6 +1198,9 @@ export class CardBook implements CardDesk {
     if (bot && opts.wallet === undefined) throw refused("BOT_ENTRY_SKIPPED", botSkippedWords(bot.name))
     if (bot) throw refused("WALLET_FIXED", `The bot "${bot.name}" pays from the wallet it was approved on. Ask the agent to change the bot to pay from another.`)
     if (opts.wallet === undefined) {
+      if (isOpen(card) && !this.approving.has(card.cardId) && this.deps.now() >= Date.parse(card.expiresAt)) {
+        await this.close(card.cardId, "expired", { reason: "expiresAt" })
+      }
       if (card.state !== "expired") throw refused("CARD_NOT_EXPIRED", `This card is ${card.state}; only an expired card is re-quoted.`)
       if (card.display.askAgain) throw refused("ASK_AGAIN", ASK_AGAIN_WORDS)
       return this.fresh(card)

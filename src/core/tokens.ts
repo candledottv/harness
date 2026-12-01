@@ -51,7 +51,7 @@ export interface BuildTokenRecord {
 }
 
 export type Authenticated =
-  | { role: "view" }
+  | { role: "view"; multiView?: true }
   | { role: "harness"; tokenId: string; name: string; agent: string }
   | { role: "bot"; tokenId: string; bot: string; agent: string }
   | { role: "build"; tokenId: string; name: string; agent: string }
@@ -68,6 +68,12 @@ function sameHex(a: string, b: string): boolean {
   const left = Buffer.from(a, "hex")
   const right = Buffer.from(b, "hex")
   return left.length === right.length && timingSafeEqual(left, right)
+}
+
+/** Constant-time secret check via SHA-256 + timingSafeEqual. */
+export function sameSecret(candidate: unknown, expected: string | undefined): boolean {
+  if (typeof candidate !== "string" || !expected || candidate.length === 0 || candidate.length > 512) return false
+  return sameHex(sha256Hex(candidate), sha256Hex(expected))
 }
 
 function freshTokenId(): string {
@@ -91,12 +97,19 @@ export class TokenBook {
 
   private bots: BotTokenRecord[] = []
   private builds: BuildTokenRecord[] = []
+  /** Optional gateway service secret for multi-view cloud attach without rotating state/view.token. */
+  private gatewaySecret: string | undefined
 
   private constructor(
     private readonly paths: { tokens: string; viewToken: string },
     private records: HarnessTokenRecord[],
     private readonly now: () => number,
   ) {}
+
+  /** Configures a gateway service secret for multi-view cloud mode. */
+  setGatewaySecret(secret: string | undefined): void {
+    this.gatewaySecret = secret && secret.length > 0 ? secret : undefined
+  }
 
   private writes: Promise<void> = Promise.resolve()
 
@@ -171,7 +184,9 @@ export class TokenBook {
   }
 
   authenticate(token: unknown): Authenticated | undefined {
-    if (typeof token !== "string" || token.length === 0 || token.length > 256) return undefined
+    if (typeof token !== "string" || token.length === 0 || token.length > 512) return undefined
+    if (this.gatewaySecret && sameSecret(token, this.gatewaySecret)) return { role: "view", multiView: true }
+    if (token.length > 256) return undefined
     if (token.startsWith("chv_")) return this.taken === 0 && sameHex(sha256Hex(token), sha256Hex(this.viewToken)) ? { role: "view" } : undefined
     const idOf = (prefix: string) => token.slice(prefix.length, prefix.length + 12)
     const matches = (r: { tokenId: string; hash: string } | undefined) => r !== undefined && sameHex(sha256Hex(token), r.hash)

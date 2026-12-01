@@ -73,6 +73,10 @@ export interface Paths {
   botPeaks: string
   /** Where the rules bots' full tape was last heard (0600): a restart reads on from it. */
   botSignalsCursor: string
+  /** Single-leader bot execution leases ("cloud" | "local") persisted across restarts (0600). */
+  botLeases: string
+  /** Outbound Local Companion bridge pairing configuration (0600). */
+  bridgeState: string
   /** That this machine has had a vault (0600): with it and no vault, owner steps are refused, never run without the factor. */
   vaultSeen: string
   /** Onboarding's progress (0600): the step reached, and what each step did, read back on resume. */
@@ -199,6 +203,8 @@ export function paths(env: Record<string, string | undefined> = process.env): Pa
     botLogsDir: join(stateDir, "bot-logs"),
     botPeaks: join(stateDir, "bot-peaks.json"),
     botSignalsCursor: join(stateDir, "bot-signals.json"),
+    botLeases: join(stateDir, "bot-leases.json"),
+    bridgeState: join(stateDir, "bridge.json"),
     vaultSeen: join(stateDir, "vault-seen.json"),
     onboarding: join(stateDir, "onboarding.json"),
     symbols: join(stateDir, "symbols.json"),
