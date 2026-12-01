@@ -408,7 +408,7 @@ export class CoreServer {
   wsAddress(): { port: number; url: string } | undefined {
     const port = this.wsServer?.port
     if (port === undefined) return undefined
-    const host = this.options.wsHost ?? (this.options.cloudWs ? "0.0.0.0" : "127.0.0.1")
+    const host = this.options.wsHost ?? (this.options.cloudWs ? "::" : "127.0.0.1")
     const connectHost = host === "0.0.0.0" || host === "::" ? "127.0.0.1" : host
     return { port, url: `ws://${connectHost}:${port}` }
   }
@@ -426,7 +426,7 @@ export class CoreServer {
     await chmod(this.options.socketPath, 0o600)
     this.server = server
     if (this.options.wsPort !== undefined) {
-      const hostname = this.options.wsHost ?? (this.options.cloudWs ? "0.0.0.0" : "127.0.0.1")
+      const hostname = this.options.wsHost ?? (this.options.cloudWs ? "::" : "127.0.0.1")
       this.wsServer = Bun.serve<WsData>({
         hostname,
         port: this.options.wsPort,
