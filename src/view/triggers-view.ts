@@ -1,7 +1,7 @@
 // The Triggers overlay and pane, as lines: each trigger on the left (on or off, and how it runs), the picked one
 // on the right in full (its line, its words, how it runs and why, what it checks, when it fired), and its chips.
 // Pure, so a test reads what's drawn; the keys are keys.ts's, the drawing panes/triggers.tsx's.
-import type { TriggersTopic, TriggerView } from "../core/triggers"
+import type { TriggersTopic, TriggerView } from "../shared/view-topics"
 import { wrap } from "./format"
 import { blank, chip, type Line, line, type Seg } from "./panes/lines"
 import { C, fit } from "./theme"
@@ -170,7 +170,7 @@ export function emptyWords(topic: TriggersTopic | undefined): string {
 export function gateLines(topic: TriggersTopic, width: number): Line[] {
   const gate = topic.gate!
   const out: Line[] = [blank(), line(`${gate.words}.`, C.hi), blank()]
-  for (const l of wrap("A trigger watches a price, a schedule or Hacc's tape, and acts for you: a trade, a notification, or a word to your agent.", width)) out.push(line(l, C.ink))
+  for (const l of wrap("A trigger watches a price, a schedule or Candle Intelligence's tape, and acts for you: a trade, a notification, or a word to Quant.", width)) out.push(line(l, C.ink))
   if (gate.fix) out.push(blank(), { segs: [{ ...chip(gate.fix, "fill"), ref: "planBuy" }, { text: "  goes on the input line", fg: C.dim }] })
   return out
 }

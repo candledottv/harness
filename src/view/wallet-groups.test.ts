@@ -64,7 +64,7 @@ describe("the lists' one order", () => {
 })
 
 const pane = (open?: string, query?: string) =>
-  walletLines(F.portfolio, { mode: "live", now: CLOCK, width: 43, grouping: { groups: GROUPS, ...(open ? { open } : {}), ...(query !== undefined ? { find: { query } } : {}) }, inside: new Map(F.autonomy.wallets.filter((w) => w.setting === "inside").map((w) => [w.wallet, { perDayUsd: 5, usedTodayUsd: 1 }])) }).map(textOf)
+  walletLines(F.portfolio, { now: CLOCK, width: 43, grouping: { groups: GROUPS, ...(open ? { open } : {}), ...(query !== undefined ? { find: { query } } : {}) }, inside: new Map(F.autonomy.wallets.filter((w) => w.setting === "inside").map((w) => [w.wallet, { perDayUsd: 5, usedTodayUsd: 1 }])) }).map(textOf)
 
 describe("the Wallets pane, grouped", () => {
   test("folded: one line a group, with how many, their SOL and ≈$, and how many trade inside limits", () => {
@@ -90,7 +90,7 @@ describe("the Wallets pane, grouped", () => {
 })
 
 function ctx(over: Partial<UiContext> = {}): UiContext {
-  return { cards: [], seenAt: {}, mode: "live", agents: ["agent-a"], activeAgent: "agent-a", commands: { agents: ["agent-a"], knownTokens: new Map() }, walletGroups: GROUPS, allWallets: F.portfolio.wallets, walletNames: F.names, autonomy: F.autonomy, ...over }
+  return { cards: [], seenAt: {}, agents: ["agent-a"], activeAgent: "agent-a", commands: { agents: ["agent-a"], knownTokens: new Map() }, walletGroups: GROUPS, allWallets: F.portfolio.wallets, walletNames: F.names, autonomy: F.autonomy, ...over }
 }
 function run(actions: UiAction[], c: UiContext = ctx(), start: UiState = INITIAL_UI): { state: UiState; effects: Effect[] } {
   let state = start

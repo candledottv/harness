@@ -82,7 +82,6 @@ function harness(o: { wanted?: (name: string) => Wanted; mode?: string; tuning?:
     logsDir: join(state, "bot-logs"),
     socketPath: join(state, "core.sock"),
     journal,
-    mode: () => "live",
     now: Date.now,
     parentEnv: { ...process.env, CANDLE_API_KEY: "planted-secret-value", CANDLE_HARNESS_VIEW_TOKEN: "planted-view-token" },
     redact: (t) => redactor.text(t),

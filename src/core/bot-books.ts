@@ -3,64 +3,11 @@
 // today, its exits by why, its skips over the last day, its newest fills, and the backtest of its exact definition.
 // The Candle Harness's count from the bot's own fills, apart from Candle's books. Pure: the core hands it what it holds.
 import type { Exit } from "../shared/definition"
+import type { BotFillView, BotPositionView, BotBookView } from "../shared/view-topics"
 import type { BotPosition, BotPositions } from "./bot-book"
 import type { Backtest } from "./bots-tool"
 
-export interface BotPositionView {
-  /** Its entry's operation id, or `paper:<seq>`. */
-  id: string
-  mint: string
-  token: string
-  since: string
-  costUsd?: number
-  /** Per token, with Candle's fee in it; Candle's first price after the entry where its own can't be said. */
-  entryUsd?: number
-  entryIsMark?: true
-  nowUsd?: number
-  /** Candle has had no price for it since then: its figure now and its exits that need a price wait for one. */
-  noPriceSince?: string
-  /** The highest price since its entry, the price now included. */
-  peakUsd?: number
-  unrealizedUsd?: number
-  /** Its exits, as prices: each where the definition has it. */
-  stopUsd?: number
-  targetUsd?: number
-  /** A trailing exit: armed once the price reached `armUsd`; then it sells under `sellsUnderUsd`. */
-  trail?: { armUsd: number; dropPct: number; armed: boolean; sellsUnderUsd?: number }
-  /** When its hold runs out. */
-  holdUntil?: string
-}
-
-/** One of its newest fills: a buy in or a sell out, its token, and for a sell, why and what it made. */
-export interface BotFillView {
-  at: string
-  act: "in" | "out"
-  token: string
-  usd?: number
-  reason?: string
-  realizedUsd?: number
-}
-
-export interface BotBookView {
-  open: BotPositionView[]
-  closed: number
-  realizedUsd: number
-  /** What its exits realized since local midnight. */
-  todayUsd: number
-  /** Its open positions' worth now less their cost, where each could be valued. */
-  unrealizedUsd?: number
-  /** Every closed position's figures were valued. */
-  valued: boolean
-  /** Its exits by why, most first: "take_profit", "stop_loss", "trailing_stop", "max_hold", "flatten". */
-  exitsBy: { reason: string; count: number }[]
-  /** Its skips over the last day, by why, most first. */
-  skips?: { total: number; by: { why: string; count: number }[] }
-  /** Its newest fills, newest first. */
-  recent: BotFillView[]
-  /** The newest backtest of its exact definition; else whether its plan reaches the lab, for why there's none. */
-  backtest?: Backtest
-  lab: boolean
-}
+export { type BotBookView, type BotFillView, type BotPositionView }
 
 const RECENT = 4
 const sig = (n: number) => Number(n.toPrecision(6))
@@ -85,7 +32,6 @@ export function exitLevels(x: Exit | undefined, entry: number | undefined, peak:
 
 export interface BotBookInput {
   name: string
-  mode: "paper" | "live"
   exit: Exit | undefined
   /** A position's own exits, where each has its own (a code bot's, held by the core): over `exit`. */
   exitOf?(p: BotPosition): Exit | undefined
@@ -105,10 +51,10 @@ export interface BotBookInput {
 
 /** A bot's book, from its own positions, at the prices the core holds now. */
 export function botBook(i: BotBookInput): BotBookView {
-  const all = i.positions.of(i.name, i.mode)
-  const totals = i.positions.totals(i.name, i.mode)
+  const all = i.positions.of(i.name)
+  const totals = i.positions.totals(i.name)
   const midnight = new Date(i.now).setHours(0, 0, 0, 0)
-  const today = i.positions.realizedBetween(i.name, midnight, i.now, i.mode)
+  const today = i.positions.realizedBetween(i.name, midnight, i.now)
   let unrealized: number | undefined
   const open = all
     .filter((p) => !p.closedAt)

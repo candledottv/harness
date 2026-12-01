@@ -11,9 +11,9 @@ import { startCore } from "../src/core/core-main"
 import { HARNESS_CLIENT_SOURCE } from "../src/shared/harness-client-source"
 import { HarnessClient, HarnessRefused, NotConnected, type Report, type Told } from "./harness-client"
 
-const MOON = "MoonFake11111111111111111111111111111111111"
-const PEPE = "PepeFake11111111111111111111111111111111111"
-const BOT = { name: "client-bot", wallet: "embedded", mode: "paper", folder: "/srv/bots/client", command: ["bun", "run", "bot.ts"], perTradeUsd: 2, perDayUsd: 10, maxOpen: 3 }
+const MOON = "CodeFake11111111111111111111111111111111111"
+const PEPE = "CodeFake22222222222222222222222222222222222"
+const BOT = { name: "client-bot", wallet: "embedded", folder: "/srv/bots/client", command: ["bun", "run", "bot.ts"], perTradeUsd: 2, perDayUsd: 10, maxOpen: 3 }
 
 const cores: TestCore[] = []
 const clients: HarnessClient[] = []
@@ -35,9 +35,13 @@ const trades = (c: { p: TestCore["p"] }) => {
 }
 
 async function withBot() {
-  const c = await startTestCore({ env: process.env })
+  const c = await startTestCore({ env: process.env }, { candle: { momentum: { anyMint: { priceUsd: 0.01 } } } })
   cores.push(c)
   const view = await c.view()
+  await view.request("subscribe", { topics: ["autonomy"] })
+  await until(() => view.events.some((e) => e.topic === "autonomy" && JSON.stringify(e.data).includes("WalletFake")))
+  // Allow embedded wallet trades up to $5/trade ($25/day) inside limits so BOT's own $2 figure decides fills cleanly.
+  await view.request("autonomy.set", { wallet: "embedded", setting: "inside", perTradeUsd: 5, perDayUsd: 25 })
   const minted = await c.core.tokens.mintBuild("Build pane", "momentum")
   const { client: build } = await c.hello(minted.token)
   const probe: CodeBotProposal = { name: "probe", run: { agent: "momentum", ...BOT } as CodeBotProposal["run"] }
@@ -69,7 +73,7 @@ test("every method against a real core", async () => {
   expect(h.who).toEqual({ agent: "momentum", bot: BOT.name })
   const states: Told[] = []
   h.on("state", (t) => states.push(t))
-  expect(await h.self()).toMatchObject({ name: BOT.name, mode: "paper", figures: { perTradeUsd: 2, perDayUsd: 10, maxOpen: 3 } })
+  expect(await h.self()).toMatchObject({ name: BOT.name, paysFrom: "embedded", figures: { perTradeUsd: 2, perDayUsd: 10, maxOpen: 3 } })
 
   const bought = await h.buy({ mint: MOON, amountUsd: 1 })
   expect(bought).toMatchObject({ side: "buy", state: "filled", mint: MOON })
@@ -98,7 +102,8 @@ test("every method against a real core", async () => {
   const over = await h.buy({ mint: MOON, amountUsd: 5 }).catch((e) => e)
   expect(over).toBeInstanceOf(HarnessRefused)
   expect(over).toMatchObject({ code: "FIGURE_TRADE" })
-  expect(await h.swap({ from: "SOL", to: "USDC", amount: "0.01" }).catch((e: HarnessRefused) => e.code)).toBe("NO_PAPER_SWAPS")
+  expect(await h.swap({ from: "SOL", to: "USDC", amount: "0.05" })).toMatchObject({ state: "refused", code: "FIGURE_TRADE" })
+  expect(await h.swap({ from: "SOL", to: "USDC", amount: "0.01" })).toMatchObject({ state: "filled" })
   expect(await h.hacc("hacc_signals", { view: "tape" }).catch((e: HarnessRefused) => e.code)).toBe("HACC_OFF")
   await h.signals(() => {})
   // What it says about itself: kept, and refused whole when it names a figure the core counts.
@@ -122,7 +127,7 @@ test("every method against a real core", async () => {
 test("a bot in a process of its own makes a round trip through the shipped client", async () => {
   const { c, token } = await withBot()
   const child = Bun.spawn(["bun", join(import.meta.dir, "..", "test", "fake-bot.ts")], {
-    env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", CANDLE_HARNESS_SOCKET: c.p.socket, CANDLE_HARNESS_BOT_TOKEN: token },
+    env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", CANDLE_HARNESS_SOCKET: c.p.socket, CANDLE_HARNESS_BOT_TOKEN: token, FAKE_BOT_MINT: MOON },
     stdout: "pipe",
     stderr: "pipe",
   })

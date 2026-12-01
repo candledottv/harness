@@ -8,15 +8,9 @@
 import { isAgentName } from "../paths"
 import { isEvmAddress } from "../shared/chains"
 import { terminalText } from "../shared/terminal-text"
-import { type CliRule, isFlagWord, LP_AGENT_SCOPES, type Preset, SOURCE, sourceForWords } from "./cli-table"
+import { type CliRule, isFlagWord, LP_AGENT_SCOPES, paneRowNow, type Preset, SOURCE, sourceForWords } from "./cli-table"
 
-/**
- * Whether a call runs in the prompt pane now, by its rule and route as its flags make them (`tee status
- * --verify` is an owner row, `vault status --unlock` a ceremony): an owner row, a ceremony, or funds out.
- */
-export function paneRowNow(rule: CliRule, route: string): boolean {
-  return (rule === "owner" || rule === "ceremony" || rule === "funds-out") && route === "pane"
-}
+export { paneRowNow }
 
 /**
  * Paused, the kill switch withdraws `vault transfer`, which sends to any address, and refuses new ones.
@@ -58,9 +52,6 @@ export const OWNER_STOPS: ReadonlySet<string> = new Set([
   "vault promote-batch",
   "vault fund",
 ])
-
-/** On every owner card in paper mode: owner rows act on the account whatever the mode. */
-export const REAL_IN_PAPER = "Real, whatever the mode: owner steps act on your account."
 
 /** A chip that puts a command on the input line: the user reads it, then presses Enter. */
 export interface Fill {

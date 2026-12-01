@@ -403,7 +403,6 @@ export class MemoryBook {
     private readonly deps: {
       researchDir: (agent: string) => string
       journal: { append(row: Record<string, unknown>): Promise<unknown> }
-      mode: () => string
       /** The `memory` topic changed for this agent. */
       changed?: (agent: string) => void
     },
@@ -426,7 +425,7 @@ export class MemoryBook {
     // next prompt carries, so it's a change the person is told of, though no line names it.
     const rewritten = isEmptyDiff(diff) && before.hash !== undefined && after.hash !== undefined && before.hash !== after.hash
     if (isEmptyDiff(diff) && !rewritten) return undefined
-    await this.deps.journal.append({ type: "memory.change", mode: this.deps.mode(), agent, by: "agent", turnId, ...diffFields(diff), ...(rewritten ? { rewritten: true } : {}) })
+    await this.deps.journal.append({ type: "memory.change", agent, by: "agent", turnId, ...diffFields(diff), ...(rewritten ? { rewritten: true } : {}) })
     this.deps.changed?.(agent)
     return diff
   }
@@ -449,7 +448,7 @@ export class MemoryBook {
       // The index's text is the person's now: a running turn isn't credited with a rewrite for it.
       this.last.set(agent, { entries: kept.entries, snapshot: kept.snapshot, pinned: [...pinned] })
     }
-    if (!isEmptyDiff(done.diff)) await this.deps.journal.append({ type: "memory.change", mode: this.deps.mode(), agent, by: "you", byClient: by, ...diffFields(done.diff) })
+    if (!isEmptyDiff(done.diff)) await this.deps.journal.append({ type: "memory.change", agent, by: "you", byClient: by, ...diffFields(done.diff) })
     this.deps.changed?.(agent)
     return done
   }
@@ -473,7 +472,7 @@ export class MemoryBook {
       this.last.set(agent, done.cleared ? { entries: [], pinned: [], snapshot: new Map() } : { entries, pinned, snapshot })
     }
     if (!isEmptyDiff(done.diff) || done.cleared) {
-      await this.deps.journal.append({ type: "memory.change", mode: this.deps.mode(), agent, by: "you", byClient: by, ...diffFields(done.diff), ...(done.cleared ? { cleared: true } : {}) })
+      await this.deps.journal.append({ type: "memory.change", agent, by: "you", byClient: by, ...diffFields(done.diff), ...(done.cleared ? { cleared: true } : {}) })
     }
     this.deps.changed?.(agent)
     return done

@@ -10,9 +10,12 @@ import { createHash, randomBytes } from "node:crypto"
 import { lstat, mkdir, readFile, rename, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
 import { dirname, join, resolve } from "node:path"
+import { type FolderWrite, folderWriteWords } from "../shared/build-prefs"
 import { HARNESS_CLIENT_FILE, HARNESS_CLIENT_SOURCE } from "../shared/harness-client-source"
 import { agentsMd, CLAUDE_MD, GITIGNORE } from "./agents-md"
 import { BUILD_SKILL_FILES, BUILD_SKILLS_LICENSE } from "./skill-files"
+
+export { type FolderWrite, folderWriteWords }
 
 /** Where bots live when the person names nowhere else. */
 export const DEFAULT_BOTS_FOLDER = "~/candle-bots"
@@ -55,19 +58,6 @@ export function botsFolderPath(typed: string, home = process.env.HOME || homedir
   if (t === "~") return home
   if (t.startsWith("~/")) return join(home, t.slice(2))
   return resolve(t)
-}
-
-/** What a write did, file by file. */
-export interface FolderWrite {
-  folder: string
-  /** New here. */
-  written: string[]
-  /** Still exactly as the Candle Harness last wrote it, so brought up to date. */
-  updated: string[]
-  /** Already as it should be. */
-  same: string[]
-  /** Changed by the person, there before, or a link: left as it is. */
-  kept: string[]
 }
 
 const sha = (text: string | Buffer) => createHash("sha256").update(text).digest("hex")
@@ -153,14 +143,6 @@ export async function writeBotsFolder(folder: string, files: readonly FolderFile
   await writeFile(tmp, `${JSON.stringify({ note: "What the Candle Harness last wrote here, by sha256: a file you change is never written over.", files: now }, null, 2)}\n`, { mode: 0o644, flag: "wx" })
   await rename(tmp, record)
   return out
-}
-
-/** What a write did, in a few lines: the files listed by what they're for, and any kept. */
-export function folderWriteWords(w: FolderWrite): string[] {
-  const changed = w.written.length + w.updated.length
-  const lines = [changed ? `${w.folder} is ready: ${changed} file${changed === 1 ? "" : "s"} written.` : `${w.folder} is ready: nothing needed writing.`]
-  if (w.kept.length) lines.push(`Kept as they are (you changed them, or they were there before): ${w.kept.join(", ")}.`)
-  return lines
 }
 
 /** The bots folder as it stands, read only: what a write would add, bring up to date, or keep as the person's. */

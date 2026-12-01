@@ -25,9 +25,9 @@ test("at every width from 60 to 200, with eight tabs or eleven: the active tab's
 })
 
 test("shrinking: names, then a digit and three letters, then digits; past nine, three letters, then one", () => {
-  expect(tabLabels(EIGHT, 0, 140).map((l) => l.label)).toEqual(["1 Trade", "2 Cockpit", "3 Trending", "4 Signals", "5 P&L", "6 Research", "7 Journal", "8 Perps"])
-  expect(tabLabels(EIGHT, 1, 80).map((l) => l.label)).toEqual(["1 Tra", "2 Cockpit", "3 Tre", "4 Sig", "5 P&L", "6 Res", "7 Jou", "8 Per"])
-  expect(tabLabels(EIGHT, 2, 62).map((l) => l.label)).toEqual(["1", "2", "3 Trending", "4", "5", "6", "7", "8"])
+  expect(tabLabels(EIGHT, 0, 140).map((l) => l.label)).toEqual(["1 Research", "2 Build", "3 Live", "4 Cockpit", "5 Trending", "6 Signals", "7 P&L", "8 Journal"])
+  expect(tabLabels(EIGHT, 1, 80).map((l) => l.label)).toEqual(["1 Res", "2 Build", "3 Liv", "4 Coc", "5 Tre", "6 Sig", "7 P&L", "8 Jou"])
+  expect(tabLabels(EIGHT, 2, 62).map((l) => l.label)).toEqual(["1", "2", "3 Live", "4", "5", "6", "7", "8"])
   expect(tabLabels(ELEVEN, 0, 100).map((l) => l.label).slice(8)).toEqual(["9 Wat", "Des", "Tap"])
   expect(tabLabels(ELEVEN, 0, 60).map((l) => l.label).slice(8)).toEqual(["9", "D", "T"])
   // All eleven fit at 60, by digit and letter.
@@ -44,7 +44,7 @@ test("past what even digits fit, the tabs furthest from the one you're on are le
 })
 
 test("the settings menu opens under its chip, wherever the tabs end", () => {
-  expect(settingsColumn(EIGHT, 0, 140)).toBe(83)
-  expect(settingsColumn(EIGHT, 0, 80)).toBe(59)
+  expect(settingsColumn(EIGHT, 0, 140)).toBe(82)
+  expect(settingsColumn(EIGHT, 0, 80)).toBe(62)
   expect(settingsColumn(["Trade", "Cockpit"], 0, 140)).toBe(21)
 })

@@ -50,7 +50,7 @@ export class EngineState {
     } catch {
       // Missing or unreadable: every agent starts on the config's default.
     }
-    return new EngineState(path, parseChoice(fallback) ?? { engine: "claude-code" }, saved, presets)
+    return new EngineState(path, parseChoice(fallback) ?? { engine: "quant" }, saved, presets)
   }
 
   get(agent: string): EngineChoice & { from: "saved" | "config" } {

@@ -25,7 +25,7 @@ import { versionAtLeast } from "./candle-mcp"
 import { allowedFlags, CLI_ROWS, type CliRow, canonicalCommand, heldNow, LP_AGENT_SCOPES, PERPS_HELD, type CliRule, dashPrefixValue, type Identity, isFlagWord, MIN_CANDLE_CLI, type Route, needsVault, repeats, rowFor, runsInPane, SOURCE, type SourceEntry, sourceFor } from "./cli-table"
 import type { Mapped, Operation } from "./execute"
 import type { Journal } from "./journal"
-import { paneRowNow, positionals, prepareKeysCreate, presetDrops, REAL_IN_PAPER, rebindFills, rebindNote } from "./owner-rows"
+import { paneRowNow, positionals, prepareKeysCreate, presetDrops, rebindFills, rebindNote } from "./owner-rows"
 import type { PaneRequest } from "./pane-plan"
 import { type CardDesk, cardAnswer, type CardView, type FaceClient, type ToolResult } from "./tool-face"
 import { VAULT_GONE } from "./vault-mark"
@@ -290,7 +290,6 @@ export class CliTool {
       journal: Journal
       cards: CardDesk
       agents: () => ReadonlySet<string>
-      mode: () => "paper" | "live"
       /** The TEE wallets the key with this prefix holds (AgentWallets.teeOnKey), for the stranding warning. */
       teeOnKey?: (prefix: string) => { id: string; address: string; label?: string }[]
       /** After a less-access command ran: what each agent may pay from may have changed. */
@@ -417,7 +416,6 @@ export class CliTool {
         const command = w[0] === undefined ? undefined : w[1] !== undefined && sourceFor(w[0], w[1]) !== undefined ? `${w[0]} ${w[1]}` : w[0]
         await this.deps.journal.append({
           type: "cli.refused",
-          mode: this.deps.mode(),
           agent,
           by: viewClientId,
           role: "view",
@@ -444,7 +442,7 @@ export class CliTool {
     if (call.row.card && call.rule === "card") {
       const stop = this.cardRowStop(call)
       if (stop) throw refused(stop.code === "USE_MCP_TOOL" ? "ASK_THE_AGENT" : stop.code, stop.code === "USE_MCP_TOOL" ? `Ask the agent: from the embedded wallet it's Candle's own tool (${call.row.via}), a one-press card. Nothing was run.` : stop.message)
-      await this.deps.journal.append({ type: "cli.typed", mode: this.deps.mode(), ...(call.agent ? { agent: call.agent } : {}), by: viewClientId, argv: call.argv, rule: call.rule })
+      await this.deps.journal.append({ type: "cli.typed", ...(call.agent ? { agent: call.agent } : {}), by: viewClientId, argv: call.argv, rule: call.rule })
       const card = await this.proposeRow({ clientId: viewClientId, role: "view", agent: call.agent! }, call)
       // Closing empty accounts typed (or from the Wallets pane's chip) runs at once, as narrowing access does:
       // nothing leaves the wallet. Inside it's still the card, approved as "typed".
@@ -466,7 +464,7 @@ export class CliTool {
     // through the one ticket path. The answer carries the ticket, for this view only.
     if (paneNow(call)) {
       if (!this.deps.approveInstant) throw refused("METHOD_NOT_AVAILABLE", "The prompt pane isn't in this build of the core.")
-      await this.deps.journal.append({ type: "cli.typed", mode: this.deps.mode(), ...(call.agent ? { agent: call.agent } : {}), by: viewClientId, argv: call.argv, rule: call.rule })
+      await this.deps.journal.append({ type: "cli.typed", ...(call.agent ? { agent: call.agent } : {}), by: viewClientId, argv: call.argv, rule: call.rule })
       const card = await this.proposePane({ clientId: viewClientId, role: "view", agent: call.agent ?? agent }, call, undefined, true)
       // A new address is the amber card, approved by a click, even typed.
       if ((card as { display?: { newAddress?: string } }).display?.newAddress) return { kind: "card", cardId: card.cardId, newAddress: true }
@@ -476,12 +474,12 @@ export class CliTool {
     }
     if (call.route !== "cli" || (call.rule !== "read" && call.rule !== "less-access")) throw refused("NOT_YET", notYet(call))
     if (call.row.needs !== undefined && heldNow(call.row, this.deps.perpsWrites?.() ?? false)) throw refused("NOT_YET", `candle ${call.row.path} is coming: ${PERPS_HELD} Nothing was run.`)
-    await this.deps.journal.append({ type: "cli.typed", mode: this.deps.mode(), ...(call.agent ? { agent: call.agent } : {}), by: viewClientId, argv: call.argv, rule: call.rule })
+    await this.deps.journal.append({ type: "cli.typed", ...(call.agent ? { agent: call.agent } : {}), by: viewClientId, argv: call.argv, rule: call.rule })
     // Read before it runs: once the key is revoked, the wallets it held are no agent's.
     const warning = call.rule === "less-access" ? this.strands(call) : undefined
     const result = await this.run(call)
     // What came of a typed run is journalled too, not only its request, so whether a revoke worked needn't come from keys list.
-    await this.deps.journal.append({ type: "cli.typed_result", mode: this.deps.mode(), ...(call.agent ? { agent: call.agent } : {}), argv: call.argv, exitCode: result.exitCode, timedOut: result.timedOut === true })
+    await this.deps.journal.append({ type: "cli.typed_result", ...(call.agent ? { agent: call.agent } : {}), argv: call.argv, exitCode: result.exitCode, timedOut: result.timedOut === true })
     if (call.rule === "less-access") this.deps.onAccessChanged?.()
     const answer = JSON.parse(this.output(result, this.final(call)).content[0]!.text) as Record<string, unknown>
     return warning ? { ...answer, warning } : answer
@@ -514,7 +512,7 @@ export class CliTool {
 
   /**
    * Why a card row can't become a card now, before anything is read: the embedded wallet's form is
-   * Candle's own tool; a held row is coming, with why; paper mode has no form of it.
+   * Candle's own tool; a held row is coming, with why.
    */
   private cardRowStop(call: ResolvedCall): { code: string; message: string } | undefined {
     const spec = call.row.card!
@@ -524,7 +522,6 @@ export class CliTool {
     // The embedded wallet's form of close-empty is never the agent key's, held or not; its address is caught when the card is planned.
     if (spec.embeddedHeld !== undefined && (word === undefined || word === "main" || word === "embedded")) return { code: "NEEDS_TRANSFER_WRITE", message: `candle ${call.row.path} from the embedded wallet isn't in the Candle Harness: ${spec.embeddedHeld} Nothing was run.` }
     if (heldNow(call.row, this.deps.perpsWrites?.() ?? false)) return { code: "NOT_YET", message: `candle ${call.row.path}${call.row.via ? " from a TEE wallet" : ""} is coming: ${spec.held} Nothing was run.` }
-    if (this.deps.mode() === "paper") return { code: "NO_PAPER_FORM", message: "This is paper mode, and this has no paper form: switch to live to do it. Nothing was run." }
     return undefined
   }
 
@@ -718,7 +715,6 @@ export class CliTool {
       else if (this.deps.vaultMark?.seen()) return { ok: false, code: "VAULT_GONE", message: VAULT_GONE }
       else noVault = true
     }
-    if ((owner || call.rule === "funds-out") && this.deps.mode() === "paper") notes.push(REAL_IN_PAPER)
     // A command that isn't captured runs at the pane's terminal with no --json, where the CLI's auto-renew may pay first.
     const due = call.row.pane!.capture === undefined ? this.deps.renewBefore?.(words.filter((w) => w !== "--json")) : undefined
     const warning = [due ? renewWarning(due) : undefined, funds?.warning ?? (call.row.path === "tee disable" ? STOP_IS_FINAL : call.row.path === "vault demote" ? DEMOTE_IS_FINAL : undefined)].filter((w) => w !== undefined).join(" ")
@@ -759,7 +755,7 @@ export class CliTool {
     const run = await this.deps.cli.runExact({ argv: this.deps.cli.finalArgs({ args: ["vault", "status"], json: true, withRpcUrl: false }), json: true }).catch(() => undefined)
     const body = run?.json as { ok?: unknown; code?: unknown } | undefined
     if (run?.exitCode === 0 && body?.ok === true) {
-      if (await this.deps.vaultMark?.note().catch(() => false)) await this.deps.journal.append({ type: "vault.seen", mode: this.deps.mode() }).catch(() => {})
+      if (await this.deps.vaultMark?.note().catch(() => false)) await this.deps.journal.append({ type: "vault.seen" }).catch(() => {})
       return "present"
     }
     return body?.code === "VAULT_MISSING" ? "missing" : "unreadable"
@@ -880,7 +876,6 @@ export class CliTool {
   private async refuse(client: FaceClient, code: string, message: string, command?: string): Promise<ToolResult> {
     await this.deps.journal.append({
       type: "tool.refused",
-      mode: this.deps.mode(),
       agent: client.agent,
       clientId: client.clientId,
       role: client.role,

@@ -43,11 +43,10 @@ test("a minimal config fills in the defaults", () => {
   expect(config).toEqual({
     agents: { momentum: { name: "momentum", limits: { perTradeUsd: 10, perDayUsd: 50 } } },
     activeAgent: "momentum",
-    mode: "paper",
     cards: { typedTrades: "card" },
     pricing: { source: "auto", quoteTool: "candle_quote" },
     trade: { spendAsset: "SOL" },
-    engine: { default: "claude-code", claude: { path: "claude" }, codex: { path: "codex" }, grok: { path: "grok" }, opencode: { path: "opencode" }, pi: { path: "pi" }, stepCap: 30 },
+    engine: { default: "quant", claude: { path: "claude" }, codex: { path: "codex" }, grok: { path: "grok" }, opencode: { path: "opencode" }, pi: { path: "pi" }, stepCap: 30 },
     candle: { mcp: { route: "cli", path: "candle-mcp" }, cliPath: "candle", rpcUrl: undefined, profile: undefined },
     wallets: { show: "active" },
     hacc: { enabled: true },
@@ -99,14 +98,13 @@ perTradeUsd = 2.5
 perDayUsd = 20
 `),
   )
-  expect(warnings).toEqual([])
+  expect(warnings).toEqual(["legacy setting mode in config.toml is deprecated and ignored (Candle Harness is live-only)"])
   expect(Object.keys(config.agents)).toEqual(["momentum", "swing"])
   expect(config.agents.swing!.limits).toEqual({ perTradeUsd: 2.5, perDayUsd: 20 })
   expect(config.activeAgent).toBe("swing")
-  expect(config.mode).toBe("live")
   expect(config.cards.typedTrades).toBe("instant")
   expect(config.trade.spendAsset).toBe("USDC")
-  expect(config.engine).toEqual({ default: "claude-code", claude: { path: "/opt/claude/bin/claude" }, codex: { path: "codex" }, grok: { path: "grok" }, opencode: { path: "opencode" }, pi: { path: "pi" }, stepCap: 12 })
+  expect(config.engine).toEqual({ default: "quant", claude: { path: "/opt/claude/bin/claude" }, codex: { path: "codex" }, grok: { path: "grok" }, opencode: { path: "opencode" }, pi: { path: "pi" }, stepCap: 12 })
   expect(config.candle).toEqual({
     mcp: { route: "package", path: "/opt/candle/bin/candle-mcp" },
     cliPath: "/opt/candle/bin/candle",
@@ -143,10 +141,11 @@ test("a config with no agents says to run candle-harness key add", () => {
   expect(error.message).toContain("candle-harness key add")
 })
 
-test("in setup, a missing config or one with no agents is the defaults with none; any other problem is still refused", () => {
-  expect(loadConfig(withConfig(), { setup: true }).config).toMatchObject({ agents: {}, activeAgent: "", mode: "paper" })
-  expect(loadConfig(withConfig(`mode = "live"\n`), { setup: true }).config).toMatchObject({ agents: {}, activeAgent: "", mode: "live" })
-  expect(() => loadConfig(withConfig(`mode = "nope"\n`), { setup: true })).toThrow("mode is")
+test("in setup, a missing config or one with no agents is the defaults with none; legacy mode warns and is ignored", () => {
+  expect(loadConfig(withConfig(), { setup: true }).config).toMatchObject({ agents: {}, activeAgent: "" })
+  const legacy = loadConfig(withConfig(`mode = "paper"\n`), { setup: true })
+  expect(legacy.config).toMatchObject({ agents: {}, activeAgent: "" })
+  expect(legacy.warnings).toContain("legacy setting mode in config.toml is deprecated and ignored (Candle Harness is live-only)")
   expect(() => loadConfig(withConfig(`[agents.momentum\n`), { setup: true })).toThrow("isn't valid TOML")
 })
 
@@ -170,14 +169,14 @@ test("bad limits are refused, naming the agent and the field", () => {
     expect(error.code).toBe("invalid")
     expect(error.problems.join("\n")).toContain(field)
   }
-  const noLimits = configError(withConfig(`[agents.momentum]\n`))
-  expect(noLimits.problems.join("\n")).toContain("agents.momentum.limits")
+  const { config: uncapped } = loadConfig(withConfig(`[agents.momentum]\n`))
+  expect(uncapped.agents.momentum).toEqual({ name: "momentum" })
+  expect(uncapped.agents.momentum!.limits).toBeUndefined()
 })
 
 test("every problem is reported at once", () => {
   const error = configError(
     withConfig(`
-mode = "yolo"
 [cards]
 typedTrades = "never"
 [trade]
@@ -192,7 +191,7 @@ ${ONE_AGENT}`),
   )
   expect(error.code).toBe("invalid")
   const text = error.problems.join("\n")
-  for (const field of ["mode", "cards.typedTrades", "trade.spendAsset", "engine.stepCap", "candle.rpcUrl", "candle.mcp.route"]) {
+  for (const field of ["cards.typedTrades", "trade.spendAsset", "engine.stepCap", "candle.rpcUrl", "candle.mcp.route"]) {
     expect(text).toContain(field)
   }
 })
@@ -213,9 +212,9 @@ ${ONE_AGENT}`),
   expect(config.engine).toMatchObject({ default: "pi", model: "openrouter/anthropic/claude-haiku-5.5", codex: { path: "/opt/codex" }, pi: { path: "/opt/pi" }, grok: { path: "grok" } })
 })
 
-test("an engine we don't know is refused, naming the five", () => {
+test("an engine we don't know is refused, naming the supported engines", () => {
   const error = configError(withConfig(`[engine]\ndefault = "crush"\n${ONE_AGENT}`))
-  expect(error.problems.join("\n")).toContain('engine.default is "crush"; it must be one of claude-code, codex, grok, opencode, pi')
+  expect(error.problems.join("\n")).toContain('engine.default is "crush"; it must be one of quant, claude-code, codex, grok, opencode, pi')
 })
 
 test("an activeAgent that isn't configured is refused", () => {

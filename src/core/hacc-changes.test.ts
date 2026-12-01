@@ -3,7 +3,6 @@
 // a refused definition and for its caps, replays polled in the core, and the kill switch leaving all of it.
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test"
 import { AGENT_KEY, cleanupHomes, startTestCore, type TestCore, until } from "../../test/core-fixture"
-import { HACC_IN_PAPER } from "./cards"
 import { type FakeHacc, startFakeHacc } from "../../test/fake-hacc"
 import { activityLines } from "../view/panes/activity"
 import { textOf } from "../view/panes/lines"
@@ -82,18 +81,19 @@ describe("in the core, end to end", () => {
     const lineOf = () => view.events.filter((e) => e.topic === "activity").map((e) => (e.data as { entry?: ActivityEntry }).entry).filter((e): e is ActivityEntry => e !== undefined)
     await until(() => lineOf().some((e) => e.undo === change.changeId))
     const shown = activityLines(lineOf(), 60)
-    expect(shown.some((l) => textOf(l).includes("momentum followed Hacc…116H on Hacc") && l.segs.some((s) => s.act === "undo") && l.ref === change.changeId)).toBe(true)
+    expect(shown.some((l) => l.segs.some((s) => s.act === "undo") && l.ref === change.changeId)).toBe(true)
+    expect(shown.map(textOf).join(" ").replace(/\s+/g, " ")).toContain("momentum followed Hacc…116H on Candle Intelligence")
 
     // Only a view undoes; the agent can't.
     expect((await agent.request("hacc.undo", { changeId: change.changeId })).error).toBeDefined()
     const undone = await view.request("hacc.undo", { changeId: change.changeId })
-    expect(undone.result).toMatchObject({ undone: true, text: "Undone on Hacc: unfollow Hacc…116H." })
+    expect(undone.result).toMatchObject({ undone: true, text: "Undone on Candle Intelligence: unfollow Hacc…116H." })
     expect(hacc.state.follows).toHaveLength(0)
     expect((await view.request("hacc.undo", { changeId: change.changeId })).error).toMatchObject({ data: { code: "ALREADY_UNDONE" } })
     await until(() => lineOf().some((e) => e.undoes === change.changeId))
     // Its chip goes once a later line undid it.
     expect(activityLines(lineOf(), 60).some((l) => l.segs.some((s) => s.act === "undo"))).toBe(false)
-    expect(lineOf().at(-1)!.text).toBe("undid momentum's change on Hacc: unfollow Hacc…116H")
+    expect(lineOf().at(-1)!.text).toBe("undid momentum's change on Candle Intelligence: unfollow Hacc…116H")
   })
 
   test("a group made at once is undone only while it's empty; a strategy's undo retires it", async () => {
@@ -113,7 +113,7 @@ describe("in the core, end to end", () => {
     expect(hacc.state.groups).toHaveLength(0)
 
     const saved = await call("hacc_lab", { view: "save_strategy", name: "dip buy", definition: DEF })
-    expect(saved.data.words).toContain("1 of Hacc's 20 saves a day")
+    expect(saved.data.words).toContain("1 of Candle Intelligence's 20 saves a day")
     const strategy = hacc.state.strategies[0]!
     const v2 = await call("hacc_lab", { view: "save_version", id: strategy.id, definition: DEF })
     expect(v2.data.strategy).toMatchObject({ version: 2 })
@@ -184,9 +184,7 @@ describe("in the core, end to end", () => {
     const { c, call, approve } = await core()
     const asked = await call("hacc_follows", { view: "add_rule", name: "big", pattern: "large_move", min_usd: 5000 })
     expect(asked).toMatchObject({ error: { code: "APPROVAL_REQUIRED" }, title: "Add rule 'big' (large_move, $5,000)" })
-    expect(c.core.cards.get(asked.cardId!)!.display.warning).toBe("Can't be removed on Hacc · 0 of 20 used, so this makes 1.")
-    expect(c.core.cards.get(asked.cardId!)!.display).toMatchObject({ mode: "live" })
-    expect(c.core.cards.get(asked.cardId!)!.display.modeNote).toBeUndefined()
+    expect(c.core.cards.get(asked.cardId!)!.display.warning).toBe("Can't be removed on Candle Intelligence · 0 of 20 used, so this makes 1.")
     expect(hacc.state.rules).toHaveLength(0)
     expect((await approve(asked.cardId!)).operation).toMatchObject({ state: "succeeded", result: { rule: { name: "big", pattern: "large_move", params: { min_usd: 5000 } } } })
     expect(hacc.calls.find((x) => x.method === "POST")!.body).toEqual({ name: "big", pattern: "large_move", params: { min_usd: 5000 } })
@@ -200,20 +198,8 @@ describe("in the core, end to end", () => {
     // At 20, no card: none can be removed.
     for (let i = 0; i < 19; i++) hacc.state.rules.push({ id: 1000 + i, name: `r${i}`, pattern: "distribution", params: {} })
     expect(await call("hacc_follows", { view: "add_rule", name: "one more", pattern: "distribution" })).toMatchObject({
-      error: { code: "HACC_LIMIT", message: "Hacc allows 20 alert rules, and this account has 20. None can be removed on Hacc, so no more can be added." },
+      error: { code: "HACC_LIMIT", message: "Candle Intelligence allows 20 alert rules, and this account has 20. None can be removed on Candle Intelligence, so no more can be added." },
     })
-  })
-
-  test("in paper mode a Hacc card says it's real on Hacc, not paper, and approving it changes Hacc", async () => {
-    const c = await startTestCore({ haccHost: hacc.url }, { config: { hacc: { enabled: true }, mode: "paper" }, candle: { momentum: { tier: "max" } } })
-    cores.push(c)
-    const view = await c.view()
-    const { client: agent } = await c.harness(view, "momentum")
-    const asked = parse((await agent.request("tools.call", { name: "hacc_follows", args: { view: "add_rule", name: "big", pattern: "large_move", min_usd: 5000 } })).result as { content: { text: string }[] })
-    const card = c.core.cards.get(asked.cardId!)!
-    expect(card.display).toMatchObject({ mode: "paper", modeNote: HACC_IN_PAPER })
-    expect((await view.request("cards.approve", { cardId: card.cardId, cardHash: card.cardHash, how: "enter" })).error).toBeUndefined()
-    await until(() => hacc.state.rules.length === 1)
   })
 
   test("a removal Hacc didn't answer is read back, never sent again", async () => {
@@ -260,7 +246,6 @@ describe("HaccChanges alone", () => {
       hacc: new HaccClient({ keyFor: () => AGENT_KEY, host: hacc.url, now }),
       cards: { propose: async (input) => (proposed.push(input), { cardId: "card_1", opId: "op_1", idKey: "coreOpId", kind: "hacc", tool: input.tool, asked: input.args, agent: input.agent, state: "awaiting_approval", expiresAt: "x" }) },
       journal,
-      mode: () => "live",
       now,
       plan: () => o.plan ?? "max",
       // Each wait moves the clock, so the replay's 45 s pass in no time.
@@ -287,7 +272,7 @@ describe("HaccChanges alone", () => {
   test("a replay is waited for and answered done, with its verdict, and Activity is told", async () => {
     const { call, rows } = changes()
     const r = await call("hacc_lab", "run_replay", { definition: DEF, from: "2026-10-27T00:00:00Z", to: "2026-10-29T00:00:00Z", asset_ids: "1, 2" })
-    expect(r).toMatchObject({ success: true, view: "run_replay", data: { status: "done", quota: "1 of Hacc's 20 replays a day from this Candle Harness today" } })
+    expect(r).toMatchObject({ success: true, view: "run_replay", data: { status: "done", quota: "1 of Candle Intelligence's 20 replays a day from this Candle Harness today" } })
     expect(r.leftOut).toContain("a model of the past")
     expect(hacc.calls.find((x) => x.method === "POST")!.body).toMatchObject({ asset_ids: [1, 2] })
     expect(rows.map((x) => x.type)).toEqual(["hacc.change", "hacc.replay"])

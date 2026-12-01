@@ -20,7 +20,7 @@ test("the picker: a Hood wallet row under its own heading where it's offered, wh
   expect(pickerRows(topic, {}, "hood", "momentum", "linux", { line: LINE }).some((r) => r.kind === "fill")).toBe(true)
   expect(pickerRows(topic, {}, "opus", "momentum", "linux", { line: LINE }).some((r) => r.kind === "fill")).toBe(false)
   // Enter on it: the line is the step, the picker closed, and nothing sent.
-  const ctx: UiContext = { cards: [], seenAt: {}, mode: "live", agents: ["momentum"], activeAgent: "momentum", commands: { agents: ["momentum"], knownTokens: new Map() }, engines: { rows: (q, a) => pickerRows(topic, {}, q, a, "linux", { line: LINE }), needsModel: () => false } }
+  const ctx: UiContext = { cards: [], seenAt: {}, agents: ["momentum"], activeAgent: "momentum", commands: { agents: ["momentum"], knownTokens: new Map() }, engines: { rows: (q, a) => pickerRows(topic, {}, q, a, "linux", { line: LINE }), needsModel: () => false } }
   const index = pickable(rows).findIndex((r) => r.kind === "fill")
   const r = step({ ...INITIAL_UI, overlay: { kind: "engines", agent: "momentum", query: "", index, moved: true } }, { type: "key", key: { name: "return" }, now: 0 }, ctx)
   expect(r.state).toMatchObject({ input: LINE, cursor: LINE.length, overlay: undefined })
@@ -41,7 +41,7 @@ test("the Wallets pane: on Hood, a line for each agent with no Hood TEE wallet a
   const offers = hoodOffers({ hoodWallet: { momentum: { label: "add a Hood wallet", line: LINE } } })
   expect(offers).toEqual([{ agent: "momentum", line: LINE }])
   const solanaOnly = { wallets: [wallet({})], deposit: "Embed1111111111111111111111111111111111111", readOnly: [], readAt: 1 } as unknown as PortfolioView
-  const text = (p: PortfolioView, width: number) => walletLines(p, { mode: "live", now: 2, width, hood: offers })
+  const text = (p: PortfolioView, width: number) => walletLines(p, { now: 2, width, hood: offers })
   expect(text(solanaOnly, 60).some((l) => l.ref === LINE)).toBe(false)
   const both = { ...solanaOnly, wallets: [wallet({}), wallet({ address: "0x00000000000000000000000000000000000E4b01", chain: "hood", nativeSymbol: "ETH", native: { amount: 0.01, usd: 30 } })] } as unknown as PortfolioView
   const wide = text(both, 60)
@@ -64,7 +64,7 @@ test("a pane's next steps as the view reads them: a line with where its cursor w
     { label: "far", line: "x" },
   ])
   // Its chip puts the line on the input line with the cursor where the amount goes; typing fills it in.
-  const ctx: UiContext = { cards: [], seenAt: {}, mode: "live", agents: ["momentum"], activeAgent: "momentum", commands: { agents: ["momentum"], knownTokens: new Map() } }
+  const ctx: UiContext = { cards: [], seenAt: {}, agents: ["momentum"], activeAgent: "momentum", commands: { agents: ["momentum"], knownTokens: new Map() } }
   let state = step(INITIAL_UI, { type: "clickFill", text: BRIDGE, cursor: 7, now: 0 }, ctx).state
   expect(state).toMatchObject({ input: BRIDGE, cursor: 7 })
   for (const ch of "0.5") state = step(state, { type: "key", key: { name: ch, sequence: ch }, now: 0 }, ctx).state

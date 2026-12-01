@@ -1,7 +1,7 @@
 // The key reducer: every rule that keeps a stray key from trading, and a
 // burst of keys landing where the last state says.
 import { describe, expect, test } from "bun:test"
-import { APPROVE_AFTER_BEHIND_MS, APPROVE_AFTER_MS, scrollOf, type Effect, ERROR_MESSAGE_MS, INITIAL_UI, joinWrappedAddresses, KILL_WINDOW_MS, type Key, MESSAGE_MS, paletteFound, step, type UiAction, type UiContext, type UiState, SETTINGS } from "./keys"
+import { APPROVE_AFTER_BEHIND_MS, APPROVE_AFTER_MS, scrollOf, type Effect, ERROR_MESSAGE_MS, INITIAL_UI, joinWrappedAddresses, KILL_WINDOW_MS, type Key, MESSAGE_MS, paletteFound, SAFETY_MENU, SETTINGS, step, type UiAction, type UiContext, type UiState } from "./keys"
 import { AGENT_FIRST, type PaneId, paneNav, place, shownOf } from "./layout"
 import type { ViewCard } from "./store"
 
@@ -16,11 +16,11 @@ const card = (cardId: string): ViewCard => ({
   state: "awaiting_approval",
   expiresAt: "2026-10-26T12:01:00.000Z",
   side: "buy",
-  display: { title: `BUY ${cardId}`, agent: "momentum", wallet: "W", mode: "live", expiresAt: "2026-10-26T12:01:00.000Z" },
+  display: { title: `BUY ${cardId}`, agent: "momentum", wallet: "W", expiresAt: "2026-10-26T12:01:00.000Z" },
 })
 
 function ctx(over: Partial<UiContext> = {}): UiContext {
-  return { cards: [], seenAt: {}, mode: "live", agents: ["momentum", "swing"], activeAgent: "momentum", commands: { agents: ["momentum", "swing"], knownTokens: new Map([["MOON", MOON]]) }, ...over }
+  return { cards: [], seenAt: {}, agents: ["momentum", "swing"], activeAgent: "momentum", commands: { agents: ["momentum", "swing"], knownTokens: new Map([["MOON", MOON]]) }, ...over }
 }
 
 /** Runs actions in order, collecting every effect. */
@@ -65,7 +65,7 @@ describe("Enter and cards", () => {
     expect(run([enter(1_000 + APPROVE_AFTER_BEHIND_MS)], late).effects).toEqual([{ type: "approve", cardId: "b", how: "enter" }])
     expect(run([{ type: "clickApprove", cardId: "b", now: 1_000 + APPROVE_AFTER_MS }], late).effects).toEqual([{ type: "approve", cardId: "b", how: "click" }])
     // The card it arrived under is still one move away, on its own 300 ms.
-    expect(run([key("tab", 1_400), key("up", 1_400), enter(1_400)], late).effects).toEqual([{ type: "approve", cardId: "a", how: "enter" }])
+    expect(run([key("down", 1_400), key("up", 1_400), enter(1_400)], late).effects).toEqual([{ type: "approve", cardId: "a", how: "enter" }])
   })
 
   test("after the frame comes back from a window too small to draw, Enter's 300 ms starts over on every card", () => {
@@ -87,14 +87,14 @@ describe("Enter and cards", () => {
   })
 
   test("a card the user moved to is the one Enter approves", () => {
-    const r = run([key("tab", 2_000), key("up", 2_000), enter(2_000)], c)
+    const r = run([key("down", 2_000), key("up", 2_000), enter(2_000)], c)
     expect(r.state.focus).toBe("cards")
     expect(r.effects).toEqual([{ type: "approve", cardId: "a", how: "enter" }])
   })
 
   test("ctrl-n rejects the highlighted card from anywhere, with text on the line too", () => {
     expect(run([ctrl("n", 2_000)], c).effects).toEqual([{ type: "reject", cardId: "b" }])
-    expect(run([key("tab", 2_000), key("up", 2_000), ctrl("n", 2_000)], c).effects).toEqual([{ type: "reject", cardId: "a" }])
+    expect(run([key("down", 2_000), key("up", 2_000), ctrl("n", 2_000)], c).effects).toEqual([{ type: "reject", cardId: "a" }])
     const typed = run([...type("hold", 2_000), ctrl("n", 2_000)], c)
     expect(typed.effects).toEqual([{ type: "reject", cardId: "b" }])
     expect(typed.state.input).toBe("hold")
@@ -206,33 +206,7 @@ describe("quitting", () => {
   })
 })
 
-describe("modes and agents", () => {
-  test("switching to live asks once; y switches, anything else stays", () => {
-    const paper = ctx({ mode: "paper" })
-    const asked = run([...type("live"), enter()], paper)
-    expect(asked.state.overlay).toEqual({ kind: "confirmLive" })
-    expect(asked.effects).toEqual([])
-    expect(run([...type("live"), enter(), key("y")], paper).effects).toEqual([{ type: "mode", mode: "live" }])
-    const stayed = run([...type("live"), enter(), key("return")], paper)
-    expect(stayed.effects).toEqual([])
-    expect(stayed.state.message?.text).toBe("Staying in paper mode.")
-    // The status bar's mode is the same question.
-    expect(run([{ type: "clickMode", now: 0 }], paper).state.overlay).toEqual({ kind: "confirmLive" })
-  })
-
-  test("switching to paper doesn't ask", () => {
-    expect(run([...type("paper"), enter()]).effects).toEqual([{ type: "mode", mode: "paper" }])
-    expect(run([{ type: "clickMode", now: 0 }]).effects).toEqual([{ type: "mode", mode: "paper" }])
-  })
-
-  test("the mode it's already in, typed, says so and is still sent as a pick the core keeps, never as a switch", () => {
-    const paper = ctx({ mode: "paper" })
-    const again = run([...type("paper"), enter()], paper)
-    expect(again.state.message?.text).toBe("Already in paper mode.")
-    expect(again.effects).toEqual([{ type: "mode", mode: "paper", kept: true }])
-    expect(run([...type("live"), enter()]).effects).toEqual([{ type: "mode", mode: "live", kept: true }])
-  })
-
+describe("agents", () => {
   test("the agent picker, by click then keys, and the agent command", () => {
     expect(run([{ type: "clickAgent", now: 0 }, key("down"), enter()]).effects).toEqual([{ type: "setAgent", agent: "swing" }])
     expect(run([...type("agent swing"), enter()]).effects).toEqual([{ type: "setAgent", agent: "swing" }])
@@ -379,8 +353,8 @@ describe("the input line", () => {
     const typed = run([key("2")])
     expect(typed.state.tab).toBe(0)
     expect(typed.state.input).toBe("2")
-    // A fresh install shows five tabs: 5 is the last, and 9 picks nothing.
-    expect(run([key("up"), key("5")]).state.tab).toBe(4)
+    // A fresh install shows three tabs: 3 is the last, and 9 picks nothing.
+    expect(run([key("up"), key("3")]).state.tab).toBe(2)
     expect(run([key("up"), key("9")]).state.tab).toBe(0)
   })
 })
@@ -466,15 +440,15 @@ describe("focus by pane id", () => {
   const narrow = ctx({ panes: paneNav(place(AGENT_FIRST, { x: 0, y: 2, w: 80, h: 18 })) })
   const focusAfter = (actions: UiAction[], c: UiContext = ctx()) => run(actions, c).state.focus
 
-  test("Tab goes round the layout: the tab bar, the agent, its cards when any wait, then each pane of the column", () => {
-    const tabs = (n: number, c: UiContext = ctx()) => focusAfter(Array.from({ length: n }, () => key("tab")), c)
-    expect([1, 2, 3, 4, 5, 6].map((n) => tabs(n))).toEqual(["token", "positions", "wallets", "activity", "tabs", "agent"])
+  test("tab toggles the active market, while Shift+Tab steps backward round the layout", () => {
+    expect(run([key("tab")]).state.market).toBe("perps")
+    expect(run([key("tab"), key("tab")]).state.market).toBe("spot")
     const withCards = ctx({ cards: [card("a")] })
-    expect([1, 2, 6].map((n) => tabs(n, withCards))).toEqual(["cards", "token", "tabs"])
     expect(focusAfter([key("tab", 0, { shift: true })])).toBe("tabs")
     expect(focusAfter([key("tab", 0, { shift: true }), key("tab", 0, { shift: true })])).toBe("activity")
-    // Collapsed, the switched pane is one stop: the one it shows.
-    expect([1, 2, 3].map((n) => tabs(n, narrow))).toEqual(["token", "tabs", "agent"])
+    expect(focusAfter([key("down")], withCards)).toBe("cards")
+    // Collapsed, shift-tab reverses from tabs through the switched pane back to agent.
+    expect([1, 2, 3].map((n) => focusAfter(Array.from({ length: n }, () => key("tab", 0, { shift: true })), narrow))).toEqual(["tabs", "token", "agent"])
   })
 
   test("→ from the agent goes to the side pane last focused; ↑/↓ step down the column; ← comes back", () => {
@@ -669,8 +643,8 @@ describe("ctrl-t on a row asks the agent about it", () => {
   })
 })
 
-test("settings ▾ → vault puts candle vault init on the line for the person to send, and runs nothing", () => {
-  const r = run([{ type: "clickSettings", now: 0 }, { type: "pickSettings", index: SETTINGS.findIndex((s) => s.id === "vault"), now: 0 }])
+test("key & safety ▾ → vault puts candle vault init on the line for the person to send, and runs nothing", () => {
+  const r = run([{ type: "clickSafety", now: 0 }, { type: "pickSafety", index: SAFETY_MENU.findIndex((s) => s.id === "vault"), now: 0 }])
   expect(r.effects).toEqual([])
   expect(r.state).toMatchObject({ input: "candle vault init", overlay: undefined, message: { text: expect.stringContaining("⏎ runs it in the pane") } })
 })

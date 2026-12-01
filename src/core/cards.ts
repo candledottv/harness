@@ -21,7 +21,7 @@ import type { Payable, PayerResult } from "./agent-wallets"
 import { ASK, embeddedName, embeddedWords, type WalletSetting } from "./autonomy"
 import { amountText, BASE_ASSETS, type BaseAsset, fromRaw, isBaseAsset, notATradeToken, priceText, settlementAsset, toRaw } from "./assets"
 import type { ToolOutcome } from "./candle-mcp"
-import { type CardKind, type IdKey, type Mode, pausedMessage, pausedStops, unknownArgument } from "./classify"
+import { type CardKind, type IdKey, pausedMessage, pausedStops, unknownArgument } from "./classify"
 import type { CliResult } from "./candle-cli"
 import { type CliCardRequest, type CliRowParams, planCliRow, type UploadStage } from "./cli-cards"
 import { type CliTradeParams, teeSwapArgs } from "./cli-trade"
@@ -33,7 +33,7 @@ import { capText, type DaySpend, heldMessage, type KeyHolds, type Limits, overAs
 import type { MarketInfo, Resolved } from "./markets"
 import type { Pricing, Quote } from "./pricing"
 import { type SpendAsset, sizeInUsd } from "./sizing"
-import { type CardDesk, type CardState, type CardView, type FaceClient, type OperationState, type Source, sourceOf, type BotOrigin, modeFor, botFields, type TriggerOrigin, triggerFields, TURN_ENDED_WORDS } from "./tool-face"
+import { type CardDesk, type CardState, type CardView, type FaceClient, type OperationState, type Source, sourceOf, type BotOrigin, botFields, type TriggerOrigin, triggerFields, TURN_ENDED_WORDS } from "./tool-face"
 import type { TriggerSpec } from "./triggers-tool"
 import type { BotSpec } from "./bots-tool"
 import { short, walletName } from "./wallet-names"
@@ -76,9 +76,6 @@ export interface Fig {
   amount: number
   asset: string
 }
-
-/** A Hacc change has no paper form: Hacc's follows, rules and strategies are the account's own, in either mode. */
-export const HACC_IN_PAPER = "real on Hacc, even in paper mode"
 
 export interface CardDisplay {
   title: string
@@ -171,9 +168,6 @@ export interface CardDisplay {
   limits: string
   candleKeyLimit?: string
   why?: string
-  mode: Mode
-  /** Said in place of the mode where the mode doesn't apply: a Hacc change in paper mode is still real. */
-  modeNote?: string
   expiresAt: string
   /** False for a tool the Candle Harness can't run yet: the card offers only reject. */
   supported: boolean
@@ -192,8 +186,6 @@ export interface CardDisplay {
   publishes?: string
   /** A launch's creator fee, staker share, mode, visibility or launch rules set to something other than the default: amber. */
   launchTerms?: string
-  /** The card's mode isn't the Candle Harness's (a live bot's buy while it's on paper): said in amber. */
-  modeDiffers?: string
   /** Once expired it's asked for again, never re-quoted: what it was made from may have changed since. */
   askAgain?: boolean
   /**
@@ -234,7 +226,6 @@ export interface Card extends CardView {
   reason?: string
   wallet: string
   account: string
-  mode: Mode
   side?: Side
   value: { usd?: number; unvalued: boolean }
   /** An unpriced buy or swap: what it spends, valued once it fills so the day counts it. */
@@ -292,7 +283,7 @@ const boundWords = (card: Parameters<typeof botBound>[0] & { display?: Pick<Card
 }
 
 export function withoutCard(input: {
-  card: Pick<Card, "kind" | "mode" | "side" | "row" | "route" | "value"> & { walletName: string; origin?: Pick<Card["origin"], "role" | "bot">; display?: Pick<CardDisplay, "slippage" | "slippageLooser" | "slippageBps"> }
+  card: Pick<Card, "kind" | "side" | "row" | "route" | "value"> & { walletName: string; origin?: Pick<Card["origin"], "role" | "bot">; display?: Pick<CardDisplay, "slippage" | "slippageLooser" | "slippageBps"> }
   setting: WalletSetting
   /** Spent today without a card from this wallet, by every agent, before this trade; undefined when it can't be counted. */
   usedUsd: number | undefined
@@ -300,7 +291,7 @@ export function withoutCard(input: {
   inFlight: boolean
 }): WithoutCard {
   const { card, setting } = input
-  if (setting.setting !== "inside" || card.mode !== "live") return { run: false }
+  if (setting.setting !== "inside") return { run: false }
   if ((card.kind !== "trade" && card.kind !== "swap") || !card.side || card.row !== undefined || card.route === "pane") return { run: false }
   const own = embeddedWords(card.walletName)
   const whose = own ? `${own}'s` : `${card.walletName}'s`
@@ -330,7 +321,6 @@ export interface CardBookDeps {
   journal: Journal
   account: string
   now: () => number
-  mode: () => Mode
   /** Every configured agent, for who shares a wallet. */
   agents: () => string[]
   keyPrefix: (agent: string) => string | undefined
@@ -418,7 +408,6 @@ export function hashCard(input: {
   account: string
   agent: string
   wallet: string
-  mode: Mode
   /** Set only on the CLI and pane routes, so an MCP card's hash stays as it always was. */
   route?: "cli" | "pane"
 }): string {
@@ -602,7 +591,7 @@ export class CardBook implements CardDesk {
     if (!Number.isFinite(value) || value <= 0) return
     const now = this.deps.now()
     this.deps.spend.record(card.opId, card.agent, value, now)
-    await this.deps.journal.append({ type: "card.valued", mode: card.mode, agent: card.agent, cardId: card.cardId, opId: card.opId, wallet: card.wallet, ...(card.side ? { side: card.side } : {}), usd: value, asset: later.asset })
+    await this.deps.journal.append({ type: "card.valued", agent: card.agent, cardId: card.cardId, opId: card.opId, wallet: card.wallet, ...(card.side ? { side: card.side } : {}), usd: value, asset: later.asset })
     this.deps.onValued?.(card)
   }
 
@@ -612,8 +601,6 @@ export class CardBook implements CardDesk {
     if (Buffer.byteLength(JSON.stringify(input.params), "utf8") > MAX_PARAMS_BYTES) throw invalidParams("params is over 64 KiB.")
     const asked = structuredClone(input.args)
     const given = structuredClone(input.params)
-    // A rules bot's trade goes in the bot's own mode; every other card in the Candle Harness's.
-    const mode = modeFor(client, this.deps.mode())
 
     // The same request from the same proposer while its card is open is that card, unless this one replaces it.
     // An agent's harness clients are one proposer: its MCP connection can reattach mid-turn (where a second,
@@ -648,7 +635,6 @@ export class CardBook implements CardDesk {
     if (pausedStops({ kind, tool, ...(given.side === "buy" ? { side: "buy" as const } : {}), ...(row ? { row } : {}), ...(words ? { words } : {}) }) && this.deps.paused()) {
       await this.refuse(client, agent, tool, "PAUSED", pausedMessage({ kind }))
     }
-    if (input.cli && mode === "paper") await this.refuse(client, agent, tool, "NO_PAPER_FORM", "This is paper mode, and this has no paper form: switch to live to do it.")
     // A key Candle has refused for its cap: its buys and swaps wait; one Candle stopped: every trade waits.
     // Before anything is read.
     if (!input.cli && !input.pane && (kind === "swap" || kind === "trade")) await this.refuseIfHeld(client, agent, tool, kind === "swap" ? "swap" : given.side === "sell" ? "sell" : "buy")
@@ -724,12 +710,11 @@ export class CardBook implements CardDesk {
       expiresAt,
       params,
       ...(planned.chain ? { chain: planned.chain } : {}),
-      cardHash: hashCard({ kind, tool, params, opId, account: this.deps.account, agent, wallet: planned.wallet, mode, ...(route ? { route } : {}) }),
+      cardHash: hashCard({ kind, tool, params, opId, account: this.deps.account, agent, wallet: planned.wallet, ...(route ? { route } : {}) }),
       origin: { clientId: client.clientId, role: client.role, source: sourceOf(client), ...(client.trigger ? { trigger: client.trigger } : {}), ...(client.bot ? { bot: client.bot } : {}), ...(turn?.woken ? { woken: turn.woken } : {}) },
       ...(reason ? { reason } : {}),
       wallet: planned.wallet,
       account: this.deps.account,
-      mode,
       ...(planned.side ? { side: planned.side } : {}),
       value: planned.usd === undefined ? { unvalued: true } : { usd: planned.usd, unvalued: false },
       ...(planned.usd === undefined && planned.spent && planned.side !== "sell" ? { valueLater: { ...planned.spent, feeBps: planned.side === "buy" ? (planned.feeBps ?? 0) : 0 } } : {}),
@@ -749,7 +734,7 @@ export class CardBook implements CardDesk {
         ...(planned.sells ? { sells: planned.sells } : {}),
         ...(planned.spend ? { spend: planned.spend } : {}),
         ...(planned.valueUsd !== undefined ? { valueUsd: planned.valueUsd } : {}),
-        ...(limit?.ok && (limit.near || (limit.unvalued && planned.side !== "sell")) ? { nearLimit: `Candle Harness limit: ${limit.line}` } : {}),
+        ...(limit?.ok && limit.line && (limit.near || (limit.unvalued && planned.side !== "sell")) ? { nearLimit: `Candle Harness limit: ${limit.line}` } : {}),
         ...slippageShown(kind, planned),
         agent,
         wallet: planned.wallet,
@@ -770,11 +755,6 @@ export class CardBook implements CardDesk {
           // The same name held here, or on an earlier card, for another token: a copy of a ticker reads exactly as the one the person knows.
           const other = planned.mint && planned.symbol ? this.deps.otherMints?.(planned.symbol, planned.mint)[0] : undefined
           return other ? { otherMint: `another ${terminalText(planned.symbol!, { maxLength: 24 })} is in a wallet or on an earlier card here (${short(other)}): this one is ${short(planned.mint!)}` } : {}
-        })(),
-        ...(() => {
-          // Real funds under a paper screen: a live bot's trade, or a live bot proposed, while the Candle Harness is on paper.
-          const liveBot = client.bot && mode === "live" ? client.bot.name : input.botCard && !input.botCard.spec.flatten && input.botCard.spec.mode === "live" ? input.botCard.spec.name : undefined
-          return liveBot !== undefined && this.deps.mode() === "paper" ? { modeDiffers: `real funds: the bot "${terminalText(liveBot, { maxLength: 40 })}" is live, though the Candle Harness is on paper` } : {}
         })(),
         ...(input.cli || input.pane || REPLAYED_KINDS.has(kind) || (tool === "candle_set_profile_wallets" && input.title === undefined) ? {} : { askAgain: true }),
         ...(() => {
@@ -808,17 +788,13 @@ export class CardBook implements CardDesk {
         ...(input.pane?.shows ? { paneShows: terminalText(input.pane.shows, { maxLength: 200 }) } : {}),
         ...(input.pane?.newAddress ? { newAddress: terminalText(input.pane.newAddress, { maxLength: 120 }) } : {}),
         estimate: planned.usd === undefined ? (planned.side ? "no price" : "") : `≈${usd(planned.usd)}`,
-        limits: limit ? `Candle Harness limit: ${limit.line}` : "",
+        limits: limit?.line ? `Candle Harness limit: ${limit.line}` : "",
         ...(keyLimit && planned.side ? { candleKeyLimit: `Candle key limit: ${usd(keyLimit.usd)} ${keyLimit.reset}${keyLimit.reset === "daily" ? " (UTC day)" : ""}` } : {}),
         ...(reason ? { why: reason } : {}),
         ...(client.trigger ? { trigger: client.trigger.name } : {}),
         ...(client.bot ? { bot: client.bot.name } : {}),
         ...(client.trigger && input.fired ? { fired: terminalText(input.fired, { maxLength: MAX_REASON }) } : {}),
         ...(turn?.woken ? { woken: turn.woken.trigger } : {}),
-        mode,
-        ...(kind === "hacc" && mode === "paper" ? { modeNote: HACC_IN_PAPER } : {}),
-        // A bot runs in its own mode, whatever the Candle Harness's: the card says the bot's.
-        ...(input.botCard && !input.botCard.spec.flatten ? { modeNote: `${input.botCard.spec.mode} bot` } : {}),
         expiresAt,
         supported: kind !== "unknown" && !input.pane?.blocked,
       },
@@ -835,7 +811,6 @@ export class CardBook implements CardDesk {
     // The time from a message to its card, read from the journal by the passes. Nothing shows it.
     await this.deps.journal.append({
       type: "card.created",
-      mode,
       agent,
       cardId: card.cardId,
       opId,
@@ -870,7 +845,7 @@ export class CardBook implements CardDesk {
 
   /**
    * One key press, from a view. In order: the card exists, is awaiting approval, the hash matches
-   * (and still matches the mode, agent and wallet it was made for), it hasn't expired, buying isn't
+   * (and still matches the agent and wallet it was made for), it hasn't expired, buying isn't
    * paused, and the day limit still holds with the stored value. No network call.
    */
   async approve(viewClientId: string, cardId: unknown, cardHash: unknown, how: unknown = "view"): Promise<ApproveResult> {
@@ -883,8 +858,8 @@ export class CardBook implements CardDesk {
     if (card.kind === "unknown") throw refused("NOT_SUPPORTED", "The Candle Harness can't run this tool yet. Reject it, or run it yourself with the candle CLI.")
     if (card.display.blocked) throw refused("NO_VAULT", `${card.display.blocked.why} Set one up first: ${card.display.blocked.fill.line}. Nothing was approved.`)
     if (cardHash !== card.cardHash) return this.refuseApproval(card, viewClientId, "CARD_HASH_MISMATCH", "The card changed after it was drawn. Nothing was approved; look at it again.")
-    const expected = hashCard({ kind: card.kind, tool: card.tool, params: card.params, opId: card.opId, account: this.deps.account, agent: card.agent, wallet: card.wallet, mode: modeFor(card.origin, this.deps.mode()), ...(card.route ? { route: card.route } : {}) })
-    if (expected !== card.cardHash) return this.refuseApproval(card, viewClientId, "CARD_CHANGED", "The mode or the agent changed since this card was made. Nothing was approved.")
+    const expected = hashCard({ kind: card.kind, tool: card.tool, params: card.params, opId: card.opId, account: this.deps.account, agent: card.agent, wallet: card.wallet, ...(card.route ? { route: card.route } : {}) })
+    if (expected !== card.cardHash) return this.refuseApproval(card, viewClientId, "CARD_CHANGED", "The agent changed since this card was made. Nothing was approved.")
     if (now >= Date.parse(card.expiresAt)) return this.repropose(card, viewClientId)
     const spends = card.side === "buy" || card.side === "swap"
     if (pausedStops(card) && this.deps.paused()) return this.refuseApproval(card, viewClientId, "PAUSED", `${pausedMessage(card).split(". ")[0]}. Nothing was sent.`)
@@ -892,7 +867,7 @@ export class CardBook implements CardDesk {
       const limit = this.deps.limits.check({ usd: card.value.usd, side: card.side, agent: card.agent, now })
       if (!limit.ok) return this.refuseApproval(card, viewClientId, limit.code, `${limit.message} Nothing was sent.`)
     }
-    const hold = card.side && card.mode === "live" ? this.deps.holds?.held(card.agent, now, card.side) : undefined
+    const hold = card.side ? this.deps.holds?.held(card.agent, now, card.side) : undefined
     if (hold) return this.refuseApproval(card, viewClientId, hold.why === "stopped" ? "RISK_LIMIT_REACHED" : "KEY_LIMIT_REACHED", heldMessage(hold, now))
 
     // A view can say Enter or click; only the core's own paths say instant, typed or inside-limits.
@@ -914,7 +889,6 @@ export class CardBook implements CardDesk {
       try {
         await this.deps.journal.append({
           type: "card.approved",
-          mode: card.mode,
           agent: card.agent,
           cardId: card.cardId,
           cardHash: card.cardHash,
@@ -998,7 +972,7 @@ export class CardBook implements CardDesk {
         held.cardBecause = check.words
         held.display.cardBecause = check.words
         // Why it's a card, kept with its life, so the Journal can say why a trade wasn't hands off.
-        await this.deps.journal.append({ type: "card.because", mode: held.mode, agent: held.agent, cardId: held.cardId, opId: held.opId, words: check.words, ...triggerFields(held.origin.trigger), ...botFields(held.origin.bot) })
+        await this.deps.journal.append({ type: "card.because", agent: held.agent, cardId: held.cardId, opId: held.opId, words: check.words, ...triggerFields(held.origin.trigger), ...botFields(held.origin.bot) })
         this.deps.onChange?.(held)
       }
       return { card: held }
@@ -1013,7 +987,7 @@ export class CardBook implements CardDesk {
    */
   private exitCheck(card: Card): WithoutCard {
     const bot = card.origin.bot
-    if (!bot || bot.act !== "exit" || card.origin.role !== "core" || card.mode !== "live" || card.kind !== "trade" || card.side !== "sell" || card.row !== undefined || card.route === "pane") return { run: false }
+    if (!bot || bot.act !== "exit" || card.origin.role !== "core" || card.kind !== "trade" || card.side !== "sell" || card.row !== undefined || card.route === "pane") return { run: false }
     if (this.inFlight(card)) return { run: false, words: "the same sell is still in flight, so this one waits for you" }
     if (bot.kind === "code" && bot.position && this.positionSelling(card, bot.name, bot.position)) return { run: false, words: "another sell of this position is still in flight, so this one waits for you" }
     if (card.display.slippageLooser && botBound(card) === undefined) return { run: false, words: `${card.display.slippage}, looser than that, so this one waits for you` }
@@ -1153,7 +1127,7 @@ export class CardBook implements CardDesk {
     for (const [cardId, row] of open) {
       // A trigger's or a bot's card keeps its origin, so its records still say whose it was.
       const origin = Object.fromEntries(Object.entries(row).filter(([k]) => ORIGIN_FIELDS.has(k)))
-      await this.deps.journal.append({ type: "card.expired", mode: row.mode, ...(row.agent ? { agent: row.agent } : {}), cardId, opId: row.opId, ...origin, reason: "core_restarted" })
+      await this.deps.journal.append({ type: "card.expired", ...(row.agent ? { agent: row.agent } : {}), cardId, opId: row.opId, ...origin, reason: "core_restarted" })
     }
     return [...open.keys()]
   }
@@ -1278,7 +1252,6 @@ export class CardBook implements CardDesk {
     // A TEE wallet's trade runs through `candle swap`: the argv is what the card binds.
     let via: Pick<Planned, "tee" | "cli"> = {}
     if (tee) {
-      if (modeFor(client, this.deps.mode()) === "paper") return this.refuse(client, agent, tool, "NO_PAPER_TEE", "TEE wallets have no paper form; switch to live to trade from one.")
       if (asset === undefined) return this.refuse(client, agent, tool, "PAIR_UNKNOWN", `${label} trades against an asset the Candle Harness doesn't know, so it can't be traded from a TEE wallet yet. Nothing was sent.`)
       const slippage = slippageBps(args.maxSlippageBps)
       if (slippage === null) return invalid("maxSlippageBps is a whole number of basis points, from 0 to 10000.")
@@ -1486,7 +1459,6 @@ export class CardBook implements CardDesk {
     let via: Pick<Planned, "tee" | "cli"> = {}
     if (payer.kind === "tee") {
       const refuse = (code: string, message: string) => this.refuse(client, agent, "candle_swap", code, message)
-      if (modeFor(client, this.deps.mode()) === "paper") return refuse("NO_PAPER_TEE", "TEE wallets have no paper form; switch to live to swap from one.")
       const slippage = slippageBps(args.maxSlippageBps)
       if (slippage === null) return invalid("maxSlippageBps is a whole number of basis points, from 0 to 10000.")
       // The CLI hides a token buy or sell only (swap.ts): a swap between base assets is refused there, so here first, in its words.
@@ -1577,7 +1549,6 @@ export class CardBook implements CardDesk {
         bridge: { route: `embedded (${bridgeChainName(from)}) → embedded (${bridgeChainName(to)})`, via: "through Candle · less Relay's fee · no Candle fee · same account, not funds out", arriving },
       }
     }
-    if (modeFor(client, this.deps.mode()) === "paper") return refuse("NO_PAPER_TEE", "TEE wallets have no paper form; switch to live to bridge from one.")
     if (destWord?.toLowerCase() === "embedded") return refuse("BRIDGE_ENDS", ends)
     // The landing wallet: the same key's own active TEE wallet on the other chain, named or the only one.
     const onKey = (this.deps.wallets?.payable?.(agent)?.tee ?? []).filter((w) => w.chain === toChain && w.active && !w.cantSign)
@@ -1999,21 +1970,20 @@ export class CardBook implements CardDesk {
     })
   }
 
-  /** A held key's trade, refused in Candle's words with when it lifts. Live only: paper never reaches Candle. */
+  /** A held key's trade, refused in Candle's words with when it lifts. */
   private async refuseIfHeld(client: FaceClient, agent: string, tool: string, side: Side): Promise<void> {
-    if (modeFor(client, this.deps.mode()) !== "live") return
     const now = this.deps.now()
     const hold = this.deps.holds?.held(agent, now, side)
     if (hold) await this.refuse(client, agent, tool, hold.why === "stopped" ? "RISK_LIMIT_REACHED" : "KEY_LIMIT_REACHED", heldMessage(hold, now), { until: hold.until })
   }
 
   private async refuse(client: FaceClient, agent: string, tool: string, code: string, message: string, details: Record<string, unknown> = {}): Promise<never> {
-    await this.deps.journal.append({ type: "card.refused", mode: modeFor(client, this.deps.mode()), agent, clientId: client.clientId, role: client.role, ...triggerFields(client.trigger), ...botFields(client.bot), tool, code, message })
+    await this.deps.journal.append({ type: "card.refused", agent, clientId: client.clientId, role: client.role, ...triggerFields(client.trigger), ...botFields(client.bot), tool, code, message })
     throw refused(code, message, details)
   }
 
   private async refuseApproval(card: Card, viewClientId: string, code: string, message: string): Promise<never> {
-    await this.deps.journal.append({ type: "approval.refused", mode: card.mode, agent: card.agent, cardId: card.cardId, viewClientId, code })
+    await this.deps.journal.append({ type: "approval.refused", agent: card.agent, cardId: card.cardId, viewClientId, code })
     throw refused(code, message)
   }
 
@@ -2022,7 +1992,7 @@ export class CardBook implements CardDesk {
     if (card === undefined) throw refused("CARD_NOT_FOUND", "No card with that id.")
     if (!isOpen(card) || this.approving.has(card.cardId)) throw refused("CARD_NOT_AWAITING", `This card is ${card.state}.`, { state: card.state })
     card.state = state
-    await this.deps.journal.append({ type: `card.${state}`, mode: card.mode, agent: card.agent, cardId: card.cardId, opId: card.opId, ...triggerFields(card.origin.trigger), ...botFields(card.origin.bot), ...detail })
+    await this.deps.journal.append({ type: `card.${state}`, agent: card.agent, cardId: card.cardId, opId: card.opId, ...triggerFields(card.origin.trigger), ...botFields(card.origin.bot), ...detail })
     this.deps.onChange?.(card)
     this.prune()
     return card

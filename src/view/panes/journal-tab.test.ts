@@ -97,7 +97,7 @@ describe("the lines", () => {
 })
 
 describe("the keys", () => {
-  const card: ViewCard = { cardId: "c1", opId: "o1", cardHash: "h", kind: "trade", tool: "candle_trade", agent: "agent-a", state: "awaiting_approval", expiresAt: new Date(CLOCK + 60_000).toISOString(), side: "buy", display: { title: "BUY", agent: "agent-a", wallet: "W", mode: "live", expiresAt: new Date(CLOCK + 60_000).toISOString() } }
+  const card: ViewCard = { cardId: "c1", opId: "o1", cardHash: "h", kind: "trade", tool: "candle_trade", agent: "agent-a", state: "awaiting_approval", expiresAt: new Date(CLOCK + 60_000).toISOString(), side: "buy", display: { title: "BUY", agent: "agent-a", wallet: "W", expiresAt: new Date(CLOCK + 60_000).toISOString() } }
   const rows = [
     { id: "40", mint: "", line: 0 },
     { id: "38", mint: "JupFake1", line: 1 },
@@ -105,7 +105,6 @@ describe("the keys", () => {
   const ctx = (over: Partial<UiContext> = {}): UiContext => ({
     cards: [card],
     seenAt: { c1: 0 },
-    mode: "live",
     agents: ["agent-a"],
     activeAgent: "agent-a",
     commands: { agents: ["agent-a"], knownTokens: new Map() },

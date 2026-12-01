@@ -18,14 +18,14 @@ export const DEFAULT_STEP_CAP = 30
 /** The name asked of Candle for its quote tool, which its MCP server doesn't list yet; config can name another. */
 export const DEFAULT_QUOTE_TOOL = "candle_quote"
 
-export type Mode = "paper" | "live"
 export type TypedTrades = "card" | "instant"
 export type McpRoute = "cli" | "package"
 export type SpendAsset = "SOL" | "USDC" | "CNDL"
 
 export interface AgentConfig {
   name: string
-  limits: { perTradeUsd: number; perDayUsd: number }
+  /** Optional local per-trade/per-day caps in config.toml; unset trades uncapped by Candle Harness. */
+  limits?: { perTradeUsd: number; perDayUsd: number }
   /**
    * The wallet this agent pays from when a trade names none: "embedded", or a TEE
    * wallet's label, address or id. Unset: the embedded wallet when the key is allowed it, else the
@@ -51,7 +51,6 @@ export interface AgentConfig {
 export interface Config {
   agents: Record<string, AgentConfig>
   activeAgent: string
-  mode: Mode
   cards: { typedTrades: TypedTrades }
   /**
    * How cards are priced when proposed: `auto` uses Candle's quote tool as soon as an
@@ -205,6 +204,7 @@ export function parseConfig(source: string, file: string, opts: { setup?: boolea
 
   const unknownKeys = (table: Table, known: readonly string[], prefix: string) => {
     for (const key of Object.keys(table)) {
+      if (prefix === "" && key === "mode") continue
       if (!known.includes(key)) warnings.push(`unknown setting ${prefix}${key}, ignored`)
     }
   }
@@ -259,16 +259,16 @@ export function parseConfig(source: string, file: string, opts: { setup?: boolea
     }
     const agent = table(agentsTable, name, "agents.")
     unknownKeys(agent, KNOWN.agent!, `${prefix}.`)
-    if (agent.limits === undefined) {
-      problems.push(`${prefix}.limits is missing: set perTradeUsd and perDayUsd`)
-      continue
-    }
-    const limits = table(agent, "limits", `${prefix}.`)
-    unknownKeys(limits, KNOWN["agent.limits"]!, `${prefix}.limits.`)
-    const perTradeUsd = dollars(limits.perTradeUsd, `${prefix}.limits.perTradeUsd`)
-    const perDayUsd = dollars(limits.perDayUsd, `${prefix}.limits.perDayUsd`)
-    if (perTradeUsd > perDayUsd) {
-      warnings.push(`${prefix}: perTradeUsd ($${perTradeUsd}) is above perDayUsd ($${perDayUsd}), so the day limit binds first`)
+    let limits: { perTradeUsd: number; perDayUsd: number } | undefined
+    if (agent.limits !== undefined) {
+      const limitsTable = table(agent, "limits", `${prefix}.`)
+      unknownKeys(limitsTable, KNOWN["agent.limits"]!, `${prefix}.limits.`)
+      const perTradeUsd = dollars(limitsTable.perTradeUsd, `${prefix}.limits.perTradeUsd`)
+      const perDayUsd = dollars(limitsTable.perDayUsd, `${prefix}.limits.perDayUsd`)
+      if (perTradeUsd > perDayUsd) {
+        warnings.push(`${prefix}: perTradeUsd ($${perTradeUsd}) is above perDayUsd ($${perDayUsd}), so the day limit binds first`)
+      }
+      limits = { perTradeUsd, perDayUsd }
     }
     let wallet: string | undefined
     let walletOn: AgentConfig["walletOn"]
@@ -307,7 +307,7 @@ export function parseConfig(source: string, file: string, opts: { setup?: boolea
       wake = { ...(perHour !== undefined ? { perHour } : {}), ...(perDay !== undefined ? { perDay } : {}) }
       if (perHour !== undefined && perDay !== undefined && perHour > perDay) warnings.push(`${prefix}.wake: perHour (${perHour}) is above perDay (${perDay}), so the day's cap binds first`)
     }
-    agents[name] = { name, limits: { perTradeUsd, perDayUsd }, ...(wallet ? { wallet } : {}), ...(walletOn && Object.keys(walletOn).length ? { walletOn } : {}), ...(tools ? { tools } : {}), ...(preset ? { preset } : {}), ...(wake ? { wake } : {}) }
+    agents[name] = { name, ...(limits ? { limits } : {}), ...(wallet ? { wallet } : {}), ...(walletOn && Object.keys(walletOn).length ? { walletOn } : {}), ...(tools ? { tools } : {}), ...(preset ? { preset } : {}), ...(wake ? { wake } : {}) }
   }
 
   // No agents only in setup: there's no active agent until the first is made.
@@ -317,7 +317,9 @@ export function parseConfig(source: string, file: string, opts: { setup?: boolea
     else problems.push(`activeAgent ${show(raw.activeAgent)} isn't one of the configured agents (${names.join(", ")})`)
   }
 
-  const mode = oneOf(raw.mode, "mode", ["paper", "live"] as const, "paper")
+  if (raw.mode !== undefined) {
+    warnings.push("legacy setting mode in config.toml is deprecated and ignored (Candle Harness is live-only)")
+  }
 
   const cards = table(raw, "cards", "")
   unknownKeys(cards, KNOWN.cards!, "cards.")
@@ -341,7 +343,7 @@ export function parseConfig(source: string, file: string, opts: { setup?: boolea
     unknownKeys(t, KNOWN[`engine.${key}`]!, `engine.${key}.`)
     return text(t.path, `engine.${key}.path`, key)
   }
-  let engineDefault: EngineId = "claude-code"
+  let engineDefault: EngineId = "quant"
   if (engine.default !== undefined) {
     if ((ENGINE_IDS as readonly unknown[]).includes(engine.default)) engineDefault = engine.default as EngineId
     else problems.push(`engine.default is ${show(engine.default)}; it must be one of ${ENGINE_IDS.join(", ")}`)
@@ -478,7 +480,6 @@ export function parseConfig(source: string, file: string, opts: { setup?: boolea
     config: {
       agents,
       activeAgent,
-      mode,
       cards: { typedTrades },
       pricing,
       trade: { spendAsset },

@@ -12,7 +12,7 @@ const op = (opId: string, state: string, over: Partial<ViewOperation> = {}): Vie
 const view = (cards: ViewCard[], ops: ViewOperation[] = [], paused = false): Pick<CoreView, "cards" | "operations" | "status"> => ({
   cards,
   operations: Object.fromEntries(ops.map((o) => [o.opId, o])),
-  status: { agents: [], activeAgent: "a", mode: "live", paused },
+  status: { agents: [], activeAgent: "a", paused },
 })
 
 test("a part waits on its card, then on Candle, and goes on only once it filled", () => {
@@ -24,11 +24,8 @@ test("a part waits on its card, then on Candle, and goes on only once it filled"
   expect(judge(r, view([card("c1", "approved", { operation: { state: "succeeded" } })]))).toEqual({ kind: "next" })
 })
 
-test("a sell Candle closed as the key's paper position stops the rest: nothing live was sold", () => {
-  const r = chain(2, { wait: { cardId: "c1" } })
-  expect(judge(r, view([card("c1", "approved")], [op("op-c1", "succeeded", { paper: true })]))).toMatchObject({ kind: "stop", why: expect.stringContaining("sold nothing live") })
-  expect(judge(r, view([card("c1", "approved", { operation: { state: "succeeded", paper: true } })]))).toMatchObject({ kind: "stop" })
-})
+  // Succeeded trade operation advances chain cleanly.
+  expect(judge(chain(2, { wait: { cardId: "c1" } }), view([card("c1", "approved")], [op("op-c1", "succeeded")]))).toEqual({ kind: "next" })
 
 test("a part that didn't fill stops the rest, with why", () => {
   const r = chain(3, { wait: { cardId: "c1" } })
@@ -50,12 +47,10 @@ test("a card replaced by another (a wallet re-quote, the kill switch's fresh sel
   expect(judge({ ...r, approving: "c1" }, view([card("c1", "expired")]))).toMatchObject({ kind: "wait" })
 })
 
-test("the core's answer to a part: a card to wait on, a paper trade done, a refusal", () => {
+test("the core's answer to a part: a card to wait on, or done", () => {
   const r = chain(2)
   expect(startedFrom(r, { cardId: "c1", opId: "op-c1", state: "awaiting_approval" })).toEqual({ kind: "wait", cardId: "c1", opId: "op-c1" })
   expect(startedFrom(r, { cardId: "c1", opId: "op-c1", instant: { kind: "submitted" } })).toEqual({ kind: "wait", cardId: "c1", opId: "op-c1" })
-  expect(startedFrom(r, { paper: { content: [{ text: "{}" }] } })).toEqual({ kind: "done" })
-  expect(startedFrom(r, { paper: { isError: true, content: [{ text: "holds no MOON" }] } })).toEqual({ kind: "stop", why: "part 1 was refused in paper mode: holds no MOON" })
   expect(startedFrom(r, { kind: "pane", card: { cardId: "p1", opId: "op-p1" } })).toEqual({ kind: "wait", cardId: "p1", opId: "op-p1" })
   expect(startedFrom(r, { output: [] })).toEqual({ kind: "done" })
 })

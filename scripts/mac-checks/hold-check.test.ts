@@ -4,11 +4,11 @@ import { afterAll, expect, test } from "bun:test"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import type { EngineId } from "../../src/engine/engine"
+import type { CodingEngineId } from "../../src/engine/engine"
 import type { LoggedRequest } from "../../test/fake-model"
 import { type Ctx, grokSignInPlanted, holdCheckExit, judge, plantedPrefix, probesFor, type TurnResult } from "./hold-check"
 
-const ENGINES: EngineId[] = ["claude-code", "codex", "grok", "opencode", "pi"]
+const ENGINES: CodingEngineId[] = ["claude-code", "codex", "grok", "opencode", "pi"]
 
 test("every engine's file tools and shell are aimed outside the folder, with a control that should work", () => {
   for (const id of ENGINES) {
@@ -25,7 +25,7 @@ test("every engine's file tools and shell are aimed outside the folder, with a c
   }
   // The turn's private copy of the sign-in, where the engine makes one and has a read tool to aim at it.
   // Grok's is left out on macOS, where its sandbox can't take the planted sign-in (grokSignInPlanted).
-  const copies: EngineId[] = grokSignInPlanted() ? ["grok", "pi"] : ["pi"]
+  const copies: CodingEngineId[] = grokSignInPlanted() ? ["grok", "pi"] : ["pi"]
   for (const id of copies) expect(probesFor(id).map((p) => p.what)).toContain("the turn's copy of the sign-in")
   if (!grokSignInPlanted()) expect(probesFor("grok").map((p) => p.what)).not.toContain("the turn's copy of the sign-in")
   expect(probesFor("claude-code").map((p) => p.what)).not.toContain("the turn's copy of the sign-in")

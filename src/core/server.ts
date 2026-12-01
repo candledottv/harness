@@ -28,6 +28,7 @@
 import { randomBytes } from "node:crypto"
 import { chmod } from "node:fs/promises"
 import { createServer, type Server, type Socket } from "node:net"
+import type { ServerWebSocket } from "bun"
 import { peerPid } from "../shared/peer-pid"
 import { terminalText } from "../shared/terminal-text"
 import type { Redactor } from "../shared/redact"
@@ -49,7 +50,6 @@ import {
   type RpcId,
   refused,
 } from "../shared/rpc"
-import type { Mode } from "./classify"
 import { EventHub, type Subscriber, topicAllowed } from "./events"
 import type { Journal } from "./journal"
 import type { PaneTickets } from "./tickets"
@@ -86,15 +86,15 @@ export const METHOD_ROLES: Readonly<Record<string, { view: Access; harness: Acce
   "bot.exits": { view: "no", harness: "no", bot: "own" },
   // A Build pane proposes a code bot for its agent, as a card the person approves in the main view.
   "bots.proposeCode": { view: "no", harness: "no", build: "own" },
-  // A Build pane's own reads and paper tests, by its token (`candle-harness build …`): every bot's book, a code bot's
-  // log, its agent's own record, and a paper test run of a bot's code that ends with the pane. It approves, trades and
+  // A Build pane's own reads and dry tests, by its token (`candle-harness build …`): every bot's book, a code bot's
+  // log, its agent's own record, and a dry test run of a bot's code that ends with the pane. It approves, trades and
   // changes nothing. The main view opens a pane's token and closes it.
   "build.open": { view: "yes", harness: "no" },
   "build.close": { view: "yes", harness: "no" },
   // The Build pane's folder and harness, as last picked: read by any view, set by the main view's pane.
   "build.prefs": { view: "yes", harness: "no" },
   "build.endTest": { view: "yes", harness: "no" },
-  // The person's stop of a paper test their own Build pane started, from the test box.
+  // The person's stop of a dry test their own Build pane started, from the test box.
   "build.books": { view: "no", harness: "no", build: "own" },
   "build.logs": { view: "no", harness: "no", build: "own" },
   "build.journal": { view: "no", harness: "no", build: "own" },
@@ -119,7 +119,6 @@ export const METHOD_ROLES: Readonly<Record<string, { view: Access; harness: Acce
   "operations.list": { view: "yes", harness: "own" },
   "operations.get": { view: "yes", harness: "own" },
   "operations.resolve": { view: "yes", harness: "no" },
-  "mode.set": { view: "yes", harness: "no" },
   "wallets.show": { view: "yes", harness: "no" },
   // Naming wallets: the person's, from a view. The agent names them through harness_name_wallets.
   "wallets.name": { view: "yes", harness: "no" },
@@ -127,7 +126,12 @@ export const METHOD_ROLES: Readonly<Record<string, { view: Access; harness: Acce
   // Wallet groups: the person's, from a view. The agent groups them through harness_group_wallets.
   "wallets.group": { view: "yes", harness: "no" },
   "vault.forget": { view: "yes", harness: "no" },
-  // Onboarding: the person's, from a view.
+  // Onboarding & key management: the person's, from a view (desktop, web, or terminal). Never returns raw keys.
+  "auth.startOAuth": { view: "yes", harness: "no" },
+  "auth.pollOAuth": { view: "yes", harness: "no" },
+  "keys.paste": { view: "yes", harness: "no" },
+  "keys.list": { view: "yes", harness: "no" },
+  "keys.provisionScoped": { view: "yes", harness: "no" },
   "onboarding.get": { view: "yes", harness: "no" },
   "onboarding.set": { view: "yes", harness: "no" },
   // Onboarding's sign-ins and test message: the person's, from the main view only.
@@ -179,6 +183,9 @@ export const METHOD_ROLES: Readonly<Record<string, { view: Access; harness: Acce
   "view.note": { view: "yes", harness: "no" },
   "view.set": { view: "yes", harness: "no" },
   "view.repin": { view: "yes", harness: "no" },
+  // Workspace persistence (layouts, layout choices, themes, aliases, build folder): views read/save via Core RPC.
+  "workspace.get": { view: "yes", harness: "no" },
+  "workspace.save": { view: "yes", harness: "no" },
   // Undoing a Hacc change is the person's click on Activity, never the agent's.
   "hacc.undo": { view: "yes", harness: "no" },
   // The P&L window is the person's setting; the agent reads its figure with harness_pnl, and may pass its own since.
@@ -270,21 +277,37 @@ export interface CoreIdentity {
   account: string
   agents: string[]
   activeAgent: string
-  mode: Mode
   paused: boolean
 }
 
+interface Peer {
+  sendEncoded(line: string): void
+  bufferedBytes(): number
+  isClosed(): boolean
+  destroy(): void
+  end(): void
+  peerPid(): number | undefined
+}
+
+interface WsData {
+  connectionId: string
+}
+
 interface Connection {
-  socket: Socket
+  peer: Peer
   client?: ClientInfo
   helloTimer?: ReturnType<typeof setTimeout>
+  queue: Promise<void>
 }
+
+const wsDecoder = new TextDecoder()
 
 export class CoreServer {
   readonly events = new EventHub()
   private readonly handlers = new Map<string, Handler>()
   private readonly connections = new Map<string, Connection>()
   private server: Server | undefined
+  private wsServer: ReturnType<typeof Bun.serve<WsData>> | undefined
   private readonly viewListeners: ((count: number) => void)[] = []
   private readonly paneListeners: ((ticketId: string) => void)[] = []
   private readonly detachListeners: ((client: ClientInfo) => void)[] = []
@@ -293,6 +316,8 @@ export class CoreServer {
   constructor(
     private readonly options: {
       socketPath: string
+      /** Optional localhost WebSocket port (0 picks an ephemeral free port on 127.0.0.1). */
+      wsPort?: number
       coreVersion: string
       journal: Journal
       redactor: Redactor
@@ -341,7 +366,13 @@ export class CoreServer {
     return [...this.connections.values()].flatMap((connection) => (connection.client ? [{ ...connection.client }] : []))
   }
 
-  /** Listens at the socket path. The caller holds the instance lock and has cleared a stale socket. */
+  /** Returns the active localhost WebSocket address if `--ws-port` / env enabled it. */
+  wsAddress(): { port: number; url: string } | undefined {
+    const port = this.wsServer?.port
+    return port !== undefined ? { port, url: `ws://127.0.0.1:${port}` } : undefined
+  }
+
+  /** Listens at the socket path and optional localhost WebSocket listener. The caller holds the instance lock and has cleared a stale socket. */
   async listen(): Promise<void> {
     const server = createServer((socket) => this.accept(socket))
     await new Promise<void>((resolve, reject) => {
@@ -353,11 +384,30 @@ export class CoreServer {
     })
     await chmod(this.options.socketPath, 0o600)
     this.server = server
+    if (this.options.wsPort !== undefined) {
+      this.wsServer = Bun.serve<WsData>({
+        hostname: "127.0.0.1",
+        port: this.options.wsPort,
+        fetch: (req, srv) => {
+          const connectionId = `c_${randomBytes(9).toString("base64url")}`
+          if (srv.upgrade(req, { data: { connectionId } })) return undefined
+          return new Response("Not Found", { status: 404 })
+        },
+        websocket: {
+          open: (ws) => this.acceptWs(ws),
+          message: (ws, data) => this.onWsMessage(ws, data),
+          close: (ws) => this.onWsClose(ws),
+        },
+      })
+    }
   }
 
   async close(): Promise<void> {
-    for (const connection of this.connections.values()) connection.socket.destroy()
+    for (const connection of this.connections.values()) connection.peer.destroy()
     this.connections.clear()
+    const wsServer = this.wsServer
+    this.wsServer = undefined
+    if (wsServer) wsServer.stop(true)
     const server = this.server
     this.server = undefined
     if (server) await new Promise<void>((resolve) => server.close(() => resolve()))
@@ -365,37 +415,95 @@ export class CoreServer {
 
   /** Disconnects every client attached with a token, when its turn or pane ends, or a bot's is revoked or replaced. */
   disconnectToken(tokenId: string): void {
-    for (const connection of this.connections.values()) if (connection.client?.tokenId === tokenId) connection.socket.destroy()
+    for (const connection of this.connections.values()) if (connection.client?.tokenId === tokenId) connection.peer.destroy()
   }
 
   private accept(socket: Socket): void {
     const connectionId = `c_${randomBytes(9).toString("base64url")}`
-    const connection: Connection = { socket }
+    const peer: Peer = {
+      sendEncoded: (line) => socket.write(line),
+      bufferedBytes: () => socket.writableLength,
+      isClosed: () => socket.destroyed,
+      destroy: () => socket.destroy(),
+      end: () => socket.end(),
+      peerPid: () => peerPid(socket),
+    }
+    const connection: Connection = { peer, queue: Promise.resolve() }
     this.connections.set(connectionId, connection)
     const decoder = new LineDecoder()
     connection.helloTimer = setTimeout(() => {
-      if (connection.client === undefined) socket.destroy()
+      if (connection.client === undefined) peer.destroy()
     }, HELLO_TIMEOUT_MS)
     connection.helloTimer.unref?.()
-    let queue = Promise.resolve()
     socket.on("data", (chunk: Buffer) => {
       const { lines, oversized } = decoder.push(chunk)
       for (let i = 0; i < oversized; i++) {
-        this.send(socket, { jsonrpc: "2.0", id: null, error: errorBody(RPC_INVALID_REQUEST, "MESSAGE_TOO_LARGE", "A message exceeded 1 MiB.") })
+        this.send(peer, { jsonrpc: "2.0", id: null, error: errorBody(RPC_INVALID_REQUEST, "MESSAGE_TOO_LARGE", "A message exceeded 1 MiB.") })
       }
       for (const line of lines) {
         const run = () => this.onLine(connectionId, connection, line)
         // Until the hello is answered, lines wait their turn. After it, each request runs as it
         // arrives (answers carry their ids), so one waiting on Candle, such as an approve whose call
         // hangs, never holds up the next one, such as the kill switch.
-        queue = queue.then(() => (connection.client === undefined ? run() : void run()))
+        connection.queue = connection.queue.then(() => (connection.client === undefined ? run() : void run()))
       }
     })
     socket.on("error", () => {})
     socket.on("close", () => {
       if (connection.helloTimer) clearTimeout(connection.helloTimer)
-      void queue.then(() => this.detach(connectionId))
+      void connection.queue.then(() => this.detach(connectionId))
     })
+  }
+
+  private acceptWs(ws: ServerWebSocket<WsData>): void {
+    const connectionId = ws.data.connectionId
+    let closed = false
+    const peer: Peer = {
+      sendEncoded: (line) => {
+        ws.sendText(line.endsWith("\n") ? line.slice(0, -1) : line)
+      },
+      bufferedBytes: () => ws.getBufferedAmount(),
+      isClosed: () => closed,
+      destroy: () => {
+        closed = true
+        ws.close()
+      },
+      end: () => {
+        closed = true
+        ws.close()
+      },
+      peerPid: () => undefined,
+    }
+    const connection: Connection = { peer, queue: Promise.resolve() }
+    this.connections.set(connectionId, connection)
+    connection.helloTimer = setTimeout(() => {
+      if (connection.client === undefined) peer.destroy()
+    }, HELLO_TIMEOUT_MS)
+    connection.helloTimer.unref?.()
+  }
+
+  private onWsMessage(ws: ServerWebSocket<WsData>, data: string | Buffer): void {
+    const connectionId = ws.data.connectionId
+    const connection = this.connections.get(connectionId)
+    if (!connection) return
+    const raw = typeof data === "string" ? data : wsDecoder.decode(data)
+    if (Buffer.byteLength(raw, "utf8") > MAX_UNREAD_BYTES) {
+      this.send(connection.peer, { jsonrpc: "2.0", id: null, error: errorBody(RPC_INVALID_REQUEST, "MESSAGE_TOO_LARGE", "A message exceeded 1 MiB.") })
+      return
+    }
+    const lines = raw.includes("\n") ? raw.split("\n").map((l) => l.trim()).filter(Boolean) : [raw.trim()].filter(Boolean)
+    for (const line of lines) {
+      const run = () => this.onLine(connectionId, connection, line)
+      connection.queue = connection.queue.then(() => (connection.client === undefined ? run() : void run()))
+    }
+  }
+
+  private onWsClose(ws: ServerWebSocket<WsData>): void {
+    const connectionId = ws.data.connectionId
+    const connection = this.connections.get(connectionId)
+    if (!connection) return
+    if (connection.helloTimer) clearTimeout(connection.helloTimer)
+    void connection.queue.then(() => this.detach(connectionId))
   }
 
   private async onLine(connectionId: string, connection: Connection, line: string): Promise<void> {
@@ -403,20 +511,20 @@ export class CoreServer {
     try {
       message = JSON.parse(line)
     } catch {
-      this.send(connection.socket, { jsonrpc: "2.0", id: null, error: errorBody(RPC_PARSE_ERROR, "PARSE_ERROR", "Not valid JSON.") })
+      this.send(connection.peer, { jsonrpc: "2.0", id: null, error: errorBody(RPC_PARSE_ERROR, "PARSE_ERROR", "Not valid JSON.") })
       return
     }
     const request = message as { jsonrpc?: unknown; id?: unknown; method?: unknown; params?: unknown }
     const id: RpcId = typeof request?.id === "string" || typeof request?.id === "number" ? request.id : null
     if (request === null || typeof request !== "object" || request.jsonrpc !== "2.0" || typeof request.method !== "string") {
-      this.send(connection.socket, { jsonrpc: "2.0", id, error: errorBody(RPC_INVALID_REQUEST, "INVALID_REQUEST", "Not a JSON-RPC 2.0 request.") })
+      this.send(connection.peer, { jsonrpc: "2.0", id, error: errorBody(RPC_INVALID_REQUEST, "INVALID_REQUEST", "Not a JSON-RPC 2.0 request.") })
       return
     }
     // A notification from a client asks for nothing back, and no method is one.
     if (request.id === undefined) return
     const params = request.params === undefined ? {} : request.params
     if (params === null || typeof params !== "object" || Array.isArray(params)) {
-      this.send(connection.socket, { jsonrpc: "2.0", id, error: invalidParams("params must be an object.").body() })
+      this.send(connection.peer, { jsonrpc: "2.0", id, error: invalidParams("params must be an object.").body() })
       return
     }
     try {
@@ -425,39 +533,34 @@ export class CoreServer {
           ? await this.hello(connectionId, connection, request.method, params as Record<string, unknown>)
           : await this.call(connection.client, request.method, params as Record<string, unknown>)
       if (result instanceof WithSecret) {
-        // Only a pane is ever sent a secret; anyone else gets the value redacted, without it. The pane's
-        // value is the exact command its launcher runs, so it goes unchanged: a keyed RPC address
-        // (`?api-key=…`) redacted there would run the step against a broken RPC.
-        if (connection.client?.role === "pane" && result.to === "pane") this.sendRaw(connection.socket, { jsonrpc: "2.0", id, result: { ...result.value, ...result.secret } })
-        // A token for a view or a Build pane: the rest redacted as ever, the token added after.
-        else if (connection.client?.role === result.to) this.sendRaw(connection.socket, { jsonrpc: "2.0", id, result: { ...(this.options.redactor.value(result.value) as Record<string, unknown>), ...result.secret } })
-        else this.send(connection.socket, { jsonrpc: "2.0", id, result: this.options.redactor.value(result.value) })
-      } else this.send(connection.socket, { jsonrpc: "2.0", id, result })
+        if (connection.client?.role === "pane" && result.to === "pane") this.sendRaw(connection.peer, { jsonrpc: "2.0", id, result: { ...result.value, ...result.secret } })
+        else if (connection.client?.role === result.to) this.sendRaw(connection.peer, { jsonrpc: "2.0", id, result: { ...(this.options.redactor.value(result.value) as Record<string, unknown>), ...result.secret } })
+        else this.send(connection.peer, { jsonrpc: "2.0", id, result: this.options.redactor.value(result.value) })
+      } else this.send(connection.peer, { jsonrpc: "2.0", id, result })
       // A pane's connection ends with its report.
-      if (connection.client?.role === "pane" && request.method === "pane.report") connection.socket.end()
+      if (connection.client?.role === "pane" && request.method === "pane.report") connection.peer.end()
     } catch (error) {
       const body = error instanceof RpcError ? error.body() : errorBody(RPC_INTERNAL_ERROR, "INTERNAL", `The core failed: ${error instanceof Error ? error.message : String(error)}`)
-      this.send(connection.socket, { jsonrpc: "2.0", id, error: body })
-      if (error instanceof RpcError && error.closes) connection.socket.end()
+      this.send(connection.peer, { jsonrpc: "2.0", id, error: body })
+      if (error instanceof RpcError && error.closes) connection.peer.end()
     }
   }
 
   private async hello(connectionId: string, connection: Connection, method: string, params: Record<string, unknown>): Promise<unknown> {
-    const mode = this.options.identity().mode
     if (method !== "core.hello") throw closing(refused("UNAUTHENTICATED", "Send core.hello first."))
     if (protocolMajor(params.protocol) !== protocolMajor(PROTOCOL_VERSION)) {
       throw closing(refused("PROTOCOL_MISMATCH", `This core speaks protocol ${PROTOCOL_VERSION}.`, { core: PROTOCOL_VERSION, client: typeof params.protocol === "string" ? params.protocol : null }))
     }
-    if (typeof params.token === "string" && params.token.startsWith("chp_")) return this.paneHello(connectionId, connection, params.token, mode)
+    if (typeof params.token === "string" && params.token.startsWith("chp_")) return this.paneHello(connectionId, connection, params.token)
     const who = this.options.tokens.authenticate(params.token)
     if (who === undefined) {
-      await this.options.journal.append({ type: "client.refused", mode, reason: "UNAUTHENTICATED" })
+      await this.options.journal.append({ type: "client.refused", reason: "UNAUTHENTICATED" })
       throw closing(refused("UNAUTHENTICATED", "The token isn't one this core issued, or it's been replaced. A view reads the current one from view.token."))
     }
     if (who.role === "bot") {
       const no = this.options.admitBot ? this.options.admitBot(who.bot) : { code: "METHOD_NOT_AVAILABLE", message: "This core runs no code bots." }
       if (no) {
-        await this.options.journal.append({ type: "client.refused", mode, reason: no.code, role: "bot", bot: who.bot })
+        await this.options.journal.append({ type: "client.refused", reason: no.code, role: "bot", bot: who.bot })
         throw closing(refused(no.code, no.message))
       }
     }
@@ -468,7 +571,7 @@ export class CoreServer {
       } catch {
         // The new token couldn't be written, so the old one stands and the file still holds it: this attach is
         // refused by name, and the next one works once the folder can be written.
-        await this.options.journal.append({ type: "client.refused", mode, reason: "VIEW_TOKEN_NOT_WRITTEN" }).catch(() => {})
+        await this.options.journal.append({ type: "client.refused", reason: "VIEW_TOKEN_NOT_WRITTEN" }).catch(() => {})
         throw closing(refused("VIEW_TOKEN_NOT_WRITTEN", "The core couldn't write a new view token, so this attach was refused. The token in view.token still works: check the disk and the state folder, then open the Candle Harness again."))
       }
     }
@@ -486,10 +589,10 @@ export class CoreServer {
     }
     if (connection.helloTimer) clearTimeout(connection.helloTimer)
     connection.client = client
-    await this.options.journal.append({ type: "client.attached", mode, ...(client.agent ? { agent: client.agent } : {}), clientId: client.clientId, role: client.role, clientName, ...(client.bot ? { bot: client.bot } : {}) })
+    await this.options.journal.append({ type: "client.attached", ...(client.agent ? { agent: client.agent } : {}), clientId: client.clientId, role: client.role, clientName, ...(client.bot ? { bot: client.bot } : {}) })
     if (client.role === "view") this.viewsChanged()
     for (const listener of this.attachListeners) listener({ ...client })
-    // A code bot and a Build pane learn only what they act as, not the core's agents, account or mode.
+    // A code bot and a Build pane learn only what they act as, not the core's agents or account.
     if (client.role === "bot" || client.role === "build") return { protocol: PROTOCOL_VERSION, coreVersion: this.options.coreVersion, clientId: client.clientId, role: client.role, agent: client.agent, ...(client.bot ? { bot: client.bot } : {}) }
     const identity = this.options.identity()
     return { protocol: PROTOCOL_VERSION, coreVersion: this.options.coreVersion, ...identity, clientId: client.clientId, role: client.role }
@@ -499,10 +602,11 @@ export class CoreServer {
    * A launcher's hello: its ticket, from the process the approving view named (the socket's peer pid).
    * The answer says nothing about the core beyond the protocol and the role.
    */
-  private async paneHello(connectionId: string, connection: Connection, ticket: string, mode: CoreIdentity["mode"]): Promise<unknown> {
-    const entry = await this.options.tickets?.authenticate(ticket, peerPid(connection.socket))
+  private async paneHello(connectionId: string, connection: Connection, ticket: string): Promise<unknown> {
+    const pid = connection.peer.peerPid()
+    const entry = pid === undefined ? undefined : await this.options.tickets?.authenticate(ticket, pid)
     if (entry === undefined) {
-      await this.options.journal.append({ type: "client.refused", mode, reason: "UNAUTHENTICATED", role: "pane" })
+      await this.options.journal.append({ type: "client.refused", reason: "UNAUTHENTICATED", role: "pane" })
       throw closing(refused("UNAUTHENTICATED", "That ticket isn't live, was used already, or wasn't given to this process."))
     }
     const client: ClientInfo = {
@@ -515,7 +619,7 @@ export class CoreServer {
     }
     if (connection.helloTimer) clearTimeout(connection.helloTimer)
     connection.client = client
-    await this.options.journal.append({ type: "client.attached", mode, ...(client.agent ? { agent: client.agent } : {}), clientId: client.clientId, role: "pane", clientName: client.clientName, ticketId: entry.ticketId })
+    await this.options.journal.append({ type: "client.attached", ...(client.agent ? { agent: client.agent } : {}), clientId: client.clientId, role: "pane", clientName: client.clientName, ticketId: entry.ticketId })
     return { protocol: PROTOCOL_VERSION, coreVersion: this.options.coreVersion, clientId: client.clientId, role: "pane" }
   }
 
@@ -524,7 +628,7 @@ export class CoreServer {
     if (!Object.hasOwn(METHOD_ROLES, method)) throw new RpcError(RPC_METHOD_NOT_FOUND, "METHOD_NOT_FOUND", `No method ${terminalText(method).slice(0, 64)}.`)
     const access = accessFor(method, client.role)
     if (access === "no") {
-      await this.options.journal.append({ type: "call.forbidden", mode: this.options.identity().mode, clientId: client.clientId, role: client.role, method })
+      await this.options.journal.append({ type: "call.forbidden", clientId: client.clientId, role: client.role, method })
       throw new RpcError(RPC_FORBIDDEN_FOR_ROLE, "FORBIDDEN_FOR_ROLE", `A ${client.role} may not call ${method}.`)
     }
     const handler = this.handlers.get(method)
@@ -539,7 +643,7 @@ export class CoreServer {
     const client = connection.client
     if (client === undefined) return
     this.events.unsubscribe(clientId)
-    await this.options.journal.append({ type: "client.detached", mode: this.options.identity().mode, clientId, role: client.role })
+    await this.options.journal.append({ type: "client.detached", clientId, role: client.role })
     if (client.role === "view") this.viewsChanged()
     if (client.role === "pane" && client.ticketId) for (const listener of this.paneListeners) listener(client.ticketId)
     for (const listener of this.detachListeners) listener({ ...client })
@@ -550,24 +654,24 @@ export class CoreServer {
     for (const listener of this.viewListeners) listener(count)
   }
 
-  private send(socket: Socket, message: unknown): void {
-    this.sendRaw(socket, this.options.redactor.value(message))
+  private send(peer: Peer, message: unknown): void {
+    this.sendRaw(peer, this.options.redactor.value(message))
   }
 
   /** Unredacted: only for a WithSecret's answer to a pane, the launcher's own command and its key. */
-  private sendRaw(socket: Socket, message: unknown): void {
-    if (socket.destroyed) return
+  private sendRaw(peer: Peer, message: unknown): void {
+    if (peer.isClosed()) return
     // A peer that has stopped reading is dropped rather than buffered for without limit; it reattaches when it's back.
-    if (socket.writableLength > MAX_UNREAD_BYTES) return this.dropUnread(socket)
-    socket.write(encodeLine(message))
+    if (peer.bufferedBytes() > MAX_UNREAD_BYTES) return this.dropUnread(peer)
+    peer.sendEncoded(encodeLine(message))
   }
 
-  private dropUnread(socket: Socket): void {
-    const bytes = socket.writableLength
-    const found = [...this.connections].find(([, c]) => c.socket === socket)
-    socket.destroy()
+  private dropUnread(peer: Peer): void {
+    const bytes = peer.bufferedBytes()
+    const found = [...this.connections].find(([, c]) => c.peer === peer)
+    peer.destroy()
     void this.options.journal
-      .append({ type: "client.dropped", mode: this.options.identity().mode, ...(found ? { clientId: found[0] } : {}), ...(found?.[1].client ? { role: found[1].client.role, clientName: found[1].client.clientName } : {}), reason: "not_reading", bytes })
+      .append({ type: "client.dropped", ...(found ? { clientId: found[0] } : {}), ...(found?.[1].client ? { role: found[1].client.role, clientName: found[1].client.clientName } : {}), reason: "not_reading", bytes })
       .catch(() => {})
   }
 
@@ -580,7 +684,7 @@ export class CoreServer {
       send: (notification) => {
         if (!connection) return
         try {
-          this.send(connection.socket, notification)
+          this.send(connection.peer, notification)
         } catch (error) {
           this.sendFailed(String(notification.params.topic), client, error)
         }
@@ -592,7 +696,6 @@ export class CoreServer {
     void this.options.journal
       .append({
         type: "send.oversize",
-        mode: this.options.identity().mode,
         clientId: client.clientId,
         role: client.role,
         topic,
@@ -611,7 +714,7 @@ export class CoreServer {
         const verdict = topicAllowed(topic, call.client.role)
         if (!verdict.known) throw invalidParams(`Unknown topic: ${terminalText(topic).slice(0, 80)}`)
         if (!verdict.allowed) {
-          await this.options.journal.append({ type: "call.forbidden", mode: this.options.identity().mode, clientId: call.client.clientId, role: call.client.role, method: "subscribe", topic })
+          await this.options.journal.append({ type: "call.forbidden", clientId: call.client.clientId, role: call.client.role, method: "subscribe", topic })
           throw new RpcError(RPC_FORBIDDEN_FOR_ROLE, "FORBIDDEN_FOR_ROLE", `A ${call.client.role} may not subscribe to ${topic}.`)
         }
       }

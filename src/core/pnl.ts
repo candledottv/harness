@@ -25,15 +25,23 @@ import { randomBytes } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { appendFile, chmod, rename, writeFile } from "node:fs/promises"
 import { terminalText } from "../shared/terminal-text"
-import { BASE_ASSETS, quoteAssetOf } from "./assets"
+import {
+  DEFAULT_WINDOW,
+  GAP_MS,
+  parseWindow,
+  PNL_BACKGROUND_MS,
+  PNL_ON_SCREEN_MS,
+  type PnlWindow,
+  sinceStart,
+  TRADES_LIMIT,
+  windowLabel,
+  windowStart,
+} from "../shared/pnl"
 import type { ToolOutcome } from "./candle-mcp"
 import type { JournalRow } from "./journal"
-import type { PaperPosition } from "./trade-log"
 
-/** Each agent's book while a P&L pane is on screen. */
-export const PNL_ON_SCREEN_MS = 60_000
-/** Each agent's book otherwise: the status bar's figure always shows. */
-export const PNL_BACKGROUND_MS = 5 * 60_000
+export { DEFAULT_WINDOW, GAP_MS, parseWindow, PNL_BACKGROUND_MS, PNL_ON_SCREEN_MS, type PnlWindow, sinceStart, TRADES_LIMIT, windowLabel, windowStart }
+
 /** After a fill, each agent's book is read again this soon, as prices are. */
 export const PNL_AFTER_FILL_MS = 5_000
 /**
@@ -48,76 +56,8 @@ export const SAMPLE_EVERY_MS = 60_000
 /** Past this age, samples are thinned to one an hour. */
 export const THIN_AFTER_MS = 30 * 24 * 3_600_000
 const HOUR_MS = 3_600_000
-/**
- * Samples further apart than this have a gap between them: the core wasn't running, or wasn't reading.
- * Twice the background pace, and some.
- */
-export const GAP_MS = 12 * 60_000
-/** The recent fills a P&L pane lists, per agent. */
-export const TRADES_LIMIT = 50
 /** The swaps and crossed rounds listed, at most. */
 const LISTED = 50
-
-export type PnlWindow = "24h" | "midnight" | "session" | `${number}:${number}`
-export const DEFAULT_WINDOW: PnlWindow = "24h"
-
-/** A window as config.toml, the state file and `pnl.window` name it, or why not. */
-export function parseWindow(value: unknown): { ok: true; window: PnlWindow } | { ok: false; message: string } {
-  if (value === "24h" || value === "midnight" || value === "session") return { ok: true, window: value }
-  if (typeof value === "string") {
-    const m = /^(\d{1,2}):(\d{2})$/.exec(value.trim())
-    if (m && Number(m[1]) < 24 && Number(m[2]) < 60) return { ok: true, window: `${m[1]!.padStart(2, "0")}:${m[2]}` as PnlWindow }
-  }
-  return { ok: false, message: 'use "24h", "midnight", "session" (since the Candle Harness was last closed) or a time of day, such as "18:00"' }
-}
-
-/** A window's name where a figure shows: "24h", "since midnight", "since 18:00", "since last session". */
-export function windowLabel(window: PnlWindow): string {
-  if (window === "24h") return "24h"
-  if (window === "midnight") return "since midnight"
-  if (window === "session") return "since last session"
-  return `since ${window}`
-}
-
-/**
- * When a window starts, at `now`, in this machine's time. "session" starts when the main view was last
- * closed; with no such mark, it's null, and the figure runs from the first sample.
- */
-export function windowStart(window: PnlWindow, now: number, sessionEnd: number | undefined): number | null {
-  if (window === "24h") return now - 24 * HOUR_MS
-  if (window === "session") return sessionEnd ?? null
-  const d = new Date(now)
-  if (window === "midnight") return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
-  const [h, m] = window.split(":").map(Number) as [number, number]
-  const today = new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m).getTime()
-  // The time's last occurrence: at 17:00, "since 18:00" is yesterday's.
-  return today <= now ? today : new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1, h, m).getTime()
-}
-
-/**
- * A `since` the agent passes to harness_pnl: one of the windows, a span back ("48h", "7d"), or a date or time
- * (YYYY-MM-DD or YYYY-MM-DDTHH:MM, this machine's time unless it names a zone). Undefined if it isn't one.
- */
-export function sinceStart(since: string, now: number, sessionEnd: number | undefined): { start: number | null; label: string; mark?: true } | undefined {
-  const window = parseWindow(since)
-  if (window.ok) return { start: windowStart(window.window, now, sessionEnd), label: windowLabel(window.window), ...(window.window === "session" ? { mark: true as const } : {}) }
-  const span = /^(\d{1,4})([hd])$/.exec(since.trim())
-  if (span) {
-    const n = Number(span[1])
-    if (n <= 0) return undefined
-    return { start: now - n * (span[2] === "h" ? HOUR_MS : 24 * HOUR_MS), label: `${n}${span[2]}` }
-  }
-  const date = /^(\d{4})-(\d{2})-(\d{2})$/.exec(since.trim())
-  if (date) {
-    const t = new Date(Number(date[1]), Number(date[2]) - 1, Number(date[3])).getTime()
-    return Number.isFinite(t) && t <= now ? { start: t, label: `since ${since.trim()}` } : undefined
-  }
-  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(since.trim())) {
-    const t = Date.parse(since.trim())
-    return Number.isFinite(t) && t <= now ? { start: t, label: `since ${since.trim()}` } : undefined
-  }
-  return undefined
-}
 
 // --- Candle's book ---------------------------------------------------------------------------------
 
@@ -666,64 +606,6 @@ const botView = (rows: readonly JournalRow[], bots: BotPnl[]): Pick<PnlView, "by
   return { ...(Object.keys(byBot).length ? { byBot } : {}), ...(bots.length ? { bots } : {}) }
 }
 
-export interface PaperPnlPosition {
-  mint: string
-  symbol?: string
-  tokens: number
-  /** What the tokens still held cost, at the quotes, in dollars at today's price of what paid: ≈. */
-  costUsd: number | null
-  valueUsd: number | null
-  unrealizedUsd: number | null
-}
-
-export interface PaperPnl {
-  /** Sells' quoted proceeds less what the sold tokens cost, ≈; null when a sell's quote had no proceeds. */
-  realizedUsd: number | null
-  unrealizedUsd: number | null
-  totalUsd: number | null
-  positions: PaperPnlPosition[]
-  /** Positions with no price to value them at. */
-  unpriced: number
-}
-
-/** A sum of quote-asset amounts in dollars at the price book's prices, or null if one isn't priced. */
-function inUsd(amounts: Record<string, number> | undefined, priceOf: (mint: string) => number | undefined): number | null {
-  let usd = 0
-  for (const [asset, amount] of Object.entries(amounts ?? {})) {
-    if (amount === 0) continue
-    const key = BASE_ASSETS[quoteAssetOf(asset) ?? "SOL"]?.priceKey
-    const price = key ? priceOf(key) : undefined
-    if (price === undefined) return null
-    usd += amount * price
-  }
-  return usd
-}
-
-/**
- * An agent's paper P&L: the paper book's quoted costs and proceeds, and its tokens valued
- * at the price book's prices. Every figure is ≈ ("paper, at quoted prices"), and none is ever summed with
- * Candle's live figures.
- */
-export function paperPnl(book: readonly PaperPosition[], priceOf: (mint: string) => number | undefined): PaperPnl {
-  let realized: number | null = 0
-  let unrealized: number | null = 0
-  let unpriced = 0
-  const positions: PaperPnlPosition[] = []
-  for (const p of book) {
-    const r = p.realizedUnknown ? null : inUsd(p.realized, priceOf)
-    realized = realized === null || r === null ? null : realized + r
-    if (p.tokens <= 0) continue
-    const cost = inUsd(p.cost, priceOf)
-    const price = priceOf(p.mint)
-    const value = price === undefined ? null : p.tokens * price
-    const u = cost === null || value === null ? null : value - cost
-    if (value === null) unpriced++
-    unrealized = unrealized === null || u === null ? null : unrealized + u
-    positions.push({ mint: p.mint, ...(p.symbol ? { symbol: p.symbol } : {}), tokens: p.tokens, costUsd: cost, valueUsd: value, unrealizedUsd: u })
-  }
-  return { realizedUsd: realized, unrealizedUsd: unrealized, totalUsd: realized === null || unrealized === null ? null : realized + unrealized, positions, unpriced }
-}
-
 // --- The book, read on its pace ----------------------------------------------------------------------
 
 /** Not a try: the call never reached Candle, so it's asked again soon. */
@@ -788,8 +670,6 @@ export interface PnlView {
   byBot?: Record<string, string>
   /** Each bot's figures, rules and code: the Candle Harness's count from its own fills, apart from Candle's books. */
   bots?: BotPnl[]
-  /** Each agent's paper P&L, ≈, at quoted prices: never summed with live. */
-  paper: Record<string, PaperPnl>
   /** The first sample the Candle Harness has, of any agent: where the chart can start. */
   samplesFrom: number | null
 }
@@ -800,7 +680,6 @@ export interface BotPnl {
   /** A code bot: the person's own program, counted from its fills as a rules bot is. */
   kind?: "code"
   agent: string
-  mode: "paper" | "live"
   open: number
   closed: number
   realizedUsd: number
@@ -826,8 +705,6 @@ export interface PnlDeps {
   window: () => PnlWindow
   /** The journal rows in memory, for the swaps. */
   rows: () => readonly JournalRow[]
-  paper: () => Record<string, PaperPosition[]>
-  priceOf: (mint: string) => number | undefined
   symbolOf?: (mint: string) => string | undefined
   /** How many times its own pace P&L now waits, from the key's budget; 1 when it fits. */
   stretch?: () => number
@@ -963,10 +840,6 @@ export class PnlBook {
     const agents = this.agentsView()
     const books = agents.flatMap((a) => (a.book ? [{ agent: a.agent, book: a.book }] : []))
     const trades = agents.flatMap((a) => this.slots.get(a.agent)?.trades ?? []).sort((x, y) => y.at - x.at)
-    const paper: Record<string, PaperPnl> = {}
-    // The Candle Harness's agents only: the journal can hold paper rows of an agent since taken out of config.
-    const own = new Set(this.deps.agents().map((a) => a.agent))
-    for (const [agent, book] of Object.entries(this.deps.paper())) if (own.has(agent)) paper[agent] = paperPnl(book, this.deps.priceOf)
     const firsts = this.deps.samples.agents().map((a) => this.deps.samples.of(a)[0]?.at ?? Number.POSITIVE_INFINITY)
     const samplesFrom = Math.min(...firsts)
     return {
@@ -979,7 +852,6 @@ export class PnlBook {
       swaps: journalSwaps(this.deps.rows(), figure.start),
       withoutCard: withoutCardSignatures(this.deps.rows()),
       ...botView(this.deps.rows(), this.deps.bots?.() ?? []),
-      paper,
       samplesFrom: Number.isFinite(samplesFrom) ? samplesFrom : null,
     }
   }

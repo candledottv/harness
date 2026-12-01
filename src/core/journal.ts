@@ -7,9 +7,8 @@
  * is sent, so a core that dies mid-call finds it on the next start. That's why a row is never
  * buffered: `append` resolves only after the file descriptor has been synced.
  *
- * Every row carries `account` and `mode`, and the agent it's about when there is one, and passed
+ * Every row carries `account` and `mode: "live"`, and the agent it's about when there is one, and passes
  * the redactor. Both are enforced here, at the one writer, rather than trusted to every caller.
- * `mode` has no default: every row says paper or live.
  *
  * A row is never rewritten or deleted. A torn last line (the process died mid-write) is left where
  * it is; the next start terminates it with a newline, skips it when reading, and records that it
@@ -22,21 +21,18 @@ import { chmod, type FileHandle, open, readFile } from "node:fs/promises"
 import { isAgentName } from "../paths"
 import type { Redactor } from "../shared/redact"
 
-/** `paper` for a paper trade's rows; `live` for everything else, which acts on the real account. */
-export type JournalMode = "paper" | "live"
-
 export interface JournalRow {
   seq: number
   at: string
   type: string
   account: string
-  mode: JournalMode
+  mode: "live"
   agent?: string
   opId?: string
   [field: string]: unknown
 }
 
-export type JournalInput = { type: string; mode: JournalMode; agent?: unknown } & Record<string, unknown>
+export type JournalInput = { type: string; agent?: unknown } & Record<string, unknown>
 
 export interface JournalReadResult {
   rows: JournalRow[]
@@ -141,9 +137,6 @@ export class Journal {
       for (const field of Object.keys(input)) {
         if (RESERVED.has(field)) throw new Error(`A journal row may not set "${field}"; the journal does.`)
       }
-      if (input.mode !== "paper" && input.mode !== "live") {
-        throw new Error(`A journal row's mode must be paper or live, not ${String(input.mode)}.`)
-      }
       if (typeof input.type !== "string" || input.type.length === 0) throw new Error("A journal row needs a type.")
       // An owner step taken before any agent exists (setup) is no agent's: its row carries none.
       if (input.agent === "") input = { ...input, agent: undefined }
@@ -152,6 +145,7 @@ export class Journal {
       }
       const row = this.redactor.value({
         ...input,
+        mode: "live",
         seq: this.seq + 1,
         at: new Date(this.now()).toISOString(),
         account: this.account,
@@ -221,7 +215,7 @@ export class JournalIdentityError extends Error {
   }
 }
 
-/** A rules bot's row (its card, paper trade or state), or the outcome of one of its trades. */
+/** A rules bot's row (its card or state), or the outcome of one of its trades. */
 const BOT_ROW = (row: JournalRow, botOps: ReadonlySet<string>): boolean =>
   typeof row.bot === "string" || row.type.startsWith("bot.") || (row.type.startsWith("operation.") && typeof row.opId === "string" && botOps.has(row.opId))
 
@@ -296,6 +290,6 @@ export function parseRow(line: string): JournalRow | undefined {
   if (value === null || typeof value !== "object") return undefined
   const row = value as Partial<JournalRow>
   if (typeof row.seq !== "number" || typeof row.type !== "string") return undefined
-  if (typeof row.account !== "string" || (row.mode !== "paper" && row.mode !== "live")) return undefined
+  if (typeof row.account !== "string" || typeof row.mode !== "string") return undefined
   return row as JournalRow
 }

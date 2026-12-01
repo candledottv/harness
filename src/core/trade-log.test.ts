@@ -1,5 +1,5 @@
-// What the Trade tab reads from the journal: the activity pane's lines, each agent's paper book (the
-// portfolio never shows paper), and which agents bought into each holding.
+// What the Trade tab reads from the journal: the activity pane's lines,
+// and which agents bought into each holding.
 import { describe, expect, test } from "bun:test"
 import type { JournalRow } from "./journal"
 import { sessionNote, TradeLog } from "./trade-log"
@@ -26,15 +26,6 @@ const texts = (l: TradeLog) => l.activity().map((e) => e.text)
 
 const created = (cardId: string, agent = "momentum", extra: Record<string, unknown> = {}) =>
   row("card.created", { agent, cardId, opId: `op-${cardId}`, role: "harness", kind: "trade", tool: "candle_trade", params: { mint: MOON, side: "buy", amount: "0.1" }, title: "BUY 0.1 SOL (≈$15.00) → MOON", ...extra })
-const paperBuy = (agent: string, mint: string, tokenAmount: number) =>
-  row("paper.call", {
-    mode: "paper",
-    agent,
-    tool: "candle_trade",
-    args: { mint, side: "buy", amount: "0.01", paper: true },
-    isError: false,
-    answer: JSON.stringify({ api: { paper: true, side: "buy", mint, quoteAsset: "sol", amountRaw: "10000000", expectedOutRaw: "2380952", tokenDecimals: 6, tokenAmount } }),
-  })
 
 describe("activity", () => {
   test("a card's life, in words, with who did it", () => {
@@ -70,17 +61,6 @@ describe("activity", () => {
     expect(texts(l)).toEqual(["momentum proposed BUY 0.1 SOL (≈$15.00) → MOON", `sent BUY 0.1 SOL (≈$15.00) → MOON ${words}`, "filled BUY 0.1 SOL (≈$15.00) → MOON · without a card"])
   })
 
-  test("a live sell Candle closed as the key's paper position is never 'filled'", () => {
-    const l = log(
-      created("c1", "momentum", { params: { mint: MOON, side: "sell", percent: 50 }, title: "SELL 50% of MOON" }),
-      row("card.approved", { agent: "momentum", cardId: "c1", opId: "op-c1", side: "sell" }),
-      row("operation.succeeded", { agent: "momentum", opId: "op-c1", cardId: "c1", paper: true }),
-    )
-    const last = l.activity().at(-1)!
-    expect(last.text).toBe("SELL 50% of MOON: not sold live: the wallet held none, so Candle closed this key's paper position instead")
-    expect(last.tone).toBe("warn")
-  })
-
   test("a card made in place of an open one is a re-proposal, not a second proposal (the kill switch's fresh sells)", () => {
     const l = log(
       created("c1", "momentum", { role: "view", title: "SELL 50% of MOON", side: "sell" }),
@@ -100,7 +80,7 @@ describe("activity", () => {
     expect(l.activity().at(-1)!.tone).toBe("warn")
   })
 
-  test("failures, unknown outcomes, refusals, the kill switch, modes and typed CLI runs", () => {
+  test("failures, unknown outcomes, refusals, the kill switch and typed CLI runs", () => {
     const l = log(
       created("c1"),
       row("operation.failed", { agent: "momentum", opId: "op-c1", error: { code: "SLIPPAGE_EXCEEDED" } }),
@@ -112,7 +92,6 @@ describe("activity", () => {
       row("operation.refused", { agent: "momentum", opId: "op-c2", error: { code: "SWAP_FAILED", message: "nothing was signed or sent. Retry to build a fresh one." } }),
       row("kill.on", { by: "v1" }),
       row("kill.off", { by: "v1" }),
-      row("mode.changed", { mode: "paper" }),
       row("engine.chosen", { agent: "momentum", engine: "pi", model: "openrouter/deepseek/deepseek-v4.1-flash", by: "v1" }),
       row("engine.chosen", { agent: "swing", engine: "codex", model: null, by: "v1" }),
       row("cli.typed", { argv: ["keys", "revoke", "ab12cd34"], rule: "less-access" }),
@@ -132,7 +111,6 @@ describe("activity", () => {
       "failed BUY 0.1 SOL (≈$15.00) → MOON: SWAP_FAILED: nothing was signed or sent. Retry to build a fresh one.",
       "kill switch on: buys paused",
       "resumed: buys allowed again",
-      "now in paper mode",
       "momentum now on Pi · openrouter/deepseek/deepseek-v4.1-flash",
       "swing now on Codex",
       "you ran candle keys revoke ab12cd34",
@@ -148,21 +126,9 @@ describe("activity", () => {
     expect(texts(l).at(-1)).toBe("done LESS ACCESS · candle keys revoke ab12cd34")
   })
 
-  test("paper trades read as paper, with what the quote said came back", () => {
-    const l = log(paperBuy("momentum", MOON, 2.380952), row("paper.call", { mode: "paper", agent: "swing", tool: "candle_trade", args: { mint: PEPE, side: "buy" }, isError: true, answer: "{}" }))
-    expect(texts(l)).toEqual(["paper buy MOON by momentum: ≈2.381 MOON at the quoted price", "paper candle_trade refused for swing"])
-  })
-
-  test("a token whose name could pass for another's is named with its short address", () => {
-    // A Cyrillic С: "Сoin" beside a real "COIN" reads the same.
-    const l = new TradeLog({ symbolOf: (mint) => (mint === PEPE ? "\u0421oin" : "MOON") })
-    for (const r of [paperBuy("momentum", PEPE, 2), paperBuy("momentum", MOON, 1)]) l.add(r)
-    expect(texts(l)).toEqual(["paper buy \u0421oin (Pepe…1111) by momentum: ≈2 \u0421oin (Pepe…1111) at the quoted price", "paper buy MOON by momentum: ≈1 MOON at the quoted price"])
-  })
-
   test("keeps the newest lines only", () => {
     const l = new TradeLog({ symbolOf: symbols, keep: 3 })
-    for (let i = 0; i < 5; i++) l.add(row("mode.changed", { mode: i % 2 ? "paper" : "live" }))
+    for (let i = 0; i < 5; i++) l.add(row(i % 2 ? "kill.on" : "kill.off", { by: "v1" }))
     expect(l.activity()).toHaveLength(3)
   })
 
@@ -172,63 +138,6 @@ describe("activity", () => {
     l.add(row("kill.on"))
     l.add(row("client.attached"))
     expect(seen).toEqual(["kill switch on: buys paused"])
-  })
-})
-
-describe("paper books, per agent", () => {
-  test("buys add what the quote said came back; sells take it away by amount or percent", () => {
-    const l = log(
-      paperBuy("momentum", MOON, 2),
-      paperBuy("momentum", MOON, 3),
-      row("paper.call", { mode: "paper", agent: "momentum", tool: "candle_trade", args: { mint: MOON, side: "sell", amount: "1" }, isError: false, answer: "{}" }),
-      row("paper.call", { mode: "paper", agent: "momentum", tool: "candle_trade", args: { mint: MOON, side: "sell", percent: 50 }, isError: false, answer: "{}" }),
-      paperBuy("swing", PEPE, 7),
-    )
-    expect(l.paper()).toEqual({
-      momentum: [expect.objectContaining({ mint: MOON, symbol: "MOON", tokens: 2, buys: 2, sells: 2 })],
-      swing: [expect.objectContaining({ mint: PEPE, symbol: "PEPE", tokens: 7, buys: 1, sells: 0 })],
-    })
-    // A paper sell says how much.
-    expect(texts(l).filter((t) => t.startsWith("paper sell"))).toEqual(["paper sell MOON by momentum: ≈1 MOON at the quoted price", "paper sell MOON by momentum: ≈2 MOON at the quoted price"])
-  })
-
-  test("a sell read by itself, as the Journal reads it, says what Candle's quote sold and for how much", () => {
-    const answer = JSON.stringify({ api: { tokenAmount: 1.924632, expectedOutRaw: "5158231" } })
-    const l = log(row("paper.call", { mode: "paper", agent: "momentum", role: "view", tool: "candle_trade", args: { mint: MOON, side: "sell", percent: 50 }, isError: false, answer }))
-    expect(texts(l)).toEqual(["paper sell MOON by you (as momentum): ≈1.925 MOON for ≈0.005158 SOL at the quoted price"])
-  })
-
-  test("each position keeps what it cost at the quotes, and a sell's quoted proceeds less the sold share's cost", () => {
-    const sell = (percent: number, outRaw?: string) =>
-      row("paper.call", { mode: "paper", agent: "momentum", tool: "candle_trade", args: { mint: MOON, side: "sell", percent }, isError: false, answer: JSON.stringify({ api: { paper: true, quoteAsset: "sol", ...(outRaw ? { expectedOutRaw: outRaw } : {}) } }) })
-    // Two buys of 0.01 SOL each, then half sold for 0.015 SOL.
-    const l = log(paperBuy("momentum", MOON, 2), paperBuy("momentum", MOON, 2), sell(50, "15000000"))
-    const [p] = l.paperBooks().momentum!
-    expect(p!.cost!.sol).toBeCloseTo(0.01, 12)
-    expect(p!.realized!.sol).toBeCloseTo(0.005, 12)
-    expect(p!.realizedUnknown).toBeUndefined()
-    // A sell whose quote had no proceeds: what was realised isn't known, and says so.
-    const unknown = log(paperBuy("momentum", MOON, 2), sell(100))
-    expect(unknown.paperBooks().momentum![0]).toMatchObject({ tokens: 0, realizedUnknown: true })
-    // A position sold to nothing stays in the books P&L reads, not in the open ones.
-    expect(unknown.paper()).toEqual({})
-  })
-
-  test("a typed paper trade says it was yours", () => {
-    const typed = { ...paperBuy("momentum", MOON, 2), role: "view" }
-    expect(texts(log(typed))).toEqual(["paper buy MOON by you (as momentum): ≈2 MOON at the quoted price"])
-    // A wallet named on it isn't part of it: paper is the key's own book.
-    expect(texts(log({ ...typed, walletNamed: "embedded" }))).toEqual(["paper buy MOON by you (as momentum): ≈2 MOON at the quoted price (paper is the key's own book, not a wallet's)"])
-  })
-
-  test("a refused paper trade, or one whose answer can't be read, changes nothing", () => {
-    const l = log(row("paper.call", { mode: "paper", agent: "momentum", tool: "candle_trade", args: { mint: MOON, side: "buy" }, isError: false, answer: "not json" }))
-    expect(l.paper()).toEqual({})
-  })
-
-  test("a position sold to nothing leaves the book", () => {
-    const l = log(paperBuy("momentum", MOON, 2), row("paper.call", { mode: "paper", agent: "momentum", tool: "candle_trade", args: { mint: MOON, side: "sell", percent: 100 }, isError: false, answer: "{}" }))
-    expect(l.paper()).toEqual({})
   })
 })
 
@@ -279,8 +188,8 @@ describe("what the agent is told", () => {
     ])
     const note = sessionNote(trades, {})!
     expect(note).toContain("leave out swaps")
-    expect(note).toContain("· live · typed by the person, as momentum · filled SWAP 0.01 SOL (≈$1.00) → USDC")
-    expect(note).toContain("· live · asked for by swing · failed BUY")
+    expect(note).toContain("· typed by the person, as momentum · filled SWAP 0.01 SOL (≈$1.00) → USDC")
+    expect(note).toContain("· asked for by swing · failed BUY")
   })
 
   test("cards that ended without running, and refusals, with who proposed each", () => {
@@ -310,8 +219,8 @@ describe("what the agent is told", () => {
       ["harness", "resumed: buys allowed again"],
     ])
     const note = sessionNote(l.sessionTrades(), {})!
-    expect(note).toMatch(/- \d\d:\d\d:\d\d UTC · live · kill switch on: buys paused/)
-    expect(note).toMatch(/UTC · live · resumed: buys allowed again/)
+    expect(note).toMatch(/- \d\d:\d\d:\d\d UTC · kill switch on: buys paused/)
+    expect(note).toMatch(/UTC · resumed: buys allowed again/)
   })
 
   test("a card names the wallet that pays: a TEE wallet's label, or embedded; a post names none", () => {
@@ -336,26 +245,25 @@ describe("what the agent is told", () => {
     const l = log(...rows)
     expect(l.sessionTrades()).toHaveLength(60)
     expect(l.sessionLeftOut()).toBe(5)
-    const note = sessionNote(l.sessionTrades(), {}, { leftOut: l.sessionLeftOut(), wallets: "Your wallets (momentum): …" })!
+    const note = sessionNote(l.sessionTrades(), { leftOut: l.sessionLeftOut(), wallets: "Your wallets (momentum): …" })!
     expect(note.split("\n").slice(0, 3)).toEqual([
       "Your wallets (momentum): …",
       expect.stringMatching(/^What has gone through the Candle Harness lately/),
       "(5 older entries are left out. Say so if asked about them, rather than guessing.)",
     ])
-    expect(sessionNote([], {}, { wallets: "Your wallets (momentum): …" })).toBe("Your wallets (momentum): …")
+    expect(sessionNote([], { wallets: "Your wallets (momentum): …" })).toBe("Your wallets (momentum): …")
     // A date line where the UTC day changes.
     const days = sessionNote(
       [
-        { at: "2026-10-26T23:59:00.000Z", mode: "live", by: "you", text: "filled A" },
-        { at: "2026-10-27T00:01:00.000Z", mode: "live", by: "you", text: "filled B" },
+        { at: "2026-10-26T23:59:00.000Z", by: "you", text: "filled A" },
+        { at: "2026-10-27T00:01:00.000Z", by: "you", text: "filled B" },
       ],
-      {},
     )!
     expect(days.split("\n").slice(1)).toEqual([
       "2026-10-26, UTC:",
-      "- 23:59:00 UTC · live · typed by the person · filled A",
+      "- 23:59:00 UTC · typed by the person · filled A",
       "2026-10-27, UTC:",
-      "- 00:01:00 UTC · live · typed by the person · filled B",
+      "- 00:01:00 UTC · typed by the person · filled B",
     ])
   })
 
@@ -452,13 +360,13 @@ describe("Hacc in activity", () => {
       row("hacc.replay", { agent: "momentum", jobId: 189, status: "failed", error: "no data" }),
       row("hacc.replay", { agent: "momentum", jobId: 190, status: "done", verdict: "fail", trades: 9, pnlUsd: -39.7997042568, drawdownPct: 39.79970425676918 }),
     )
-    expect(texts(l).slice(0, 2)).toEqual(["Hacc stopped replay 188 at its 10-minute limit (hard timeout after 600s): a shorter window or a narrower entry may finish", "failed replay 189: no data"])
+    expect(texts(l).slice(0, 2)).toEqual(["Candle Intelligence stopped replay 188 at its 10-minute limit (hard timeout after 600s): a shorter window or a narrower entry may finish", "failed replay 189: no data"])
     // Hacc's figures, unrounded, read as Activity would say them.
     expect(texts(l)[2]).toBe("done replay 190 for momentum: fail, 9 trades, P&L -$39.80, drawdown 39.8%")
   })
   test("Hacc's statement timeout says what may finish (days timed out, hours finished)", () => {
     const l = log(row("hacc.replay", { agent: "momentum", jobId: 191, status: "failed", error: "canceling statement due to statement timeout" }))
-    expect(texts(l)).toEqual(["Hacc timed out replay 191 (canceling statement due to statement timeout): a few hours may finish where days didn't"])
+    expect(texts(l)).toEqual(["Candle Intelligence timed out replay 191 (canceling statement due to statement timeout): a few hours may finish where days didn't"])
   })
 })
 
@@ -469,11 +377,10 @@ describe("picking an Activity line", () => {
       created("m1"),
       row("card.approved", { agent: "momentum", cardId: "m1" }),
       row("operation.succeeded", { agent: "momentum", opId: "op-m1" }),
-      paperBuy("momentum", PEPE, 5),
       created("m2", "momentum", { params: { mint: SOL, side: "buy", amount: "0.1" } }),
       row("kill.on", {}),
     )
-    expect(l.activity().map((e) => e.mint)).toEqual([MOON, MOON, MOON, PEPE, undefined, undefined])
+    expect(l.activity().map((e) => e.mint)).toEqual([MOON, MOON, MOON, undefined, undefined])
   })
 })
 
@@ -561,10 +468,6 @@ describe("a trigger's firing", () => {
     // A notice, and a stop, end the line in their own words.
     const n = log(row("trigger.fired", { agent: "momentum", name: "tape", fireId: "fire_c", words: "a confluence signal on MOON" }), row("trigger.notify", { agent: "momentum", name: "tape", fireId: "fire_c", words: "MOON is moving" }))
     expect(n.activity().filter((e) => !e.hidden).map((e) => e.firing?.said)).toEqual(["a confluence signal on MOON → notified: MOON is moving"])
-    // A paper trade makes no card: the line says it's paper's, so the agent pane shows it.
-    const p = log(row("trigger.fired", { mode: "paper", agent: "momentum", name: "stop", fireId: "fire_p", words: "MOON was $0.39, under $0.40" }), row("paper.call", { mode: "paper", agent: "momentum", role: "core", trigger: "stop", fireId: "fire_p", tool: "candle_swap", isError: false }))
-    expect(p.activity().filter((e) => !e.hidden).map((e) => [e.agent, e.firing?.paper])).toEqual([["momentum", true]])
-    expect(n.activity().find((e) => !e.hidden)?.firing?.paper).toBeUndefined()
     const stopped = log(row("trigger.fired", { agent: "momentum", name: "dip", fireId: "fire_d", words: "MOON was $0.39" }), row("trigger.ran", { agent: "momentum", name: "dip", fireId: "fire_d", outcome: "stopped", words: "over momentum's $1.00 a trade", sent: 0 }))
     expect(stopped.activity().filter((e) => !e.hidden).map((e) => [e.firing?.said, e.tone])).toEqual([["MOON was $0.39 → stopped: over momentum's $1.00 a trade", "bad"]])
   })
@@ -583,12 +486,11 @@ describe("a trigger's firing", () => {
     expect(l.activity().filter((e) => !e.hidden).map((e) => e.firing?.said ?? e.text).at(-1)).toBe("a new_ticker signal on DDDD → notified: New ticker · a new_ticker signal on DDDD")
   })
 
-  test("a trigger's refusal and paper trade name the trigger", () => {
+  test("a trigger's refusal names the trigger", () => {
     const l = log(
       row("card.refused", { agent: "momentum", role: "core", trigger: "dip", tool: "candle_trade", code: "OVER_TRADE_LIMIT", message: "over momentum's $1.00 a trade" }),
-      row("paper.call", { mode: "paper", agent: "momentum", role: "core", trigger: "dip", tool: "candle_swap", isError: false }),
     )
-    expect(texts(l)).toEqual([`refused trigger "dip"'s trade: over momentum's $1.00 a trade`, `paper candle_swap by trigger "dip" (as momentum)`])
+    expect(texts(l)).toEqual([`refused trigger "dip"'s trade: over momentum's $1.00 a trade`])
   })
 })
 
@@ -606,11 +508,11 @@ describe("a rules bot in Activity", () => {
   const syms = (mint: string) => ({ [MOON]: "MOON", [PEPE]: "PEPE", [BONK]: "BONK" })[mint]
   const at = (s: number) => ({ at: new Date(Date.UTC(2026, 10, 6, 9, 0, s)).toISOString() })
   /** An entry's rows: the decision, its card run without one, and its fill 4 s after it was sent. */
-  const entry = (bot: string, signal: number, mint: string, t: number, mode: "live" | "paper" = "live") => {
+  const entry = (bot: string, signal: number, mint: string, t: number) => {
     const id = `e${signal}`
     const origin = { bot, botAct: "entry", botSignal: signal }
     return [
-      { ...row("bot.entering", { agent: "momentum", name: bot, signalId: signal, mint, usd: 2, botMode: mode, words: `buys $2.00 of ${syms(mint)} on a confluence signal at 09:00` }), ...at(t) },
+      { ...row("bot.entering", { agent: "momentum", name: bot, signalId: signal, mint, usd: 2, botMode: "live", words: `buys $2.00 of ${syms(mint)} on a confluence signal at 09:00` }), ...at(t) },
       { ...created(id, "momentum", { role: "core", clientId: `core:bot:${bot}`, ...origin, params: { mint, side: "buy" }, title: `BUY $2.00 of ${syms(mint)}` }), ...at(t) },
       { ...row("card.approved", { agent: "momentum", cardId: id, opId: `op-${id}`, how: "inside-limits", ...origin }), ...at(t) },
       { ...row("operation.submitting", { agent: "momentum", cardId: id, opId: `op-${id}` }), ...at(t) },
@@ -718,16 +620,6 @@ describe("a rules bot in Activity", () => {
     expect(shown[0]![1]).toBe("bad")
     expect(shown[1]).toEqual(["sold MOON at its take profit in 3.0 s", "good"])
   })
-
-  test("a paper bot's fills say paper, so the agent pane shows them; the agent's record says which bot", () => {
-    const l = new TradeLog({ symbolOf: syms })
-    l.add({ ...row("bot.entering", { agent: "momentum", name: "conf", signalId: 1, mint: MOON, usd: 2, botMode: "paper", words: "buys $2.00 of MOON on a confluence signal at 09:00, on paper" }), ...at(0) })
-    l.add({ ...row("paper.call", { mode: "paper", agent: "momentum", role: "core", bot: "conf", botAct: "entry", botSignal: 1, tool: "candle_trade", args: { mint: MOON, side: "buy", amountUsd: 2 }, isError: false, answer: JSON.stringify({ api: { paper: true, side: "buy", mint: MOON, quoteAsset: "sol", amountRaw: "10000000", tokenAmount: 5 } }) }), ...at(1) })
-    const shown = shownOf(l)
-    expect(shown.map((e) => [e.agent, e.firing])).toEqual([["momentum", { name: "conf", said: "bought $2.00 of MOON on paper", bot: true, paper: true }]])
-    const note = sessionNote(l.sessionTrades(), {})!
-    expect(note).toContain('traded by the bot "conf", as momentum · paper buy MOON by the bot "conf" (as momentum)')
-  })
 })
 
 describe("a code bot in Activity", () => {
@@ -791,10 +683,10 @@ describe("a code bot in Activity", () => {
   test("a request the core refused before Candle traded it is said once, by its end: not again as the tool's refusal", () => {
     const l = new TradeLog({ symbolOf: syms })
     const origin = { bot: "grid", botAct: "entry", botKind: "code", botRequest: "r5" }
-    l.add({ ...row("bot.request", { kind: "code", agent: "momentum", name: "grid", request: "r5", side: "buy", mint: PEPE, usd: 1, botMode: "paper", words: "buys $1.00 of PEPE, on paper" }), ...at(0) })
+    l.add({ ...row("bot.request", { kind: "code", agent: "momentum", name: "grid", request: "r5", side: "buy", mint: PEPE, usd: 1, botMode: "live", words: "buys $1.00 of PEPE" }), ...at(0) })
     l.add({ ...row("tool.refused", { agent: "momentum", clientId: "core:bot:grid", role: "core", tool: "candle_trade", code: "TOKEN_UNKNOWN", message: "Candle doesn't know this token.", ...origin }), ...at(0) })
     l.add({ ...row("bot.request_ended", { kind: "code", agent: "momentum", name: "grid", request: "r5", side: "buy", mint: PEPE, outcome: "refused", code: "TOKEN_UNKNOWN", words: "PEPE: its buy was refused: Candle doesn't know this token" }), ...at(0) })
-    expect(shownOf(l).map((e) => [e.firing?.said ?? e.text, e.tone])).toEqual([["on paper · PEPE: its buy was refused: Candle doesn't know this token", "bad"]])
+    expect(shownOf(l).map((e) => [e.firing?.said ?? e.text, e.tone])).toEqual([["PEPE: its buy was refused: Candle doesn't know this token", "bad"]])
   })
 
   test("a buy that waited for your card says it filled once you approved it, on its own line", () => {

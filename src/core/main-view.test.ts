@@ -14,11 +14,10 @@ afterAll(() => cleanupHomes())
 const STEPS: [string, Record<string, unknown>][] = [
   ["cards.approve", { cardId: "c_none", cardHash: "x" }],
   ["cli.run", { argv: ["portfolio"] }],
-  ["mode.set", { mode: "live" }],
   ["resume", {}],
 ]
 
-test("approving, a typed candle command, the mode and resuming are the main view's; the kill switch is every view's", async () => {
+test("approving, a typed candle command and resuming are the main view's; the kill switch is every view's", async () => {
   const c = await startTestCore()
   cores.push(c)
   const main = await c.view()
@@ -30,11 +29,8 @@ test("approving, a typed candle command, the mode and resuming are the main view
   for (const other of [named, holder, doctor, sampler]) {
     for (const [method, params] of STEPS) expect([method, (await other.request(method, params)).error?.data?.code]).toEqual([method, "MAIN_VIEW_ONLY"])
   }
-  // Nothing they asked for happened: the mode is as it was.
-  expect(c.core.journal.rows().filter((r) => r.type === "mode.changed")).toEqual([])
   // The main view's own calls get past the check (a card that doesn't exist is the card's own refusal).
   expect((await main.request("cards.approve", { cardId: "c_none", cardHash: "x" })).error?.data?.code).not.toBe("MAIN_VIEW_ONLY")
-  expect((await main.request("mode.set", { mode: "paper" })).result).toMatchObject({ mode: "paper" })
   // A stop from a popped view goes through, and only the main view resumes.
   expect((await named.request("kill", {})).error).toBeUndefined()
   expect((await named.request("resume", {})).error?.data?.code).toBe("MAIN_VIEW_ONLY")

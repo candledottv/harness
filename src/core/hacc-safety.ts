@@ -92,11 +92,11 @@ export function haccSafety(body: unknown, at: number): HaccCheck | undefined {
   return { said, amber, unsaid, none: unsaid === READ.length, at }
 }
 
-/** The check in one line, as Hacc's: "Hacc: no honeypot, 0% buy and sell tax, LP locked 92%". */
+/** The check in one line: "Candle Intelligence: no honeypot, 0% buy and sell tax, LP locked 92%". */
 export function haccCheckWords(check: HaccCheck): string {
-  if (check.none) return "Hacc has no check for this token yet: not checked, not clean"
+  if (check.none) return "Candle Intelligence has no check for this token yet: not checked, not clean"
   const parts = [...check.amber, ...check.said]
-  const rest = check.unsaid > 0 ? ` (${check.unsaid} more not said by Hacc)` : ""
-  if (parts.length === 0) return `Hacc: nothing flagged in the ${READ.length - check.unsaid} it checked${rest}`
-  return `Hacc: ${parts.join(", ")}${rest}`
+  const rest = check.unsaid > 0 ? ` (${check.unsaid} more not said by Candle Intelligence)` : ""
+  if (parts.length === 0) return `Candle Intelligence: nothing flagged in the ${READ.length - check.unsaid} it checked${rest}`
+  return `Candle Intelligence: ${parts.join(", ")}${rest}`
 }

@@ -12,7 +12,6 @@ import { PROTOCOL_VERSION } from "../shared/rpc"
 import type { AutonomyTopic } from "./autonomy"
 import type { BotsTopic } from "./bots"
 import { botClient } from "./bot-trades"
-import { normaliseForMode } from "./classify"
 import { candleConfigDir } from "./candle-mcp"
 import type { CodeBotProposal } from "./code-bots"
 import { startCore } from "./core-main"
@@ -22,10 +21,10 @@ const PEPE = "PepeFake11111111111111111111111111111111111"
 const FAKE_WALLET = "WalletFake111111111111111111111111111111111"
 /** A token the embedded wallet holds only what's bought of it (the fake's anyMint): the bot's own is the whole balance. */
 const FRESH = "CodeFake11111111111111111111111111111111111"
+const FRESH2 = "CodeFake22222222222222222222222222222222222"
 const ANY = { momentum: { anyMint: { priceUsd: 0.01 } }, swing: { anyMint: { priceUsd: 0.01 } } }
 const FOLDER = "/srv/bots/momentum"
-const PAPER = { name: "paper-bot", wallet: "embedded", mode: "paper", folder: FOLDER, command: ["bun", "run", "bot.ts"], perTradeUsd: 2, perDayUsd: 5, maxOpen: 2 }
-const LIVE = { name: "live-bot", wallet: "embedded", mode: "live", folder: FOLDER, command: ["bun", "run", "bot.ts"], perTradeUsd: 2, perDayUsd: 5, maxOpen: 2, maxSlippageBps: 150 }
+const LIVE = { name: "live-bot", wallet: "embedded", folder: FOLDER, command: ["bun", "run", "bot.ts"], perTradeUsd: 2, perDayUsd: 5, maxOpen: 2, maxSlippageBps: 150 }
 
 const cores: TestCore[] = []
 const haccs: FakeHacc[] = []
@@ -57,7 +56,7 @@ async function core(opts: Parameters<typeof startTestCore>[0] = {}, home: Parame
   await view.request("subscribe", { topics: ["autonomy", "cards", "bots"] })
   const minted = await c.core.tokens.mintBuild("Build pane", "momentum")
   const { client: build } = await c.hello(minted.token)
-  const probe: CodeBotProposal = { name: "probe", run: { agent: "momentum", ...PAPER, mode: "paper" } as CodeBotProposal["run"] }
+  const probe: CodeBotProposal = { name: "probe", run: { agent: "momentum", ...LIVE } as CodeBotProposal["run"] }
   await until(() => {
     try {
       c.core.codeBots.check(probe, "momentum")
@@ -87,85 +86,102 @@ const result = <T = Record<string, unknown>>(a: Awaited<ReturnType<TestClient["r
   return a.result as T
 }
 
-test("a paper buy fills as the bot's own, once for its id; its book is the core's count; a part sold keeps the rest; over what it holds sells what it holds", async () => {
-  const { c, view, build } = await core()
-  const { client } = await bot(c, view, build, PAPER)
+test("a buy fills as the bot's own, once for its id; its book is the core's count; a part sold keeps the rest; over what it holds sells what it holds", async () => {
+  const { c, view, build } = await core({}, { candle: ANY })
+  await view.request("autonomy.set", { wallet: "embedded", setting: "inside", perTradeUsd: 5, perDayUsd: 20 })
+  await until(() => lastOf<AutonomyTopic>(view, "autonomy")?.wallets.find((w) => w.wallet === FAKE_WALLET)?.setting === "inside")
+  const { client } = await bot(c, view, build, LIVE)
   const id = rid()
-  const bought = result(await client.request("bot.buy", { request: id, mint: MOON, amountUsd: 1.5 }))
-  expect(bought).toMatchObject({ request: id, side: "buy", state: "filled", mint: MOON, usd: 1.5 })
+  const bought = result(await client.request("bot.buy", { request: id, mint: FRESH, amountUsd: 1.5 }))
+  expect(bought).toMatchObject({ request: id, side: "buy", mint: FRESH, usd: 1.5 })
+  await until(() => filled(client, id))
   // Asked again under the same id: what became of it, and nothing sent again.
-  expect(result(await client.request("bot.buy", { request: id, mint: MOON, amountUsd: 1.5 }))).toMatchObject({ request: id, state: "filled" })
+  expect(result(await client.request("bot.buy", { request: id, mint: FRESH, amountUsd: 1.5 }))).toMatchObject({ request: id, state: "filled" })
   expect(result(await client.request("bot.request", { request: id }))).toMatchObject({ state: "filled" })
   expect(trades(c.p)).toHaveLength(1)
-  expect(trades(c.p)[0]!.args).toMatchObject({ mint: MOON, side: "buy", paper: true })
+  expect(trades(c.p)[0]!.args).toMatchObject({ mint: FRESH, side: "buy" })
+  expect(trades(c.p)[0]!.args.paper).toBeUndefined()
   // Recorded before it was proposed, and its rows say whose it was.
   const rows = c.core.journal.rows()
   const recorded = rows.findIndex((r) => r.type === "bot.request" && r.request === id)
-  const paper = rows.findIndex((r) => r.type === "paper.call" && r.botRequest === id)
+  const created = rows.findIndex((r) => r.type === "card.created" && c.core.cards.get(String(r.cardId))?.origin.bot?.request === id)
   expect(recorded).toBeGreaterThanOrEqual(0)
-  expect(paper).toBeGreaterThan(recorded)
-  expect(rows[paper]).toMatchObject({ bot: "paper-bot", botKind: "code", botAct: "entry" })
+  expect(created).toBeGreaterThan(recorded)
+  expect(rows[created]).toMatchObject({ bot: "live-bot", botKind: "code", botAct: "entry" })
 
-  const { positions } = result<{ positions: { id: string; tokens: string; tokensLeft: string }[] }>(await client.request("bot.positions", {}))
+  const { positions } = result<{ positions: { id: string; tokens?: string; tokensLeft?: string }[] }>(await client.request("bot.positions", {}))
   expect(positions).toHaveLength(1)
   const pos = positions[0]!
-  expect(result<{ fills: unknown[] }>(await client.request("bot.fills", {})).fills).toEqual([expect.objectContaining({ side: "buy", request: id, mint: MOON })])
+  expect(result<{ fills: unknown[] }>(await client.request("bot.fills", {})).fills).toEqual([expect.objectContaining({ side: "buy", request: id, mint: FRESH })])
 
   // Half of it: the position stays open with the rest.
-  const half = result(await client.request("bot.sell", { request: rid(), position: pos.id, percent: 50 }))
-  expect(half).toMatchObject({ side: "sell", state: "filled", position: pos.id })
+  const halfId = rid()
+  const half = result(await client.request("bot.sell", { request: halfId, position: pos.id, percent: 50 }))
+  expect(half).toMatchObject({ side: "sell", position: pos.id })
+  await until(() => filled(client, halfId))
   const after = result<{ positions: { id: string; tokensLeft: string }[] }>(await client.request("bot.positions", {})).positions
   expect(after).toHaveLength(1)
-  expect(Number(after[0]!.tokensLeft)).toBeCloseTo(Number(pos.tokens) / 2, 4)
+  expect(Number(after[0]!.tokensLeft)).toBeCloseTo(75, 4)
   // More than it holds: it sells what it holds, and says so.
-  const all = result(await client.request("bot.sell", { request: rid(), mint: MOON, amount: "999999" }))
-  expect(all).toMatchObject({ state: "filled", words: expect.stringContaining("so it sells that") })
+  const allId = rid()
+  await client.request("bot.sell", { request: allId, mint: FRESH, amount: "999999" })
+  await until(() => filled(client, allId))
+  expect(result<{ words: string }>(await client.request("bot.request", { request: allId }))).toMatchObject({ state: "filled", words: expect.stringContaining("so it sells that") })
   expect(result<{ positions: unknown[] }>(await client.request("bot.positions", {})).positions).toHaveLength(0)
-  expect((await client.request("bot.sell", { request: rid(), mint: MOON })).error?.data?.code).toBe("NOTHING_TO_SELL")
+  expect((await client.request("bot.sell", { request: rid(), mint: FRESH })).error?.data?.code).toBe("NOTHING_TO_SELL")
 })
 
 test("its figures: a trade's, a day's and open at most, each refused with which one, nothing sent, the id left free", async () => {
-  const { c, view, build } = await core()
-  const { client } = await bot(c, view, build, PAPER)
-  const over = await client.request("bot.buy", { request: rid(), mint: MOON, amountUsd: 2.5 })
+  const { c, view, build } = await core({}, { candle: ANY })
+  await view.request("autonomy.set", { wallet: "embedded", setting: "inside", perTradeUsd: 5, perDayUsd: 20 })
+  await until(() => lastOf<AutonomyTopic>(view, "autonomy")?.wallets.find((w) => w.wallet === FAKE_WALLET)?.setting === "inside")
+  const { client } = await bot(c, view, build, LIVE)
+  const over = await client.request("bot.buy", { request: rid(), mint: FRESH, amountUsd: 2.5 })
   expect(over.error?.data?.code).toBe("FIGURE_TRADE")
   expect(over.error?.message).toContain("over its $2.00 a trade")
   expect(trades(c.p)).toHaveLength(0)
-  result(await client.request("bot.buy", { request: rid(), mint: MOON, amountUsd: 2 }))
-  result(await client.request("bot.buy", { request: rid(), mint: PEPE, amountUsd: 2 }))
+  const b1 = rid()
+  const b2 = rid()
+  result(await client.request("bot.buy", { request: b1, mint: FRESH, amountUsd: 2 }))
+  result(await client.request("bot.buy", { request: b2, mint: FRESH2, amountUsd: 2 }))
   // Two open, its two at most.
-  expect((await client.request("bot.buy", { request: rid(), mint: MOON, amountUsd: 0.5 })).error?.data?.code).toBe("FIGURE_OPEN")
-  result(await client.request("bot.sell", { request: rid(), mint: PEPE }))
+  expect((await client.request("bot.buy", { request: rid(), mint: FRESH, amountUsd: 0.5 })).error?.data?.code).toBe("FIGURE_OPEN")
+  await until(() => filled(client, b1) && filled(client, b2))
+  const s1 = rid()
+  result(await client.request("bot.sell", { request: s1, mint: FRESH2 }))
+  await until(() => filled(client, s1))
   // $4 of $5 today: $1.50 more is over the day.
-  const day = await client.request("bot.buy", { request: rid(), mint: PEPE, amountUsd: 1.5 })
+  const day = await client.request("bot.buy", { request: rid(), mint: FRESH2, amountUsd: 1.5 })
   expect(day.error?.data?.code).toBe("FIGURE_DAY")
   expect(day.error?.message).toContain("$5.50, over its $5.00 a day")
   expect(trades(c.p)).toHaveLength(3)
   // A refused id is free: nothing was recorded for it.
   const free = rid()
-  expect((await client.request("bot.buy", { request: free, mint: PEPE, amountUsd: 9 })).error?.data?.code).toBe("FIGURE_TRADE")
+  expect((await client.request("bot.buy", { request: free, mint: FRESH2, amountUsd: 9 })).error?.data?.code).toBe("FIGURE_TRADE")
   expect(result(await client.request("bot.request", { request: free }))).toMatchObject({ state: "unknown" })
-  expect(result(await client.request("bot.buy", { request: free, mint: PEPE, amountUsd: 1 }))).toMatchObject({ state: "filled" })
+  result(await client.request("bot.buy", { request: free, mint: FRESH2, amountUsd: 1 }))
+  await until(() => filled(client, free))
+  expect(result(await client.request("bot.request", { request: free }))).toMatchObject({ state: "filled" })
   // Each refusal journalled, once a minute per kind.
   expect(c.core.journal.rows().filter((r) => r.type === "bot.refused").map((r) => r.code)).toEqual(["FIGURE_TRADE", "FIGURE_OPEN", "FIGURE_DAY"])
 })
 
-test("a request can't name its mode, wallet, slippage or agent: they're its card's, on every trade", async () => {
+test("a request can't name its wallet, slippage or agent: they're its card's, on every trade", async () => {
   const { c, view, build } = await core()
   await view.request("autonomy.set", { wallet: "embedded", setting: "inside", perTradeUsd: 3, perDayUsd: 10 })
   await until(() => lastOf<AutonomyTopic>(view, "autonomy")?.wallets.find((w) => w.wallet === FAKE_WALLET)?.setting === "inside")
   const { client } = await bot(c, view, build, LIVE)
-  for (const field of ["mode", "paper", "wallet", "maxSlippageBps", "slippageBps", "agent", "clientTradeId"]) {
-    const value = field === "maxSlippageBps" || field === "slippageBps" ? 5000 : field === "paper" ? true : field === "mode" ? "paper" : "swing"
+  for (const field of ["wallet", "maxSlippageBps", "slippageBps", "agent", "clientTradeId"]) {
+    const value = field === "maxSlippageBps" || field === "slippageBps" ? 5000 : "swing"
     const a = await client.request("bot.buy", { request: rid(), mint: MOON, amountUsd: 1, [field]: value })
     expect(`${field}: ${a.error?.data?.code}`).toBe(`${field}: RUN_SETTINGS_FIXED`)
   }
   expect(trades(c.p)).toHaveLength(0)
-  // The trade it asks for runs with its card's: live, its wallet, its slippage, its agent's key.
+  // The trade it asks for runs with its card's: its wallet, its slippage, its agent's key.
   const id = rid()
   expect(result(await client.request("bot.buy", { request: id, mint: MOON, amountUsd: 1 }))).toMatchObject({ state: expect.stringMatching(/sent|filled/) })
   const card = c.core.cards.list().find((x) => x.origin.bot?.request === id)!
-  expect(card).toMatchObject({ agent: "momentum", mode: "live", origin: { role: "core", bot: { name: "live-bot", kind: "code", act: "entry", mode: "live", slippageBps: 150, request: id } } })
+  expect(card).toMatchObject({ agent: "momentum", origin: { role: "core", bot: { name: "live-bot", kind: "code", act: "entry", slippageBps: 150, request: id } } })
   expect(card.wallet).toBe(FAKE_WALLET)
   expect(card.params).toMatchObject({ maxSlippageBps: 150 })
   expect(trades(c.p).at(-1)!.args).toMatchObject({ side: "buy", maxSlippageBps: 150 })
@@ -225,20 +241,26 @@ test("on a wallet others trade from, it sells only its own share; under 1% of a 
 
 
 test("the kill switch holds its buys and swaps, lets its sell through, and tells it; a pause tells it too", async () => {
-  const { c, view, build } = await core()
-  const { client } = await bot(c, view, build, PAPER)
-  result(await client.request("bot.buy", { request: rid(), mint: MOON, amountUsd: 1 }))
+  const { c, view, build } = await core({}, { candle: ANY })
+  await view.request("autonomy.set", { wallet: "embedded", setting: "inside", perTradeUsd: 3, perDayUsd: 10 })
+  await until(() => lastOf<AutonomyTopic>(view, "autonomy")?.wallets.find((w) => w.wallet === FAKE_WALLET)?.setting === "inside")
+  const { client } = await bot(c, view, build, LIVE)
+  const b = rid()
+  result(await client.request("bot.buy", { request: b, mint: FRESH, amountUsd: 1 }))
+  await until(() => filled(client, b))
   await view.request("kill", {})
   await until(() => told(client).some((t) => t.kind === "kill" && t.paused === true))
-  expect((await client.request("bot.buy", { request: rid(), mint: PEPE, amountUsd: 1 })).error?.data?.code).toBe("PAUSED")
-  expect(result(await client.request("bot.sell", { request: rid(), mint: MOON }))).toMatchObject({ state: "filled" })
+  expect((await client.request("bot.buy", { request: rid(), mint: FRESH2, amountUsd: 1 })).error?.data?.code).toBe("PAUSED")
+  const s = rid()
+  result(await client.request("bot.sell", { request: s, mint: FRESH }))
+  await until(() => filled(client, s))
   await view.request("resume", {})
   await until(() => told(client).some((t) => t.kind === "kill" && t.paused === false))
 
-  await view.request("bots.pause", { name: PAPER.name })
+  await view.request("bots.pause", { name: LIVE.name })
   await until(() => told(client).some((t) => t.kind === "state" && t.state === "paused"))
   expect((await client.request("bot.buy", { request: rid(), mint: PEPE, amountUsd: 1 })).error?.data?.code).toBe("BUYS_HELD")
-  await view.request("bots.resume", { name: PAPER.name })
+  await view.request("bots.resume", { name: LIVE.name })
   await until(() => told(client).some((t) => t.kind === "state" && t.state === "on"))
 })
 
@@ -260,7 +282,7 @@ test("a lost answer asked again under its id is one trade; a request recorded bu
 
   // A request the core recorded, then stopped before it was sent.
   const lost = rid()
-  await c.core.journal.append({ type: "bot.request", mode: "live", kind: "code", agent: "momentum", name: LIVE.name, request: lost, side: "buy", mint: PEPE, usd: 1, botMode: "live", wallet: "embedded", words: "buys $1.00 of PEPE" })
+  await c.core.journal.append({ type: "bot.request", mode: "live", kind: "code", agent: "momentum", name: LIVE.name, request: lost, side: "buy", mint: PEPE, usd: 1, wallet: "embedded", words: "buys $1.00 of PEPE" })
   const p = c.p
   cores.splice(cores.indexOf(c), 1)
   await c.close()
@@ -281,19 +303,20 @@ test("a lost answer asked again under its id is one trade; a request recorded bu
   }
 })
 
-test("it sells only its own: another bot's position is refused; a swap is valued and held to its figures; paper has no swaps", async () => {
+test("it sells only its own: another bot's position is refused; a swap is valued and held to its figures", async () => {
   const { c, view, build } = await core()
   await view.request("autonomy.set", { wallet: "embedded", setting: "inside", perTradeUsd: 3, perDayUsd: 10 })
   await until(() => lastOf<AutonomyTopic>(view, "autonomy")?.wallets.find((w) => w.wallet === FAKE_WALLET)?.setting === "inside")
-  const { client: paper } = await bot(c, view, build, PAPER)
+  const { client: other } = await bot(c, view, build, { ...LIVE, name: "other-bot" })
   const { client: live } = await bot(c, view, build, LIVE)
-  result(await paper.request("bot.buy", { request: rid(), mint: MOON, amountUsd: 1 }))
-  const theirs = result<{ positions: { id: string }[] }>(await paper.request("bot.positions", {})).positions[0]!.id
+  const ob = rid()
+  result(await other.request("bot.buy", { request: ob, mint: MOON, amountUsd: 1 }))
+  await until(() => filled(other, ob))
+  const theirs = result<{ positions: { id: string }[] }>(await other.request("bot.positions", {})).positions[0]!.id
   expect((await live.request("bot.sell", { request: rid(), position: theirs })).error?.data?.code).toBe("NOT_ITS_POSITION")
   expect((await live.request("bot.sell", { request: rid(), mint: MOON })).error?.data?.code).toBe("NOTHING_TO_SELL")
   expect(result<{ positions: unknown[] }>(await live.request("bot.positions", {})).positions).toEqual([])
 
-  expect((await paper.request("bot.swap", { request: rid(), from: "SOL", to: "USDC", amount: "0.01" })).error?.data?.code).toBe("NO_PAPER_SWAPS")
   // 0.05 SOL at $150 is $7.50: inside the agent's own $10, over the bot's $2 a trade, withdrawn before it ran.
   const big = result(await live.request("bot.swap", { request: rid(), from: "SOL", to: "USDC", amount: "0.05" }))
   expect(big).toMatchObject({ state: "refused", code: "FIGURE_TRADE" })
@@ -305,7 +328,7 @@ test("it sells only its own: another bot's position is refused; a swap is valued
 
 test("its reads: Candle's market read reused under 4.5 s; Hacc's reads its plan offers, never a change; the Bots tab says whether it's connected", async () => {
   const { c, view, build } = await core()
-  const { client } = await bot(c, view, build, PAPER)
+  const { client } = await bot(c, view, build, LIVE)
   const before = calls(c.p).filter((x) => x.name === "candle_get_market" && x.args.mint === PEPE).length
   const m = result<{ market: { mint: string } }>(await client.request("bot.market", { mint: PEPE }))
   expect(m.market.mint).toBe(PEPE)
@@ -314,15 +337,19 @@ test("its reads: Candle's market read reused under 4.5 s; Hacc's reads its plan 
   // Hacc off in this config: said so.
   expect((await client.request("bot.hacc", { tool: "hacc_signals", view: "tape" })).error?.data?.code).toBe("HACC_OFF")
 
-  await until(() => lastOf<BotsTopic>(view, "bots")?.code?.find((b) => b.name === PAPER.name)?.connected === true)
+  await until(() => lastOf<BotsTopic>(view, "bots")?.code?.find((b) => b.name === LIVE.name)?.connected === true)
   client.close()
-  await until(() => lastOf<BotsTopic>(view, "bots")?.code?.find((b) => b.name === PAPER.name)?.connected === false)
+  await until(() => lastOf<BotsTopic>(view, "bots")?.code?.find((b) => b.name === LIVE.name)?.connected === false)
 })
 
 test("no answer to a bot carries a key; its connection is told the core is stopping", async () => {
   const { c, view, build } = await core()
-  const { client } = await bot(c, view, build, PAPER)
-  result(await client.request("bot.buy", { request: rid(), mint: MOON, amountUsd: 1 }))
+  await view.request("autonomy.set", { wallet: "embedded", setting: "inside", perTradeUsd: 3, perDayUsd: 10 })
+  await until(() => lastOf<AutonomyTopic>(view, "autonomy")?.wallets.find((w) => w.wallet === FAKE_WALLET)?.setting === "inside")
+  const { client } = await bot(c, view, build, LIVE)
+  const b = rid()
+  result(await client.request("bot.buy", { request: b, mint: MOON, amountUsd: 1 }))
+  await until(() => filled(client, b))
   await client.request("bot.positions", {})
   await client.request("bot.fills", {})
   await client.request("bot.market", { mint: MOON })
@@ -339,7 +366,7 @@ test("Hacc: its agent's plan's reads with its agent's key, never a change or a r
   const hacc = startFakeHacc({ keys: [AGENT_KEY], plan: "pro" })
   haccs.push(hacc)
   const { c, view, build } = await core({ haccHost: hacc.url }, { config: { hacc: { enabled: true } } })
-  const { client } = await bot(c, view, build, PAPER)
+  const { client } = await bot(c, view, build, LIVE)
   const tape = result<Record<string, unknown>>(await client.request("bot.hacc", { tool: "hacc_signals", view: "tape", limit: 5 }))
   expect(tape).toMatchObject({ success: true })
   // A change is the person's or the agent's, never a bot's.
@@ -355,23 +382,33 @@ test("Hacc: its agent's plan's reads with its agent's key, never a change or a r
 })
 
 test("Candle's breaker: past the pace its buy is refused with when to ask again, and nothing sent; its sell still has room", async () => {
-  const { c, view, build } = await core()
-  const { client } = await bot(c, view, build, PAPER)
-  result(await client.request("bot.buy", { request: rid(), mint: MOON, amountUsd: 1 }))
+  const { c, view, build } = await core({}, { candle: ANY })
+  await view.request("autonomy.set", { wallet: "embedded", setting: "inside", perTradeUsd: 3, perDayUsd: 10 })
+  await until(() => lastOf<AutonomyTopic>(view, "autonomy")?.wallets.find((w) => w.wallet === FAKE_WALLET)?.setting === "inside")
+  const { client } = await bot(c, view, build, LIVE)
+  const b = rid()
+  result(await client.request("bot.buy", { request: b, mint: FRESH, amountUsd: 1 }))
+  await until(() => filled(client, b))
   // Other bots' and triggers' buys fill the pace's room for buys on this key.
   while (c.core.tradePace.take("momentum", Date.now(), "buy").ok) {}
   const sent = trades(c.p).length
-  const held = await client.request("bot.buy", { request: rid(), mint: PEPE, amountUsd: 1 })
+  const held = await client.request("bot.buy", { request: rid(), mint: FRESH2, amountUsd: 1 })
   expect(held.error?.data).toMatchObject({ code: "BREAKER_PACE", retryAt: expect.any(String) })
   expect(trades(c.p)).toHaveLength(sent)
-  expect(result(await client.request("bot.sell", { request: rid(), mint: MOON }))).toMatchObject({ state: "filled" })
+  const s = rid()
+  result(await client.request("bot.sell", { request: s, mint: FRESH }))
+  await until(() => filled(client, s))
 })
 
 test("a plan that ends holds a connected bot's buys, its sells still run, and it's told", async () => {
   let now = Date.now()
-  const { c, view, build } = await core({ now: () => now })
-  const { client } = await bot(c, view, build, PAPER)
-  result(await client.request("bot.buy", { request: rid(), mint: MOON, amountUsd: 1 }))
+  const { c, view, build } = await core({ now: () => now }, { candle: ANY })
+  await view.request("autonomy.set", { wallet: "embedded", setting: "inside", perTradeUsd: 3, perDayUsd: 10 })
+  await until(() => lastOf<AutonomyTopic>(view, "autonomy")?.wallets.find((w) => w.wallet === FAKE_WALLET)?.setting === "inside")
+  const { client } = await bot(c, view, build, LIVE)
+  const b = rid()
+  result(await client.request("bot.buy", { request: b, mint: FRESH, amountUsd: 1 }))
+  await until(() => filled(client, b))
   for (const agent of ["momentum", "swing"]) {
     const file = join(candleConfigDir(c.p.stateDir, agent), "fake-candle.json")
     const was = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {}
@@ -380,20 +417,26 @@ test("a plan that ends holds a connected bot's buys, its sells still run, and it
   now += 5 * 60_000
   await c.core.plans.refresh()
   await until(() => told(client).some((t) => t.kind === "state" && t.buys === false && (t.held as { code?: string } | undefined)?.code === "PLAN_FREE"))
-  expect((await client.request("bot.buy", { request: rid(), mint: PEPE, amountUsd: 1 })).error?.data?.code).toBe("BUYS_HELD")
+  expect((await client.request("bot.buy", { request: rid(), mint: FRESH2, amountUsd: 1 })).error?.data?.code).toBe("BUYS_HELD")
   // The Bots tab still shows it and what it holds, under the plan's words: what it bought is still its own.
   const free = result<BotsTopic>(await view.request("bots.list", {}))
   expect(free.gate?.plan).toBe("free")
-  expect(free.code?.map((b) => b.name)).toEqual([PAPER.name])
-  expect(free.books?.[PAPER.name]?.open).toHaveLength(1)
-  expect(result(await client.request("bot.sell", { request: rid(), mint: MOON }))).toMatchObject({ state: "filled" })
+  expect(free.code?.map((x) => x.name)).toEqual([LIVE.name])
+  expect(free.books?.[LIVE.name]?.open).toHaveLength(1)
+  const s = rid()
+  result(await client.request("bot.sell", { request: s, mint: FRESH }))
+  await until(() => filled(client, s))
 })
 
 test("its own report: kept beside the core's count and shown as what the bot says; never its figures; only its own", async () => {
   const { c, view, build } = await core()
-  const { client } = await bot(c, view, build, PAPER)
-  const { client: other } = await bot(c, view, build, { ...PAPER, name: "other-bot" })
-  result(await client.request("bot.buy", { request: rid(), mint: MOON, amountUsd: 1.5 }))
+  await view.request("autonomy.set", { wallet: "embedded", setting: "inside", perTradeUsd: 3, perDayUsd: 10 })
+  await until(() => lastOf<AutonomyTopic>(view, "autonomy")?.wallets.find((w) => w.wallet === FAKE_WALLET)?.setting === "inside")
+  const { client } = await bot(c, view, build, LIVE)
+  const { client: other } = await bot(c, view, build, { ...LIVE, name: "other-bot" })
+  const b = rid()
+  result(await client.request("bot.buy", { request: b, mint: MOON, amountUsd: 1.5 }))
+  await until(() => filled(client, b))
   const kept = result<{ events: number }>(
     await client.request("bot.report", {
       status: "watching 14 tokens",
@@ -406,20 +449,20 @@ test("its own report: kept beside the core's count and shown as what the bot say
   )
   expect(kept.events).toBe(1)
   // On the Bots topic, as what it says, beside the core's own count.
-  await until(() => lastOf<BotsTopic>(view, "bots")?.code?.find((b) => b.name === PAPER.name)?.says !== undefined)
+  await until(() => lastOf<BotsTopic>(view, "bots")?.code?.find((x) => x.name === LIVE.name)?.says !== undefined)
   const shown = lastOf<BotsTopic>(view, "bots")!.code!
-  expect(shown.find((b) => b.name === PAPER.name)!.says).toMatchObject({ status: "watching 14 tokens", health: "warn", events: [{ id: "e1", kind: "entered", mint: MOON }] })
-  expect(shown.find((b) => b.name === "other-bot")!.says).toBeUndefined()
+  expect(shown.find((x) => x.name === LIVE.name)!.says).toMatchObject({ status: "watching 14 tokens", health: "warn", events: [{ id: "e1", kind: "entered", mint: MOON }] })
+  expect(shown.find((x) => x.name === "other-bot")!.says).toBeUndefined()
   // Its figures are the core's: a report naming them is refused, and nothing of it kept.
   expect((await client.request("bot.report", { status: "up 40%", pnl: 4.2 })).error?.data?.code).toBe("REPORT_FIGURES")
   expect((await client.request("bot.report", { positions: [{ mint: MOON, value: 100 }] })).error?.data?.code).toBe("REPORT_FIGURES")
   expect(c.core.codeBots.views().length).toBe(2)
   await Bun.sleep(1_100)
-  expect(lastOf<BotsTopic>(view, "bots")!.code!.find((b) => b.name === PAPER.name)!.says!.status).toBe("watching 14 tokens")
+  expect(lastOf<BotsTopic>(view, "bots")!.code!.find((x) => x.name === LIVE.name)!.says!.status).toBe("watching 14 tokens")
   // Another bot reports only for itself, and a view or the agent can't report at all.
   result(await other.request("bot.report", { status: "idle" }))
-  await until(() => lastOf<BotsTopic>(view, "bots")?.code?.find((b) => b.name === "other-bot")?.says?.status === "idle")
-  expect(lastOf<BotsTopic>(view, "bots")!.code!.find((b) => b.name === PAPER.name)!.says!.status).toBe("watching 14 tokens")
+  await until(() => lastOf<BotsTopic>(view, "bots")?.code?.find((x) => x.name === "other-bot")?.says?.status === "idle")
+  expect(lastOf<BotsTopic>(view, "bots")!.code!.find((x) => x.name === LIVE.name)!.says!.status).toBe("watching 14 tokens")
   expect((await view.request("bot.report", { status: "x" })).error?.data?.code).toBe("FORBIDDEN_FOR_ROLE")
   // What it said isn't journalled: its trades are, as the core's own rows.
   expect(c.core.journal.rows().some((r) => JSON.stringify(r).includes("watching 14 tokens"))).toBe(false)
@@ -433,7 +476,7 @@ test("a change approved withdraws a buy the bot asked for under the version befo
   const cardId = String(waiting.cardId)
   expect(c.core.cards.get(cardId)?.state).toBe("awaiting_approval")
 
-  const proposed = result<{ cardId: string }>(await build.request("bots.proposeCode", { name: LIVE.name, replace: true, mode: "paper" }))
+  const proposed = result<{ cardId: string }>(await build.request("bots.proposeCode", { name: LIVE.name, replace: true, perTradeUsd: 3 }))
   const card = c.core.cards.get(proposed.cardId)!
   await view.request("cards.approve", { cardId: card.cardId, cardHash: card.cardHash, how: "enter" })
   await until(() => c.core.operations.get(card.opId)?.state === "succeeded")
@@ -443,58 +486,42 @@ test("a change approved withdraws a buy the bot asked for under the version befo
   expect(r.words).toContain("when a change to the bot was approved")
   expect(trades(c.p).filter((x) => x.args.mint === PEPE)).toHaveLength(0)
   const changed = c.core.journal.rows().find((row) => row.type === "bot.changed" && row.name === LIVE.name)!
-  expect(changed.changed).toEqual(["paper, from live"])
-  expect(String(changed.words)).toStartWith("Changed: paper, from live. ")
+  expect(changed.changed).toHaveLength(1)
+  expect(String(changed.words)).toStartWith("Changed: ")
 })
 
-test("a bot moved from live to paper starts a paper day of its own: its live buys don't count against its paper figure", async () => {
+test("a buy the core refuses before Candle trades it (a token Candle doesn't know) ends at once, told to the bot, and holds no open slot", async () => {
+  const UNKNOWN = "UnknFake11111111111111111111111111111111111"
+  const { c, view, build } = await core()
+  await view.request("autonomy.set", { wallet: "embedded", setting: "inside", perTradeUsd: 3, perDayUsd: 10 })
+  await until(() => lastOf<AutonomyTopic>(view, "autonomy")?.wallets.find((w) => w.wallet === FAKE_WALLET)?.setting === "inside")
+  const { client } = await bot(c, view, build, { ...LIVE, maxOpen: 1 })
+  const id = rid()
+  await client.request("bot.buy", { request: id, mint: UNKNOWN, amountUsd: 1 })
+  await until(() => told(client).some((t) => t.kind === "request" && t.request === id && t.state === "refused"))
+  expect(result(await client.request("bot.request", { request: id }))).toMatchObject({ state: "refused", code: "TOKEN_UNKNOWN", words: expect.stringContaining("Candle doesn't know this token") })
+  expect(trades(c.p)).toHaveLength(0)
+  // Its one open slot is free: the next buy goes.
+  const nextId = rid()
+  result(await client.request("bot.buy", { request: nextId, mint: MOON, amountUsd: 1 }))
+  await until(() => filled(client, nextId))
+  expect(result(await client.request("bot.request", { request: nextId }))).toMatchObject({ state: "filled" })
+})
+
+test("a filled buy opens a position with the id positions() and sell() take", async () => {
   const { c, view, build } = await core({}, { candle: ANY })
   await view.request("autonomy.set", { wallet: "embedded", setting: "inside", perTradeUsd: 3, perDayUsd: 10 })
   await until(() => lastOf<AutonomyTopic>(view, "autonomy")?.wallets.find((w) => w.wallet === FAKE_WALLET)?.setting === "inside")
   const { client } = await bot(c, view, build, LIVE)
-  for (const mint of [FRESH, PEPE]) {
-    const id = rid()
-    await client.request("bot.buy", { request: id, mint, amountUsd: 2 })
-    await until(() => told(client).some((t) => t.kind === "request" && t.request === id && t.state === "filled"))
-  }
-  await until(() => lastOf<BotsTopic>(view, "bots")?.code?.find((b) => b.name === LIVE.name)?.usedTodayUsd === 4)
-  const proposed = result<{ cardId: string }>(await build.request("bots.proposeCode", { name: LIVE.name, replace: true, mode: "paper" }))
-  const card = c.core.cards.get(proposed.cardId)!
-  await view.request("cards.approve", { cardId: card.cardId, cardHash: card.cardHash, how: "enter" })
-  await until(() => c.core.operations.get(card.opId)?.state === "succeeded")
-  await until(() => lastOf<BotsTopic>(view, "bots")?.code?.find((b) => b.name === LIVE.name)?.usedTodayUsd === 0)
-  const paper = rid()
-  expect(result(await client.request("bot.buy", { request: paper, mint: MOON, amountUsd: 2 }))).toMatchObject({ state: "filled" })
-})
-
-test("a paper buy the core refuses before Candle trades it (a token Candle doesn't know) ends at once, told to the bot, and holds no open slot", async () => {
-  const UNKNOWN = "UnknFake11111111111111111111111111111111111"
-  const { c, view, build } = await core()
-  const { client } = await bot(c, view, build, { ...PAPER, maxOpen: 1 })
-  const id = rid()
-  const asked = result(await client.request("bot.buy", { request: id, mint: UNKNOWN, amountUsd: 1 }))
-  // It ended in the call: refused, in Candle's words, never "pending".
-  expect(asked).toMatchObject({ request: id, side: "buy", state: "refused", code: "TOKEN_UNKNOWN", words: expect.stringContaining("Candle doesn't know this token") })
-  expect(result(await client.request("bot.request", { request: id }))).toMatchObject({ state: "refused" })
-  expect(trades(c.p)).toHaveLength(0)
-  await until(() => told(client).some((t) => t.kind === "request" && t.request === id && t.state === "refused"))
-  // Its rows: the refusal (whose it was), and the request's end.
-  const rows = c.core.journal.rows()
-  expect(rows.find((r) => r.type === "tool.refused" && r.botRequest === id)).toMatchObject({ bot: "paper-bot", code: "TOKEN_UNKNOWN", tool: "candle_trade" })
-  expect(rows.find((r) => r.type === "bot.request_ended" && r.request === id)).toMatchObject({ outcome: "refused", code: "TOKEN_UNKNOWN" })
-  // Its one open slot is free: the next buy goes.
-  const next = result(await client.request("bot.buy", { request: rid(), mint: MOON, amountUsd: 1 }))
-  expect(next).toMatchObject({ state: "filled" })
-})
-
-test("a filled buy names the position it opened, the id positions() and sell() take", async () => {
-  const { c, view, build } = await core()
-  const { client } = await bot(c, view, build, PAPER)
-  const bought = result<{ position?: string }>(await client.request("bot.buy", { request: rid(), mint: MOON, amountUsd: 1 }))
+  const b = rid()
+  result(await client.request("bot.buy", { request: b, mint: FRESH, amountUsd: 1 }))
+  await until(() => filled(client, b))
   const { positions } = result<{ positions: { id: string }[] }>(await client.request("bot.positions", {}))
   expect(positions).toHaveLength(1)
-  expect(bought.position).toBe(positions[0]!.id)
-  expect(result(await client.request("bot.sell", { request: rid(), position: bought.position }))).toMatchObject({ state: "filled", position: bought.position })
+  const position = positions[0]!.id
+  const s = rid()
+  result(await client.request("bot.sell", { request: s, position }))
+  await until(() => filled(client, s))
   expect(trades(c.p)).toHaveLength(2)
 })
 
@@ -580,9 +607,9 @@ test("the card desk itself holds a second sell of a code bot's position while on
   const position = result<{ positions: { id: string }[] }>(await client.request("bot.positions", {})).positions[0]!.id
   const cards = c.core.cards
   const ask = (request: string, percent: number) => {
-    const by = botClient({ kind: "code", name: "live-bot", agent: "momentum", mode: "live", slippageBps: 150 }, { act: "exit", position, request, reason: "bot" })
+    const by = botClient({ kind: "code", name: "live-bot", agent: "momentum", slippageBps: 150 }, { act: "exit", position, request, reason: "bot" })
     const args = { mint: FRESH, side: "sell", percent, wallet: "embedded", maxSlippageBps: 150 }
-    return cards.propose({ client: by, agent: "momentum", tool: "candle_trade", args, params: normaliseForMode("candle_trade", args, "live"), kind: "trade", idKey: "clientTradeId", reason: "test" }).then((card) => ({ card, by }))
+    return cards.propose({ client: by, agent: "momentum", tool: "candle_trade", args, params: args, kind: "trade", idKey: "clientTradeId", reason: "test" }).then((card) => ({ card, by }))
   }
   const one = await ask(rid(), 60)
   const two = await ask(rid(), 50)

@@ -35,7 +35,7 @@ const DEFINITION = {
   exit: { take_profit_pct: 100, stop_loss_pct: 40, max_hold_hours: 24 },
   sizing: { usd_per_trade: 2, max_concurrent: 4 },
 }
-const proposal = (patch: Partial<BotProposal> = {}): BotProposal => ({ name: "confluence-small", definition: structuredClone(DEFINITION), run: { agent: "agent-a", wallet: "embedded", mode: "paper" }, ...patch })
+const proposal = (patch: Partial<BotProposal> = {}): BotProposal => ({ name: "confluence-small", definition: structuredClone(DEFINITION), run: { agent: "agent-a", wallet: "embedded" }, ...patch })
 
 interface World {
   dir: string
@@ -64,7 +64,6 @@ async function world(opts: { plan?: HaccPlan } = {}): Promise<World> {
     journal,
     agents: () => ["agent-a", "agent-b"],
     plan: (agent) => plan[agent],
-    mode: () => "live",
     now: () => clock.now,
     // As the payer answers: the embedded wallet pays on each chain; a TEE wallet only on its own. With no chain, the
     // first chain the wallet pays on.
@@ -107,7 +106,7 @@ describe("bots.toml", () => {
       sizing: { usd_per_trade: 2, max_concurrent: 4, base_usd: 2, max_usd: 6, rules: [{ when: { mcap_at_entry: { lt: 100_000 } }, mult: 2 }] },
     })
     if (!d.ok) throw new Error(d.message)
-    const bot: BotEntry = { name: "tickers 2", agent: "agent-a", wallet: TEE, mode: "live", state: "paused", maxSlippageBps: 300, definition: d.definition }
+    const bot: BotEntry = { name: "tickers 2", agent: "agent-a", wallet: TEE, state: "paused", maxSlippageBps: 300, definition: d.definition }
     const text = serializeBotsFile([bot])
     expect(text).toContain('[bots."tickers 2".definition.entry.filters]')
     expect(text).toContain("hours_et = [9, 17]")
@@ -118,13 +117,13 @@ describe("bots.toml", () => {
   test("a problem is named by its line, in Hacc's words for a definition, and that bot is left out", () => {
     const read = readDefinition(DEFINITION)
     if (!read.ok) throw new Error(read.message)
-    const good = serializeBotsFile([{ name: "a", agent: "agent-a", wallet: "embedded", mode: "paper", state: "on", definition: read.definition }])
+    const good = serializeBotsFile([{ name: "a", agent: "agent-a", wallet: "embedded", state: "on", definition: read.definition }])
     const bad = good.replace('pattern = "confluence"', 'pattern = "distribution"').replace('state = "on"', 'state = "on"\ncolour = "red"')
     const f = parseBotsFile(bad)
     expect(f.bots).toEqual([])
-    expect(f.problems[0]).toMatch(/^bots\.toml line \d+: "colour" isn't something a bot holds \(agent, wallet, mode, state, maxSlippageBps, definition\)$/)
+    expect(f.problems[0]).toMatch(/^bots\.toml line \d+: "colour" isn't something a bot holds \(agent, wallet, state, maxSlippageBps, definition\)$/)
     expect(f.problems[1]).toMatch(/^bots\.toml line \d+: "a" is left out: its definition doesn't read \(entry\.pattern: /)
-    expect(parseBotsFile("[bots.x]\nagent = 1\n").problems).toEqual(['bots.toml line 1: "x" is left out: agent names the agent it belongs to; wallet is "embedded" or the address of the wallet it pays from; mode is "paper" or "live"; state is "on", "paused" or "stopped"'])
+    expect(parseBotsFile("[bots.x]\nagent = 1\n").problems).toEqual(['bots.toml line 1: "x" is left out: agent names the agent it belongs to; wallet is "embedded" or the address of the wallet it pays from; state is "on", "paused" or "stopped"'])
     expect(parseBotsFile("bots = [").problems[0]).toStartWith("bots.toml isn't valid TOML")
   })
 
@@ -145,10 +144,10 @@ describe("made only by an approved card", () => {
     const w = await world()
     expect(await saved(w)).toEqual({ name: "confluence-small", replaced: false, version: 1 })
     const view = w.book.view().bots[0]!
-    expect(view).toMatchObject({ kind: "rules", name: "confluence-small", agent: "agent-a", wallet: "embedded", paysFrom: "embedded", mode: "paper", state: "on", entries: true, exits: true, version: 1, versions: 1 })
+    expect(view).toMatchObject({ kind: "rules", name: "confluence-small", agent: "agent-a", wallet: "embedded", paysFrom: "embedded", state: "on", entries: true, exits: true, version: 1, versions: 1 })
     expect(view.words).toBe("Buys $2 when several tracked wallets buy the same token, under $500K market cap and under 1 hour old. Sells at +100%, at -40%, or after 24 hours. At most 4 at once.")
     const row = w.journal.rows().find((r) => r.type === "bot.saved")!
-    expect(row).toMatchObject({ agent: "agent-a", name: "confluence-small", version: 1, by: "card", cardId: "card_1", run: { agent: "agent-a", wallet: "embedded", mode: "paper" } })
+    expect(row).toMatchObject({ agent: "agent-a", name: "confluence-small", version: 1, by: "card", cardId: "card_1", run: { agent: "agent-a", wallet: "embedded" } })
     expect(row.definition).toEqual(DEFINITION)
   })
 
@@ -167,12 +166,12 @@ describe("made only by an approved card", () => {
 
   test("checked whole: Hacc's own words, what can't run live, another agent's, a wallet it can't pay from, a TEE wallet by name", async () => {
     const w = await world()
-    expect(() => w.book.check(proposal({ definition: { ...DEFINITION, chain: "eth" } }), "agent-a")).toThrow("Hacc's lab wouldn't take this definition: chain:")
+    expect(() => w.book.check(proposal({ definition: { ...DEFINITION, chain: "eth" } }), "agent-a")).toThrow("Candle Intelligence wouldn't take this definition: chain:")
     expect(() => w.book.check(proposal({ definition: { ...DEFINITION, exit: { exit_on_signal: true } } }), "agent-a")).toThrow("This can be backtested, not run as a bot: exit.exit_on_signal:")
     expect(() => w.book.check(proposal(), "agent-b")).toThrow("agent-b can't make one for agent-a")
-    expect(refusalOf(() => w.book.check(proposal({ run: { agent: "agent-a", wallet: "NopeFake111111111111111111111111111111111111", mode: "live" } }), "agent-a"))).toBe("WALLET_CANT_PAY")
+    expect(refusalOf(() => w.book.check(proposal({ run: { agent: "agent-a", wallet: "NopeFake111111111111111111111111111111111111" } }), "agent-a"))).toBe("WALLET_CANT_PAY")
     expect(refusalOf(() => w.book.check(proposal({ name: '"quoted"' }), "agent-a"))).toBe("INVALID_BOT_NAME")
-    expect(w.book.check(proposal({ run: { agent: "agent-a", wallet: "tee-one", mode: "live" } }), "agent-a")).toMatchObject({ run: { wallet: TEE }, paysFrom: "tee-one" })
+    expect(w.book.check(proposal({ run: { agent: "agent-a", wallet: "tee-one" } }), "agent-a")).toMatchObject({ run: { wallet: TEE }, paysFrom: "tee-one" })
   })
 })
 
@@ -188,7 +187,7 @@ describe("a hand edit", () => {
     expect(w.book.keepingUp()).toHaveLength(1)
     expect(await refusal(w.book.narrow("confluence-small", { definition: DEFINITION }, { clientId: "v", how: "view" }))).toBe("CHANGED_OUTSIDE")
 
-    writeFileSync(w.file, `${text}\n${serializeBotsFile([{ ...w.book.entry("confluence-small")!, name: "sneaky", mode: "live" }]).split("\n").slice(4).join("\n")}`)
+    writeFileSync(w.file, `${text}\n${serializeBotsFile([{ ...w.book.entry("confluence-small")!, name: "sneaky" }]).split("\n").slice(4).join("\n")}`)
     expect(w.book.view().bots.find((b) => b.name === "sneaky")).toMatchObject({ entries: false, exits: false, held: { code: "NOT_APPROVED" } })
 
     writeFileSync(w.file, text.replace('state = "on"', 'state = "paused"'))
@@ -241,7 +240,7 @@ describe("what isn't a narrowing, though it reads like one", () => {
 
   test("a slippage bound: tightened as far as the route's default at once; under it refused for a card; under the floor refused outright", async () => {
     const w = await world()
-    const p = proposal({ run: { agent: "agent-a", wallet: "embedded", mode: "paper", maxSlippageBps: 300 } })
+    const p = proposal({ run: { agent: "agent-a", wallet: "embedded", maxSlippageBps: 300 } })
     await w.book.save(p, "agent-a", { hash: w.book.check(p, "agent-a").hash, cardId: "card_1" })
     const by = { clientId: "h", how: "agent" as const, agent: "agent-a" }
     expect((await w.book.narrow("confluence-small", { definition: DEFINITION, maxSlippageBps: 100 }, by)).narrowed).toEqual(["slippage 1%, from 3%"])
@@ -249,9 +248,9 @@ describe("what isn't a narrowing, though it reads like one", () => {
     // The person's own narrowing is held to the same: a bound that binds the exits is pressed on a card.
     expect(await refusal(w.book.narrow("confluence-small", { definition: DEFINITION, maxSlippageBps: 50 }, { clientId: "v", how: "view" }))).toBe("WIDER")
     for (const bps of [0, 9, 2.5, 10_001]) expect([bps, await refusal(w.book.narrow("confluence-small", { definition: DEFINITION, maxSlippageBps: bps }, by))]).toEqual([bps, "INVALID_SLIPPAGE"])
-    expect(refusalOf(() => w.book.check(proposal({ name: "zero", run: { agent: "agent-a", wallet: "embedded", mode: "paper", maxSlippageBps: 0 } }), "agent-a"))).toBe("INVALID_SLIPPAGE")
+    expect(refusalOf(() => w.book.check(proposal({ name: "zero", run: { agent: "agent-a", wallet: "embedded", maxSlippageBps: 0 } }), "agent-a"))).toBe("INVALID_SLIPPAGE")
     // On a card, a bound under the default is the person's to approve.
-    expect(w.book.check(proposal({ run: { agent: "agent-a", wallet: "embedded", mode: "paper", maxSlippageBps: 50 } }), "agent-a").run.maxSlippageBps).toBe(50)
+    expect(w.book.check(proposal({ run: { agent: "agent-a", wallet: "embedded", maxSlippageBps: 50 } }), "agent-a").run.maxSlippageBps).toBe(50)
     expect(w.book.entry("confluence-small")!.maxSlippageBps).toBe(100)
   })
 
@@ -338,7 +337,7 @@ describe("a restart", () => {
   test("from the state file, and from the journal alone: the same bots, versions, states and plan hold", async () => {
     const w = await world()
     await saved(w)
-    await saved(w, proposal({ name: "tee-bot", run: { agent: "agent-b", wallet: TEE, mode: "live", maxSlippageBps: 300 } }))
+    await saved(w, proposal({ name: "tee-bot", run: { agent: "agent-b", wallet: TEE, maxSlippageBps: 300 } }))
     await w.book.narrow("confluence-small", { definition: { ...DEFINITION, sizing: { usd_per_trade: 1, max_concurrent: 4 } } }, { clientId: "v", how: "view" })
     await w.book.pause("tee-bot", { clientId: "v", how: "view" })
     await w.book.stop("confluence-small", { clientId: "m", main: true })
@@ -366,7 +365,7 @@ describe("the Journal", () => {
     await w.book.remove("confluence-small", "leave", { clientId: "m", main: true })
     const page = await queryJournal({ kinds: ["bots"] }, { memory: () => w.journal.rows(), tail: w.journal.tail, path: w.journal.path, redactor: new Redactor(), symbolOf: () => undefined })
     expect(page.entries.map((e) => e.text).reverse()).toEqual([
-      'you approved agent-a\'s bot "confluence-small" (paper): Buys $2 when several tracked wallets buy the same token, under $500K market cap and under 1 hour old. Sells at +100%, at -40%, or after 24 hours. At most 4 at once.',
+      'you approved agent-a\'s bot "confluence-small": Buys $2 when several tracked wallets buy the same token, under $500K market cap and under 1 hour old. Sells at +100%, at -40%, or after 24 hours. At most 4 at once.',
       'agent-a narrowed the bot "confluence-small": a stop at -25%, from -40%',
       'agent-a paused the bot "confluence-small": no new entries, its exits still sell',
       'you stopped the bot "confluence-small": nothing trades, and its positions are left to you',
@@ -383,7 +382,7 @@ test("bots.toml changed in the same instant as its last read, keeping its size, 
   const path = join(dir, "bots.toml")
   const store = new BotsFileStore(path)
   const one = (perTradeUsd: number) =>
-    `[bots."quick"]\nkind = "code"\nagent = "a"\nwallet = "embedded"\nmode = "paper"\nstate = "on"\nfolder = "${dir}"\ncommand = ["bun", "run", "bot.ts"]\nperTradeUsd = ${perTradeUsd}\nperDayUsd = 10\nmaxOpen = 1\n`
+    `[bots."quick"]\nkind = "code"\nagent = "a"\nwallet = "embedded"\nstate = "on"\nfolder = "${dir}"\ncommand = ["bun", "run", "bot.ts"]\nperTradeUsd = ${perTradeUsd}\nperDayUsd = 10\nmaxOpen = 1\n`
   writeFileSync(path, one(2))
   const at = new Date()
   utimesSync(path, at, at)
@@ -401,7 +400,7 @@ describe("a rules bot on Hood", () => {
 
   test("its wallet is resolved on its definition's chain: a Hood bot pays from a Hood wallet, and is made", async () => {
     const w = await world()
-    const p = proposal({ definition: hood(), run: { agent: "agent-a", wallet: HOOD_TEE, mode: "live" } })
+    const p = proposal({ definition: hood(), run: { agent: "agent-a", wallet: HOOD_TEE } })
     const c = w.book.check(p, "agent-a")
     expect(c.run.wallet).toBe(HOOD_TEE)
     expect(c.paysFrom).toBe("tee-hood")
@@ -409,27 +408,27 @@ describe("a rules bot on Hood", () => {
     await w.book.save(p, "agent-a", { hash: c.hash, cardId: "card_1" })
     expect(w.book.view().bots[0]).toMatchObject({ name: "confluence-small", paysFrom: "tee-hood" })
     // The embedded wallet word pays on Hood too.
-    expect(w.book.check(proposal({ definition: hood(), run: { agent: "agent-a", wallet: "embedded", mode: "live" } }), "agent-a").run.wallet).toBe("embedded")
+    expect(w.book.check(proposal({ definition: hood(), run: { agent: "agent-a", wallet: "embedded" } }), "agent-a").run.wallet).toBe("embedded")
   })
 
   test("a wallet on the other chain is refused when the bot is made, either way, in the payer's words", async () => {
     const w = await world()
     let message = ""
     try {
-      w.book.check(proposal({ definition: hood(), run: { agent: "agent-a", wallet: TEE, mode: "live" } }), "agent-a")
+      w.book.check(proposal({ definition: hood(), run: { agent: "agent-a", wallet: TEE } }), "agent-a")
     } catch (e) {
       message = (e as Error).message
     }
     expect(message).toBe(`agent-a can't pay from ${TEE} on hood. Nothing was proposed.`)
-    expect(refusalOf(() => w.book.check(proposal({ run: { agent: "agent-a", wallet: HOOD_TEE, mode: "live" } }), "agent-a"))).toBe("WALLET_CANT_PAY")
+    expect(refusalOf(() => w.book.check(proposal({ run: { agent: "agent-a", wallet: HOOD_TEE } }), "agent-a"))).toBe("WALLET_CANT_PAY")
     expect(w.asked).toEqual(["hood", "solana"])
   })
 
   test("a bot on both chains takes a wallet that pays on either, asked with no chain", async () => {
     const w = await world()
     const any = { ...structuredClone(DEFINITION), chain: "any" }
-    expect(w.book.check(proposal({ definition: any, run: { agent: "agent-a", wallet: TEE, mode: "live" } }), "agent-a").paysFrom).toBe("tee-one")
-    expect(w.book.check(proposal({ definition: any, run: { agent: "agent-a", wallet: HOOD_TEE, mode: "live" } }), "agent-a").paysFrom).toBe("tee-hood")
+    expect(w.book.check(proposal({ definition: any, run: { agent: "agent-a", wallet: TEE } }), "agent-a").paysFrom).toBe("tee-one")
+    expect(w.book.check(proposal({ definition: any, run: { agent: "agent-a", wallet: HOOD_TEE } }), "agent-a").paysFrom).toBe("tee-hood")
     expect(w.asked).toEqual(["any", "any"])
   })
 })

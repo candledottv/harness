@@ -21,7 +21,7 @@ describe("wallet groups through a running core", () => {
   })
 
   async function setup(before?: (p: TestCore["p"]) => void) {
-    const t = await startTestCore({}, { keys: { momentum: prefixedKey("Momentum") }, candle: { momentum: { teeWallets: TEES } }, config: { mode: "live" }, ...(before ? { before } : {}) })
+    const t = await startTestCore({}, { keys: { momentum: prefixedKey("Momentum") }, candle: { momentum: { teeWallets: TEES } }, ...(before ? { before } : {}) })
     cores.push(t)
     const view = await t.view()
     const { client: harness } = await t.harness(view)
@@ -106,7 +106,7 @@ describe("wallet groups through a running core", () => {
 
   test("fifty wallets on two keys: grouped from a hand-written wallets.toml, each group's wallets on the topic", async () => {
     const tees = fiftyFakeTees("Momentum", "SwingKey")
-    const t = await startTestCore({}, { keys: { momentum: prefixedKey("Momentum"), swing: prefixedKey("SwingKey") }, candle: { momentum: { teeWallets: tees }, swing: { teeWallets: tees } }, config: { mode: "live" }, before: (p) => writeFileSync(p.walletsFile, fiftyToml(FAKE_WALLET)) })
+    const t = await startTestCore({}, { keys: { momentum: prefixedKey("Momentum"), swing: prefixedKey("SwingKey") }, candle: { momentum: { teeWallets: tees }, swing: { teeWallets: tees } }, before: (p) => writeFileSync(p.walletsFile, fiftyToml(FAKE_WALLET)) })
     cores.push(t)
     await until(() => t.core.wallets.teeOnKey("Momentum").length + t.core.wallets.teeOnKey("SwingKey").length === 49)
     // The names come with the portfolio, read once a view attaches.

@@ -48,7 +48,7 @@ const tempDir = (name: string) => {
 const status = (): AgentStatus => ({ readAt: 0, wallets: { solana: EMBEDDED }, embeddedWallet: "allowed", feeBps: 50, unreadable: [] })
 
 /** A card book with the CLI rows' deps: momentum pays from the embedded wallet or tee-one. */
-async function book(opts: { mode?: "paper" | "live"; dryRun?: (argv: string[]) => CliResult; staking?: Record<string, unknown>; empty?: Record<string, EmptyState> } = {}) {
+async function book(opts: { dryRun?: (argv: string[]) => CliResult; staking?: Record<string, unknown>; empty?: Record<string, EmptyState> } = {}) {
   const dir = tempDir("rows")
   const research = join(dir, "research", "momentum")
   mkdirSync(research, { recursive: true })
@@ -67,7 +67,6 @@ async function book(opts: { mode?: "paper" | "live"; dryRun?: (argv: string[]) =
     journal,
     account: "acct_fake",
     now: () => T0,
-    mode: () => opts.mode ?? "live",
     agents: () => ["momentum"],
     keyPrefix: () => "MomeAb3d",
     status: { get: () => status() },
@@ -124,7 +123,7 @@ describe("each row's argv and hash", () => {
     expect(card).toMatchObject({ kind: "stake", tool: "candle_cli", route: "cli", row: "stake add", wallet: TEE, params: { identity: "agent", agent: "momentum", json: true, row: "stake add" } })
     expect(card.display).toMatchObject({ title: "STAKE 10 CNDL · tee-one", preview: "pool wait 7 days to unstake later", paysFrom: `pays from tee-one (TEE · TeeF…1111)` })
     expect(card.display.resendNote).toContain("same --client-stake-id")
-    expect(card.cardHash).toBe(hashCard({ kind: "stake", tool: "candle_cli", params: card.params, opId: card.opId, account: "acct_fake", agent: "momentum", wallet: TEE, mode: "live", route: "cli" }))
+    expect(card.cardHash).toBe(hashCard({ kind: "stake", tool: "candle_cli", params: card.params, opId: card.opId, account: "acct_fake", agent: "momentum", wallet: TEE, route: "cli" }))
     // No --rpc-url: candle stake doesn't take one.
     expect(card.params.argv).not.toContain("--rpc-url")
   })
@@ -264,15 +263,7 @@ describe("image upload's path", () => {
   })
 })
 
-describe("paper, the kill switch and limits", () => {
-  test("paper mode refuses every row: no paper form", async () => {
-    const b = await book({ mode: "paper" })
-    writeFileSync(join(b.research, "logo.png"), PNG)
-    for (const [c, s, a] of [["stake", "add", ["1", "--wallet", "tee-one"]], ["image", "upload", ["logo.png"]], ["wallets", "close-empty", []]] as const) {
-      expect(await b.refusal(b.propose(c, s, [...a]))).toStartWith("NO_PAPER_FORM")
-    }
-  })
-
+describe("the kill switch and limits", () => {
   test("the kill table: stake add, LP add, a launch and an upload stop; unstakes, finishes, LP removes and claims and close-empty are kept", () => {
     const stops = Object.fromEntries(CLI_ROWS.filter((r) => r.card).map((r) => [r.path, pausedStops({ kind: r.card!.kind, tool: "candle_cli", row: r.path })]))
     expect(stops).toEqual({
@@ -477,14 +468,6 @@ describe("through a running core and the fake candle CLI", () => {
     const sweep = await s.call({ command: "tee", subcommand: "sweep", args: [TEE] })
     expect(sweep.error).toMatchObject({ code: "ASK_FOR_IT_YOURSELF" })
     expect(s.rowRuns("lp").concat(s.rowRuns("launch"), s.rowRuns("wallets"), s.rowRuns("tee"))).toEqual([])
-  }, 30_000)
-
-  test("paper mode refuses the rows before anything runs", async () => {
-    const s = await setup()
-    await s.view.request("mode.set", { mode: "paper" })
-    expect((await s.call({ command: "stake", subcommand: "add", args: ["1", "--wallet", "tee-one"] })).error.code).toBe("NO_PAPER_FORM")
-    expect((await s.call({ command: "image", subcommand: "upload", args: ["logo.png"] })).error.code).toBe("NO_PAPER_FORM")
-    expect(s.rowRuns("stake").concat(s.rowRuns("image"))).toEqual([])
   }, 30_000)
 
   test("typed, candle stake add … --wallet is the same card, as the user's", async () => {

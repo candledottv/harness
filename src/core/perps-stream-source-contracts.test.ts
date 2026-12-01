@@ -191,5 +191,5 @@ test("the Candle Harness takes --hide on the perps rows it can run, and still re
     const r = resolveCall({ command: "perps", subcommand, args: [...args, "--hide"] }, ctx)
     expect(r.ok ? r.call.argv : []).toContain("--hide")
   }
-  for (const tool of ["candle_perps_open", "candle_perps_close", "candle_perps_modify"]) for (const mode of ["live", "paper"] as const) expect(classify(tool, { hide: true }, mode)).toMatchObject({ class: "refused", code: "NOT_YET_SUPPORTED" })
+  for (const tool of ["candle_perps_open", "candle_perps_close", "candle_perps_modify"]) expect(classify(tool, { hide: true })).toMatchObject({ class: "refused", code: "NOT_YET_SUPPORTED" })
 })

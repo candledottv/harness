@@ -32,9 +32,9 @@
 import { newKeyFix } from "../shared/fix-words"
 import { parseAliases } from "../shared/aliases"
 import { EMPTY_FILE, parseLayouts, tabShows } from "../view/layouts-file"
-import { fileStore } from "../view/layouts-store"
+import { fileStore, fileThemes } from "../core/workspace-store"
 import { CANDLE_DARK, TERMINAL } from "../view/theme"
-import { configTheme, fileThemes, loadTheme, startingTheme } from "../view/themes"
+import { configTheme, loadTheme, startingTheme } from "../view/themes"
 import { createReadStream, existsSync, lstatSync, readFileSync, statSync } from "node:fs"
 import { mkdir, mkdtemp, readFile } from "node:fs/promises"
 import { homedir } from "node:os"
@@ -67,9 +67,8 @@ import { PRESET_LABELS } from "../engine/preset"
 import { CANDLE_SKILLS, loadPersonSkills, SKILL_SOURCE, SKILL_TOOL_NAME, skillsFor } from "../engine/skills"
 import { SkillFolders } from "../core/skill-folders"
 import { EngineState } from "../core/engine-state"
-import { startingMode } from "../core/mode-state"
 import { CHECKED_CLAUDE_CODE, claudeParser, claudeVersion } from "../engine/claude"
-import { ENGINE_LABELS, type Engine, type EngineCheck, type EngineId, type EngineModel, newerMajor, newerMajorWords } from "../engine/engine"
+import { CODING_ENGINE_IDS, type CodingEngineId, ENGINE_LABELS, type Engine, type EngineCheck, type EngineId, type EngineModel, newerMajor, newerMajorWords } from "../engine/engine"
 import { gapsOf } from "../engine/gaps"
 import { recoverHomes, removeAll } from "../engine/home"
 import { buildEngines, selfCommand } from "../engine/registry"
@@ -196,9 +195,7 @@ export async function runDoctor(opts: DoctorOptions): Promise<Check[]> {
     const loaded = loadConfig(p)
     config = loaded.config
     const names = Object.keys(config.agents)
-    const start = startingMode(p.modeState, config.mode)
-    const why = start.from === "saved" ? "the mode last picked" : "config.toml's mode, as nothing's been picked yet"
-    add({ area: "config", state: "ok", text: `${p.configFile}: ${names.length} agent${names.length === 1 ? "" : "s"} (${names.join(", ")}); the core starts in ${start.mode} mode (${why})` })
+    add({ area: "config", state: "ok", text: `${p.configFile}: ${names.length} agent${names.length === 1 ? "" : "s"} (${names.join(", ")}); live trading enabled` })
     for (const warning of loaded.warnings) add({ area: "config", state: "warn", text: warning, fix: `Edit ${p.configFile}.` })
   } catch (error) {
     if (!(error instanceof ConfigError)) throw error
@@ -279,7 +276,7 @@ export async function runDoctor(opts: DoctorOptions): Promise<Check[]> {
 
   if (!online) {
     add({ area: "candle", state: "skip", text: "Candle wasn't asked about each key (--offline)", fix: "Run candle-harness doctor without --offline." })
-    if (config?.hacc.enabled) add({ area: "hacc", state: "skip", text: "Hacc wasn't asked about each key or the stream (--offline)" })
+    if (config?.hacc.enabled) add({ area: "hacc", state: "skip", text: "Candle Intelligence wasn't asked about each key or the stream (--offline)" })
     return handsOff()
   }
   if (!config || keys.size === 0) return handsOff()
@@ -490,7 +487,7 @@ function checkKeyFile(p: Paths, agent: string, add: (c: Check) => void): string 
     add({ area: "key", state: "ok", text: `${agent}: key ${key.slice(0, 10)}${prefix}…, private (0600)` })
   }
   if (key.startsWith("cndl_test_")) {
-    add({ area: "key", state: "warn", text: `${agent} has a test key: Candle refuses every trade from one, paper included (TEST_ENVIRONMENT_FORBIDDEN)`, fix: `Use a cndl_live_ key: ${addKey.charAt(0).toLowerCase()}${addKey.slice(1)}` })
+    add({ area: "key", state: "warn", text: `${agent} has a test key: Candle refuses every trade from one (TEST_ENVIRONMENT_FORBIDDEN)`, fix: `Use a cndl_live_ key: ${addKey.charAt(0).toLowerCase()}${addKey.slice(1)}` })
   }
   return key
 }
@@ -660,6 +657,9 @@ async function engineChecks(input: {
     }),
   )
   const out = rows.flat()
+  if (config.engine.default === "quant" || agents.some((agent) => choices.get(agent).engine === "quant")) {
+    out.push({ area: "engine", state: "ok", text: "Quant is ready (built-in runtime; zero external CLI setup needed)" })
+  }
   if (!online) out.push({ area: "engine", state: "skip", text: "the other engines' models and sign-ins weren't checked (--offline)" })
   for (const agent of agents) {
     const c = choices.get(agent)
@@ -1131,11 +1131,11 @@ function judgeStatus(outcome: ToolOutcome, ctx: { agent: string; prefix: string;
   // Candle doesn't always state it (a Free key's read didn't): then the plan's figure, as the Candle Harness keeps to it.
   const byPlan = status.tier ? PLAN_LIMITS[status.tier] : undefined
   const requests = status.rateLimitPerMin !== undefined ? `; Candle allows the key ${status.rateLimitPerMin} requests a minute` : byPlan !== undefined ? `; ${byPlan} requests a minute on ${planName}, which the Candle Harness keeps its reads inside (Candle's read doesn't state the key's own)` : ""
-  // A warning, not a failure: a key the Candle Harness makes starts denied by design, and reads and paper work.
+  // A warning, not a failure: a key the Candle Harness makes starts denied by design, and reads still work.
   if (status.embeddedWallet === "denied") {
     add(
       "warn",
-      "its key isn't allowed the account's embedded wallet, so its live cards from it are refused (reads and paper trades still work)",
+      "its key isn't allowed the account's embedded wallet, so live cards from it are refused (reads still work)",
       `Type it in the Candle Harness, as the owner: \`candle keys update ${ctx.prefix} --embedded-wallet allow\`. It opens the prompt pane, where you give your factor and type the prefix back.`,
     )
     // The plan, the key's limit and its requests a minute are the key's whatever its wallets.
@@ -1441,10 +1441,9 @@ export async function onboardingChecks(p: Paths, hasAgents: boolean): Promise<Ch
   const state = await new OnboardingStore({ file: p.onboarding, now: Date.now }).read()
   if (!state) return line("warn", `${p.onboarding} couldn't be read, so onboarding starts again from its welcome. Nothing it made is lost: the sign-in, vault, key and wallet are read back from where they live`, `Remove ${p.onboarding} if it was edited by hand.`)
   const day = (iso: string) => iso.slice(0, 16).replace("T", " ")
-  const route = state.straightIn ? "straight in" : `guided${state.vaultChoice === "later" ? ", the embedded wallet only for now" : state.vaultChoice === "now" ? ", with a vault" : ""}`
+  const route = state.explored ? "explore" : "connect"
   const agent = state.agent ? `, ${state.agent.name}${state.engine ? ` on ${ENGINE_LABELS[state.engine]}` : ""}` : ""
   if (state.finishedAt) return line("ok", `onboarding finished ${day(state.finishedAt)} UTC (${route}${agent}); \`candle-harness setup\` reopens it`)
-  // The furthest step gone past, from the person's own marks: what the other steps made is read back when it opens.
   const passed = ONBOARDING_STEPS.filter((s) => state.passed.includes(s))
   const last = passed.length ? `, past ${STEP_WORDS[passed.at(-1)!]}` : ""
   return line(
@@ -1455,17 +1454,7 @@ export async function onboardingChecks(p: Paths, hasAgents: boolean): Promise<Ch
 }
 
 const STEP_WORDS: Record<(typeof ONBOARDING_STEPS)[number], string> = {
-  welcome: "the welcome",
-  signIn: "the sign-in",
-  engine: "your agent",
-  vault: "the vault",
-  key: "the key",
-  wallet: "the wallet",
-  limits: "the limits",
-  approvals: "the approvals",
-  fund: "funding",
-  tour: "the tour",
-  start: "where to start",
+  connect: "connecting Candle",
 }
 
 /**
@@ -1619,7 +1608,7 @@ const PLAN_NAMES: Record<HaccPlan, string> = { free: "Free", pro: "Pro", max: "M
 async function haccChecks(input: { p: Paths; config: Config; keys: Map<string, string>; plans: Map<string, string | undefined>; now: () => number; host?: string }): Promise<Check[]> {
   const { p, config, keys } = input
   if (!config.hacc.enabled) {
-    return [{ area: "hacc", state: "skip", text: "Hacc's data is off in config ([hacc] enabled = false): no agent is offered Hacc's tools, and the token pane charts its own samples only", fix: "Set [hacc] enabled = true in config.toml to turn it on." }]
+    return [{ area: "hacc", state: "skip", text: "Candle Intelligence's data is off in config ([hacc] enabled = false): no agent is offered Candle Intelligence's tools, and the token pane charts its own samples only", fix: "Set [hacc] enabled = true in config.toml to turn it on." }]
   }
   const out: Check[] = []
   const host = input.host ?? HACC_HOST
@@ -1628,17 +1617,17 @@ async function haccChecks(input: { p: Paths; config: Config; keys: Map<string, s
   const rows = await Promise.all(
     [...keys].map(async ([agent, key]): Promise<Check> => {
       if (!key.startsWith("cndl_live_")) {
-        return { area: "hacc", state: "warn", text: `${agent} has a test key, which Hacc refuses: it gets no Hacc tools`, fix: `Use a cndl_live_ key: run \`candle-harness key add --agent ${agent}\` with one.` }
+        return { area: "hacc", state: "warn", text: `${agent} has a test key, which Candle Intelligence refuses: it gets no Candle Intelligence tools`, fix: `Use a cndl_live_ key: run \`candle-harness key add --agent ${agent}\` with one.` }
       }
       const answer = await client.get(agent, HACC_KEY_READ.route, HACC_KEY_READ.query, { timeoutMs: HACC_KEY_READ.timeoutMs })
       if (answer.kind === "refused") {
-        if (answer.code === "HACC_KEY_REFUSED") return { area: "hacc", state: "warn", text: `${answer.message} Its trades and Candle's reads still work; its Hacc tools are left out`, fix: newKey(agent) }
+        if (answer.code === "HACC_KEY_REFUSED") return { area: "hacc", state: "warn", text: `${answer.message} Its trades and Candle's reads still work; its Candle Intelligence tools are left out`, fix: newKey(agent) }
         // Past the key, and stopped by the plan (as on Free): nothing to fix, and running this again won't change it.
-        if (answer.code === "PLAN_REQUIRED") return { area: "hacc", state: "ok", text: `${agent}: Hacc takes its key, and this read of the tape needs a paid plan (${answer.message}); ${planWords(config, agent, input.plans.get(agent))}` }
-        return { area: "hacc", state: "warn", text: `${agent}: Hacc didn't answer a read of the tape: ${answer.message}`, fix: "Run candle-harness doctor again; the core asks Hacc afresh on every call." }
+        if (answer.code === "PLAN_REQUIRED") return { area: "hacc", state: "ok", text: `${agent}: Candle Intelligence takes its key, and this read of the tape needs a paid plan (${answer.message}); ${planWords(config, agent, input.plans.get(agent))}` }
+        return { area: "hacc", state: "warn", text: `${agent}: Candle Intelligence didn't answer a read of the tape: ${answer.message}`, fix: "Run candle-harness doctor again; the core asks Candle Intelligence afresh on every call." }
       }
       took.push(agent)
-      return { area: "hacc", state: "ok", text: `${agent}: Hacc takes its key (the tape answered in ${answer.ms} ms); ${planWords(config, agent, input.plans.get(agent))}` }
+      return { area: "hacc", state: "ok", text: `${agent}: Candle Intelligence takes its key (the tape answered in ${answer.ms} ms); ${planWords(config, agent, input.plans.get(agent))}` }
     }),
   )
   out.push(...rows)
@@ -1648,25 +1637,25 @@ async function haccChecks(input: { p: Paths; config: Config; keys: Map<string, s
     const unreached = researchUnreached(plan)
     out.push(
       unreached.length
-        ? { area: "hacc", state: "warn", text: `Research on ${PLAN_NAMES[plan]}: ${unreached.join("; ")}. Its panes say so, and the rest of Research works`, fix: "A higher plan on Hacc adds them." }
-        : { area: "hacc", state: "ok", text: `Research: the account's plan (${PLAN_NAMES[plan]}) reaches all of Hacc's reads its panes make` },
+        ? { area: "hacc", state: "warn", text: `Research on ${PLAN_NAMES[plan]}: ${unreached.join("; ")}. Its panes say so, and the rest of Research works`, fix: "A higher plan on Candle Intelligence adds them." }
+        : { area: "hacc", state: "ok", text: `Research: the account's plan (${PLAN_NAMES[plan]}) reaches all of Candle Intelligence's reads its panes make` },
     )
   }
   out.push(await streamCheck(p, took.length ? { agent: took[0]!, key: keys.get(took[0]!)!, host } : undefined))
   return out
 }
 
-/** The account's plan, and the Hacc tools it offers this agent, less any its config hides. */
+/** The account's plan, and the Candle Intelligence tools it offers this agent, less any its config hides. */
 function planWords(config: Config, agent: string, tier: string | undefined): string {
   const plan = tier === "free" || tier === "pro" || tier === "max" ? tier : undefined
-  if (!plan) return "the account's plan wasn't read, so the core offers Free's Hacc tools until it is"
+  if (!plan) return "the account's plan wasn't read, so the core offers Free's Candle Intelligence tools until it is"
   const tools = config.agents[agent]?.tools ?? DEFAULT_TOOLS
   const unreached = unreachedBy(plan)
   const offered = HACC_TOOLS.filter((t) => !unreached.includes(t.name) && toolAllowed(tools, t.name)).length
   const hidden = HACC_TOOLS.filter((t) => !toolAllowed(tools, t.name)).map((t) => t.name)
   const needs = unreached.length ? ` (${plan === "free" ? "Pro and Max add" : "Max adds"} ${unreached.join(", ")})` : ""
   const hides = hidden.length ? `, with ${hidden.join(", ")} hidden in config` : ""
-  return `the account is on ${PLAN_NAMES[plan]}, so it's offered ${offered} of Hacc's ${HACC_TOOLS.length} tools${needs}${hides}`
+  return `the account is on ${PLAN_NAMES[plan]}, so it's offered ${offered} of Candle Intelligence's ${HACC_TOOLS.length} tools${needs}${hides}`
 }
 
 /** The signal stream: the running core's, read from its `hacc` topic as a view, else Hacc's answer to an upgrade. */
@@ -1675,15 +1664,15 @@ export async function streamCheck(p: Paths, probe: { agent: string; key: string;
     const view = await coreHaccView(p).catch(() => undefined)
     if (view) return streamState(view)
   }
-  if (!probe) return { area: "hacc", state: "skip", text: "Hacc's stream wasn't tried: Hacc took no agent's key" }
+  if (!probe) return { area: "hacc", state: "skip", text: "Candle Intelligence's stream wasn't tried: Candle Intelligence took no agent's key" }
   const url = new URL("/v1/signals/stream", probe.host)
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:"
   const why = await probeUpgrade(url.toString(), probe.key)
-  if (why.status === 101) return { area: "hacc", state: "ok", text: `Hacc's stream opens with ${probe.agent}'s key; the core opens it while a view or an agent reads the tape` }
+  if (why.status === 101) return { area: "hacc", state: "ok", text: `Candle Intelligence's stream opens with ${probe.agent}'s key; the core opens it while a view or an agent reads the tape` }
   if (why.status === 429) {
-    return { area: "hacc", state: "warn", text: `Hacc's stream is full for ${probe.agent}'s key (Hacc: "${why.words}"): it allows 8 open at once, and the web app and other apps count`, fix: "Close the tape in Candle's web app or another app, or leave it: the core tries again every 30 s, and Hacc's reads still answer." }
+    return { area: "hacc", state: "warn", text: `Candle Intelligence's stream is full for ${probe.agent}'s key (Candle Intelligence: "${why.words}"): it allows 8 open at once, and the web app and other apps count`, fix: "Close the tape in Candle's web app or another app, or leave it: the core tries again every 30 s, and Candle Intelligence's reads still answer." }
   }
-  return { area: "hacc", state: "warn", text: `Hacc's stream didn't open with ${probe.agent}'s key (${why.status ? `HTTP ${why.status}: ` : ""}${why.words})`, fix: "Run candle-harness doctor again; Hacc's reads answer without the stream." }
+  return { area: "hacc", state: "warn", text: `Candle Intelligence's stream didn't open with ${probe.agent}'s key (${why.status ? `HTTP ${why.status}: ` : ""}${why.words})`, fix: "Run candle-harness doctor again; Candle Intelligence's reads answer without the stream." }
 }
 
 interface StreamView {
@@ -1716,18 +1705,18 @@ function streamState(view: StreamView): Check {
   const mine = view.mine?.state === "failing" ? `; personal signals are failing (${terminalText(view.mine.words ?? "", { maxLength: 200 })})` : ""
   switch (view.state) {
     case "open":
-      return { area: "hacc", state: mine ? "warn" : "ok", text: `the running core has Hacc's stream open${view.agent ? ` on ${view.agent}'s key` : ""}${view.openSince ? ` since ${view.openSince.slice(11, 16)} UTC` : ""}${mine}` }
+      return { area: "hacc", state: mine ? "warn" : "ok", text: `the running core has Candle Intelligence's stream open${view.agent ? ` on ${view.agent}'s key` : ""}${view.openSince ? ` since ${view.openSince.slice(11, 16)} UTC` : ""}${mine}` }
     case "closed":
-      return { area: "hacc", state: mine ? "warn" : "ok", text: `the running core has Hacc's stream closed: it opens while a view or an agent reads the tape${mine}` }
+      return { area: "hacc", state: mine ? "warn" : "ok", text: `the running core has Candle Intelligence's stream closed: it opens while a view or an agent reads the tape${mine}` }
     case "opening":
     case "filling":
-      return { area: "hacc", state: "ok", text: `the running core is opening Hacc's stream${words}` }
+      return { area: "hacc", state: "ok", text: `the running core is opening Candle Intelligence's stream${words}` }
     case "off":
-      return { area: "hacc", state: "skip", text: "the running core has Hacc off" }
+      return { area: "hacc", state: "skip", text: "the running core has Candle Intelligence off" }
     case "full":
-      return { area: "hacc", state: "warn", text: `the running core can't open Hacc's stream${words}`, fix: "Close the tape in Candle's web app or another app, or leave it: the core tries again every 30 s." }
+      return { area: "hacc", state: "warn", text: `the running core can't open Candle Intelligence's stream${words}`, fix: "Close the tape in Candle's web app or another app, or leave it: the core tries again every 30 s." }
     default:
-      return { area: "hacc", state: "warn", text: `the running core's Hacc stream is ${view.state}${words}`, fix: "It retries by itself; run candle-harness doctor again shortly." }
+      return { area: "hacc", state: "warn", text: `the running core's Candle Intelligence stream is ${view.state}${words}`, fix: "It retries by itself; run candle-harness doctor again shortly." }
   }
 }
 
@@ -2317,8 +2306,8 @@ const logsFix = (name: string) => `Read why with \`candle-harness bots logs ${na
 const gaveUpFix = (name: string) => `Read why with \`candle-harness bots logs ${name}\`, fix its code, then \`candle-harness bots start ${name}\`.`
 
 /**
- * Rules bots, in words: bots.toml's problems; with a core, each bot's state, mode, wallet and open positions,
- * what holds it (a hand edit, the plan, Candle's stop on its key) and any sell its exits hold; a live bot on a
+ * Rules bots, in words: bots.toml's problems; with a core, each bot's state, wallet and open positions,
+ * what holds it (a hand edit, the plan, Candle's stop on its key) and any sell its exits hold; a bot on a
  * shared wallet as a note; without a core, the bots that would trade and don't.
  */
 export function botWords(r: BotsRead): Check[] {
@@ -2347,7 +2336,7 @@ export function botWords(r: BotsRead): Check[] {
     const open = t.books?.[b.name]?.open.length ?? b.open ?? 0
     const pays = b.paysFrom ?? (b.wallet === "embedded" ? "embedded" : short(b.wallet))
     const does = b.state === "on" && !b.held ? (b.entries ? "enters and sells" : "sells") : (b.stateWords ?? b.state)
-    const head = `bot "${b.name}": ${b.mode} · ${does} · ${b.agent}, pays from ${pays}${open ? ` · ${n(open, "open position")}` : ""}`
+    const head = `bot "${b.name}": ${does} · ${b.agent}, pays from ${pays}${open ? ` · ${n(open, "open position")}` : ""}`
     if (b.byCandle) out.push({ area: "bot", state: "warn", text: head, fix: "Resume the key in Candle's Agent Console, then put the bot back on from the Bots tab." })
     else out.push({ area: "bot", state: "ok", text: head })
     if (b.held) out.push({ area: "bot", state: b.held.code === "PLAN_FREE" || b.held.code === "PLAN_UNKNOWN" ? "ok" : "warn", text: `bot "${b.name}" is held: ${b.held.words}`, ...(HELD_FIX[b.held.code] ? { fix: HELD_FIX[b.held.code] } : {}) })
@@ -2356,7 +2345,7 @@ export function botWords(r: BotsRead): Check[] {
       else out.push({ area: "bot", state: "ok", text: `bot "${b.name}": ${h.words}` })
     }
     // A note, not a warning: a shared wallet is the person's pick, and the book is still the bot's own fills.
-    if (b.mode === "live" && b.sharedWith?.length) out.push({ area: "bot", state: "ok", text: `bot "${b.name}" trades live from ${pays}, shared with ${sharedWithWords(b.sharedWith)}: its book is the Candle Harness's count from its own fills, and a wallet of its own would fence what it can lose` })
+    if (b.sharedWith?.length) out.push({ area: "bot", state: "ok", text: `bot "${b.name}" trades live from ${pays}, shared with ${sharedWithWords(b.sharedWith)}: its book is the Candle Harness's count from its own fills, and a wallet of its own would fence what it can lose` })
   }
   for (const b of t.code ?? []) if (!isTestName(b.name)) out.push(...codeBotLines(b, t.books?.[b.name]?.open.length ?? 0))
   return out
@@ -2372,7 +2361,7 @@ function codeBotLines(b: CodeBotView, open: number): Check[] {
   const who = `code bot "${b.name}"`
   const pays = b.paysFrom ?? (b.wallet === "embedded" ? "embedded" : short(b.wallet))
   const does = b.state === "on" && !b.held ? (b.buys ? "buys and sells" : "sells") : (b.stateWords ?? b.state)
-  const head = `${who}: ${b.mode} · ${does} · ${b.agent}, pays from ${pays}${open ? ` · ${n(open, "open position")}` : ""}`
+  const head = `${who}: ${does} · ${b.agent}, pays from ${pays}${open ? ` · ${n(open, "open position")}` : ""}`
   if (b.byCandle) out.push({ area: "bot", state: "warn", text: head, fix: "Resume the key in Candle's Agent Console, then put the bot back on from the Bots tab." })
   else out.push({ area: "bot", state: "ok", text: head })
   if (b.held) out.push({ area: "bot", state: b.held.code === "PLAN_FREE" || b.held.code === "PLAN_UNKNOWN" ? "ok" : "warn", text: `${who} is held: ${b.held.words}`, ...(CODE_HELD_FIX[b.held.code] ? { fix: CODE_HELD_FIX[b.held.code] } : {}) })
@@ -2490,7 +2479,7 @@ export function buildFolderWords(r: BuildFolderRead): Check[] {
 
 /** What the doctor reads for the Build tab's harnesses: each engine's own check, and the one picked. */
 export interface BuildHarnessRead {
-  engines: Record<EngineId, { ok: boolean; version?: string; message?: string }>
+  engines: Record<CodingEngineId, { ok: boolean; version?: string; message?: string }>
   harness?: string
   from?: "saved" | "config"
   /** A command of the person's own: its program, and whether it's found. */
@@ -2502,7 +2491,7 @@ export interface BuildHarnessRead {
  * agent needs still opens, since the Build tab runs it as the person's own), and the one it opens, warned when it can't.
  */
 export function buildHarnessWords(r: BuildHarnessRead): Check[] {
-  const ids = Object.keys(ENGINE_LABELS) as EngineId[]
+  const ids = CODING_ENGINE_IDS
   const here = ids.filter((id) => r.engines[id]?.version)
   const gone = ids.filter((id) => !r.engines[id]?.version)
   const out: Check[] = [
@@ -2549,7 +2538,7 @@ async function buildHarnessChecks(p: Paths, config: Config, env: Record<string, 
   const homesDir = join(p.stateDir, "doctor-homes")
   const engines = buildEngines(config, { homesDir, stateDir: p.stateDir }, env)
   const clean = harnessEnv(env)
-  const ids = Object.keys(ENGINE_LABELS) as EngineId[]
+  const ids = CODING_ENGINE_IDS
   const checks = await Promise.all(ids.map((id) => checkOnce(checked, engines.get(id)!, clean)))
   const read: BuildHarnessRead = { engines: Object.fromEntries(ids.map((id, i) => [id, checks[i]!])) as BuildHarnessRead["engines"] }
   if (prefs.harness) {
@@ -2630,8 +2619,8 @@ async function notifyChecks(p: Paths, config: Config | undefined, env: Record<st
   }
   return notifyWords({
     settings: config?.notify ?? DEFAULT_NOTIFY,
-    remote: isRemote(env),
-    native: canNotifyNative(process.platform, env),
+    remote: isRemote(env, existsSync),
+    native: canNotifyNative(process.platform, env, existsSync),
     triggersOn: triggersOn(p).length,
     platform: process.platform,
     ...(core ? { core } : {}),

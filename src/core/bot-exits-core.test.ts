@@ -17,7 +17,7 @@ const FAKE_WALLET = "WalletFake111111111111111111111111111111111"
 const MOON = "MoonFake11111111111111111111111111111111111"
 const INSIDE = { wallet: "embedded", setting: "inside", perTradeUsd: 2, perDayUsd: 4 }
 const definition = { chain: "solana", entry: { source: "pattern", pattern: "confluence" }, exit: { take_profit_pct: 100, stop_loss_pct: 40 }, sizing: { usd_per_trade: 1.5, max_concurrent: 4 } }
-const proposal: BotProposal = { name: "conf", definition, run: { agent: "momentum", wallet: "embedded", mode: "live" } }
+const proposal: BotProposal = { name: "conf", definition, run: { agent: "momentum", wallet: "embedded" } }
 
 const cores: TestCore[] = []
 afterEach(async () => {
@@ -185,7 +185,7 @@ describe("a Hood bot's exit on a real core", () => {
     const c = await startTestCore({ env: process.env, triggerClock: clock }, { candle: { momentum: hoodScript, swing: hoodScript } })
     cores.push(c)
     await until(() => ["pro", "max"].includes(String(c.core.plans.planFor("momentum").plan)))
-    const hood: BotProposal = { name: "hood-conf", definition: { ...definition, chain: "hood" }, run: { agent: "momentum", wallet: "embedded", mode: "live" } }
+    const hood: BotProposal = { name: "hood-conf", definition: { ...definition, chain: "hood" }, run: { agent: "momentum", wallet: "embedded" } }
     await until(() => {
       try {
         c.core.bots.check(hood, "momentum")

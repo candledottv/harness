@@ -118,7 +118,7 @@ describe("rows in words", () => {
     expect(page.entries).toHaveLength(1)
     const [e] = page.entries
     expect(e!.text).toBe("momentum proposed Buy 0.05 SOL of JUP from embedded · approved by Enter · filled in 3.1 s")
-    expect(e).toMatchObject({ kind: "trades", tone: "good", agent: "momentum", mint: JUP, symbol: "JUP", mode: "live", seqs: [1, 2, 3, 4] })
+    expect(e).toMatchObject({ kind: "trades", tone: "good", agent: "momentum", mint: JUP, symbol: "JUP", seqs: [1, 2, 3, 4] })
     expect(page.more).toBeUndefined()
   })
 
@@ -131,18 +131,6 @@ describe("rows in words", () => {
     expect(page.entries.every((e) => e.kind === "core")).toBe(true)
     // Nothing of it in the person's default view, and nothing waiting.
     expect((await queryJournal({ kinds: [...DEFAULT_KINDS] }, deps(t.j))).entries).toEqual([])
-  })
-
-  test("a live sell Candle closed as the key's paper position says nothing live was sold", async () => {
-    const t = await journalAt()
-    await t.add({ type: "card.created", mode: "live", agent: "momentum", cardId: "card_p", opId: "op_p", role: "harness", kind: "trade", tool: "candle_trade", params: { mint: JUP, side: "sell", amount: "5" }, mint: JUP, side: "sell", wallet: "Embed1111", headline: "Sell 5 JUP", title: "sell" })
-    await t.add({ type: "card.approved", mode: "live", agent: "momentum", cardId: "card_p", opId: "op_p", how: "enter", side: "sell" })
-    await t.add({ type: "operation.submitting", mode: "live", agent: "momentum", opId: "op_p", cardId: "card_p" })
-    await t.add({ type: "operation.succeeded", mode: "live", agent: "momentum", opId: "op_p", cardId: "card_p", paper: true })
-    const [e] = (await queryJournal({}, deps(t.j))).entries
-    expect(e!.text).toContain("not sold live")
-    expect(e!.text).not.toContain("filled")
-    expect(e!.tone).toBe("warn")
   })
 
   test("a trigger's card life names the trigger, and its firing, its wait and its hold are rows in words", async () => {
@@ -162,13 +150,9 @@ describe("rows in words", () => {
     ])
   })
 
-  test("a bot's rows are the bots kind, in words: its card life says the bot's, its fill without a card, and a paper bot's are paper", async () => {
+  test("a bot's rows are the bots kind, in words: its card life says the bot's", async () => {
     const t = await journalAt()
-    const origin = { bot: "conf", botAct: "entry", botSignal: 7 }
-    // The Candle Harness is live; the bot trades on paper.
-    await t.add({ type: "bot.entering", mode: "live", agent: "momentum", name: "conf", signalId: 7, mint: JUP, usd: 2, botMode: "paper", words: "buys $2.00 of JUP on a confluence signal at 09:00, on paper" })
-    await t.add({ type: "paper.call", mode: "paper", agent: "momentum", role: "core", ...origin, tool: "candle_trade", args: { mint: JUP, side: "buy", amountUsd: 2 }, isError: false, answer: JSON.stringify({ api: { paper: true, side: "buy", mint: JUP, quoteAsset: "sol", amountRaw: "10000000", tokenAmount: 5 } }) })
-    // A live bot's exit, sold without a card.
+    // A bot's exit, sold without a card.
     const exit = { bot: "live-one", botAct: "exit", botPosition: "op_1", botReason: "take_profit" }
     await t.add({ type: "bot.exiting", mode: "live", agent: "momentum", name: "live-one", position: "op_1", mint: JUP, reason: "take_profit", botMode: "live", words: "sells 100 JUP: a take profit at +50%" })
     await t.add({ type: "card.created", mode: "live", agent: "momentum", cardId: "card_x", opId: "op_x", role: "core", ...exit, kind: "trade", tool: "candle_trade", params: { mint: JUP, side: "sell", amount: "100" }, mint: JUP, side: "sell", wallet: "Embed1111", headline: "Sell 100 JUP", title: "sell" })
@@ -178,12 +162,10 @@ describe("rows in words", () => {
     await t.add({ type: "operation.succeeded", mode: "live", agent: "momentum", opId: "op_x", cardId: "card_x" })
     await t.add({ type: "bot.skipped", mode: "live", agent: "momentum", name: "conf", reason: "slot_full", count: 4, words: "4 signals, the last because every slot is full" })
     const all = (await queryJournal({}, deps(t.j))).entries
-    expect(all.map((e) => [e.kind, e.mode, e.text])).toEqual([
-      ["bots", "live", 'the bot "conf" skipped 4 signals, the last because every slot is full'],
-      ["bots", "live", 'the bot "live-one" proposed Sell 100 JUP from embedded · without a card, as its bot\'s exit · filled in 3.0 s'],
-      ["bots", "live", 'the bot "live-one" sells 100 JUP: a take profit at +50%'],
-      ["bots", "paper", 'paper buy JUP by the bot "conf" (as momentum): ≈5 JUP at the quoted price'],
-      ["bots", "paper", 'the bot "conf" buys $2.00 of JUP on a confluence signal at 09:00, on paper'],
+    expect(all.map((e) => [e.kind, e.text])).toEqual([
+      ["bots", 'the bot "conf" skipped 4 signals, the last because every slot is full'],
+      ["bots", 'the bot "live-one" proposed Sell 100 JUP from embedded · without a card, as its bot\'s exit · filled in 3.0 s'],
+      ["bots", 'the bot "live-one" sells 100 JUP: a take profit at +50%'],
     ])
     // The trades chip alone leaves them out: a busy bot would bury your own trades.
     expect((await queryJournal({ kinds: ["trades"] }, deps(t.j))).entries).toEqual([])
@@ -207,12 +189,11 @@ describe("rows in words", () => {
     ])
   })
 
-  test("a bot's entry written before its token had a name says the name known now; paper amounts as the screen rounds them", async () => {
+  test("a bot's entry written before its token had a name says the name known now", async () => {
     const t = await journalAt()
-    await t.add({ type: "bot.entering", mode: "live", agent: "momentum", name: "conf", signalId: 8, mint: JUP, usd: 2, botMode: "paper", words: "buys $2.00 of JUPy…DvCN on a confluence signal at 09:00, on paper" })
-    await t.add({ type: "paper.call", mode: "paper", agent: "momentum", role: "core", bot: "conf", botAct: "entry", botSignal: 8, tool: "candle_trade", args: { mint: JUP, side: "buy", amountUsd: 2 }, isError: false, answer: JSON.stringify({ api: { paper: true, side: "buy", mint: JUP, quoteAsset: "sol", amountRaw: "10000000", tokenAmount: 17479.380519 } }) })
+    await t.add({ type: "bot.entering", agent: "momentum", name: "conf", signalId: 8, mint: JUP, usd: 2, words: "buys $2.00 of JUPy…DvCN on a confluence signal at 09:00" })
     const texts = (await queryJournal({}, deps(t.j))).entries.map((e) => e.text)
-    expect(texts).toEqual(['paper buy JUP by the bot "conf" (as momentum): ≈17,479 JUP at the quoted price', 'the bot "conf" buys $2.00 of JUP on a confluence signal at 09:00, on paper'])
+    expect(texts).toEqual(['the bot "conf" buys $2.00 of JUP on a confluence signal at 09:00'])
   })
 
   test("a bot's exit the core re-sent after a restart says the Candle Harness re-sent it, never the person", async () => {
@@ -308,7 +289,7 @@ describe("rows in words", () => {
       ["view", "you picked MOON (feed, by a click)"],
       ["kill", "kill switch on: buys paused"],
       ["agents", 'you asked momentum: "what about JUP?" · answered in 8.2 s · 2 tool calls'],
-      ["core", "the core started in live mode, version 0.0.0, with momentum"],
+      ["core", "the core started, version 0.0.0, with momentum"],
     ])
   })
 

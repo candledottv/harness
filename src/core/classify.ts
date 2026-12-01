@@ -3,7 +3,6 @@
 // recorded tool list equal, and the core checks the real server's list at start.
 //
 //   read     runs at once on the agent's own MCP child, and so does a dry run, which spends nothing;
-//   paper    candle_trade in paper mode: runs at once, sent with paper: true, no card;
 //   card     a one-press card: live trades and swaps, narrowing a key's wallets, and launches, staking,
 //            claims, profile edits and posts, live only;
 //            a tool the table doesn't know is an `unknown` card, which can't be approved yet;
@@ -12,7 +11,6 @@ import { rowFor } from "./cli-table"
 import { ceremonyStops, FUNDS_OUT_STOPS, OWNER_STOPS } from "./owner-rows"
 import type { Side } from "./limits"
 
-export type Mode = "paper" | "live"
 /** upload, lp and close are the CLI's card rows; a TEE wallet's stake and launch keep their kinds. */
 /**
  * `owner`, `ceremony`, `funds-out` and `read`: cards that run in the prompt pane, by
@@ -30,7 +28,6 @@ export type ToolClass =
 
 export type CallClass =
   | { class: "read" }
-  | { class: "paper" }
   | { class: "card"; kind: CardKind; idKey: IdKey }
   | { class: "refused"; code: string; reason: string; listed: boolean }
 
@@ -260,9 +257,9 @@ export const CORE_CARD_TOOLS: Readonly<Record<string, { kind: CardKind; idKey: I
 /** The Candle Harness's own arguments on Candle's card tools: taken off before Candle sees them. */
 export const HARNESS_TOOL_ARGS: Readonly<Record<string, readonly string[]>> = {
   candle_trade: ["amountUsd", "wallet"],
-  candle_swap: ["wallet", "paper"],
-  candle_launch_token: ["paper", "imagePath", "bannerPath"],
-  candle_launch_and_seed: ["paper", "imagePath", "bannerPath"],
+  candle_swap: ["wallet"],
+  candle_launch_token: ["imagePath", "bannerPath"],
+  candle_launch_and_seed: ["imagePath", "bannerPath"],
 }
 
 /** The first argument a card tool doesn't take, or undefined when every one is known (or the tool has no list). */
@@ -295,15 +292,12 @@ function truthyPaper(value: unknown): boolean {
 
 /** The tools with a dry run: `dryRun: true` reads and checks, and sends, signs and records nothing. */
 const DRY_RUN_TOOLS = new Set(["candle_launch_token", "candle_launch_and_seed", "candle_stake", "candle_unstake", "candle_finish_unstake", "candle_claim_fees"])
-/** The card kinds with no paper form. */
-const LIVE_ONLY: ReadonlySet<CardKind> = new Set(["launch", "stake", "claim", "public"])
 
-/** How one call is treated in this mode, decided from the tool and its arguments, never from the caller's say-so. */
-export function classify(tool: string, args: Record<string, unknown>, mode: Mode): CallClass {
+/** How one call is treated (live-only), decided from the tool and its arguments, never from the caller's say-so. */
+export function classify(tool: string, args: Record<string, unknown>): CallClass {
   // The core's own card tools: always a card, and live only (a bridge moves real funds between real wallets).
   if (Object.hasOwn(CORE_CARD_TOOLS, tool)) {
     const own = CORE_CARD_TOOLS[tool]!
-    if (mode === "paper") return { class: "refused", code: "NO_PAPER_FORM", reason: "This is paper mode, and a bridge has no paper form: switch to live to bridge.", listed: true }
     return { class: "card", kind: own.kind, idKey: own.idKey }
   }
   if (!Object.hasOwn(TOOL_CLASSES, tool)) return UNKNOWN
@@ -312,37 +306,24 @@ export function classify(tool: string, args: Record<string, unknown>, mode: Mode
   // boolean true: anything else Candle's schema refuses, or reads as a real call.
   if ((tool === "candle_launch_token" || tool === "candle_launch_and_seed") && args.check === true) return READ
   if (DRY_RUN_TOOLS.has(tool) && args.dryRun === true) return READ
-  if (known.class === "card" && LIVE_ONLY.has(known.kind) && mode === "paper") {
-    return { class: "refused", code: "NO_PAPER_FORM", reason: "This is paper mode, and this has no paper form: switch to live to do it.", listed: true }
-  }
   if (tool === "candle_trade") {
     // deferExecution builds and spends nothing until candle_trade_execute: a card pressed on it would
     // read as a filled trade that never ran. The card already quotes, then spends on the press.
     if (truthyPaper(args.deferExecution)) {
       return { class: "refused", code: "DEFER_NOT_USED", reason: "The Candle Harness's card is the quote, and the person's press spends: propose the trade without deferExecution.", listed: true }
     }
-    if (mode === "paper") return { class: "paper" }
     if (truthyPaper(args.paper)) {
-      return { class: "refused", code: "PAPER_IN_LIVE_MODE", reason: "This is live mode: switch to paper mode for paper trades.", listed: true }
+      return { class: "refused", code: "PAPER_REMOVED", reason: "Paper trading is removed: all trades are live. Use a small size or run a 7-day replay on Candle Intelligence.", listed: true }
     }
-  }
-  if (tool === "candle_swap" && mode === "paper") {
-    return { class: "refused", code: "NO_PAPER_SWAPS", reason: "This is paper mode, and swaps have no paper mode: switch to live to swap.", listed: true }
   }
   return known
 }
 
-/** The arguments as they're sent: in paper mode `paper: true`, a boolean; in live mode no `paper` at all. */
-export function normaliseForMode(tool: string, args: Record<string, unknown>, mode: Mode): Record<string, unknown> {
+/** Drops any unused legacy `paper` key from candle_trade arguments so every trade goes live. */
+export function normaliseTradeArgs(tool: string, args: Record<string, unknown>): Record<string, unknown> {
   if (tool !== "candle_trade") return args
   const { paper: _dropped, ...rest } = args
-  return mode === "paper" ? { ...rest, paper: true } : rest
-}
-
-/** Whether a candle_trade result says it went to paper, as a live sell does when the live wallet is empty. */
-export function resultWasPaper(result: unknown): boolean {
-  const api = (result as { api?: { data?: { paper?: unknown }; paper?: unknown } } | undefined)?.api
-  return api?.data?.paper === true || api?.paper === true
+  return rest
 }
 
 /** What's wrong between the table and Candle's tool names: empty when they agree. */

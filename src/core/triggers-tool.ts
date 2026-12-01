@@ -11,7 +11,6 @@
 // Offered on Pro and Max only, as triggers are.
 import { canonicalJson } from "../shared/canonical-json"
 import { defaultName, durationWords, isOnce, parseTriggerShape, partsOfAction, type ResolvedTrigger, type TapeFilters, type TriggerWhen } from "../shared/trigger-grammar"
-import type { Mode } from "./classify"
 import type { Mapped, Operation } from "./execute"
 import type { FaceClient } from "./tool-face"
 import { cooldownOf, type Runs, type TriggerBook, type TriggerCheck } from "./triggers"
@@ -26,8 +25,7 @@ export const TRIGGERS_TOOL = {
     '"read" lists every trigger: on or off, what holds it, when it last fired, its next run, and how its command will run now. ' +
     '"propose" takes the exact line (when JUP < $0.40 sell 50% of JUP, every day 09:00 buy $5 of JUP, when confluence mcap < 500k wake agent-a, with again, cooldown 2h and as "<name>" at the end) and makes a card the person approves with one press: nothing is saved before it. Clarify first whatever the person\'s words leave open: the token (by its mint), the level, the amount, the wallet, once or again. ' +
     'With replace and name (a saved trigger\'s), a smaller amount, a level harder to reach, a longer cooldown or a filter that lets fewer tokens through changes it at once; for a trigger that sells, a smaller amount or a level harder to reach is a card, since it protects less; anything else is a card. ' +
-    '"off" switches one off (name) or every one (all), at once; in a turn a trigger woke, only this agent\'s own. Only the person switches one back on. ' +
-    "A trigger is paper or live as it was approved, whatever mode the Candle Harness is in later: one proposed now takes the mode now, and read says each one's.",
+    '"off" switches one off (name) or every one (all), at once; in a turn a trigger woke, only this agent\'s own. Only the person switches one back on.',
   inputSchema: {
     type: "object" as const,
     properties: {
@@ -185,8 +183,6 @@ export interface TriggerSpec {
   agent?: string
   /** It replaces the saved trigger of that name. */
   replaces?: true
-  /** Paper or live: what the press binds it to. */
-  mode?: Mode
 }
 
 /** A wake's caps, said on its card. */
@@ -227,7 +223,6 @@ export function readOf(book: TriggerBook, runsNow: (t: TriggerEntry) => string |
         line: t.line,
         words: t.words,
         on: t.on,
-        mode: t.mode,
         ...(t.held ? { held: t.held.words } : {}),
         ...(t.class === "level" ? { armed: t.armed } : {}),
         ...(t.lastFired ? { lastFired: t.lastFired } : {}),
@@ -345,15 +340,15 @@ export class TriggersTool {
     const first = replace && shape.ok ? book.entry(shape.value.name ?? defaultName(shape.value.conditionText)) : undefined
     const window = first ? book.windowOf(first) : undefined
     // A narrowing of one that runs as approved (not one changed by hand since) changes it at once: the agent's own
-    // only, read in the trigger's own mode, which a narrowing never changes. Another agent's goes to the person.
+    // only. Another agent's goes to the person.
     const hand = first ? book.heldBy(first) : undefined
     if (first && first.agent === client.agent && hand?.code !== "NOT_APPROVED" && hand?.code !== "CHANGED_OUTSIDE") {
       const was = book.resolved(first)
       let own: TriggerCheck | undefined
       try {
-        own = book.check(line, client.agent, { mode: book.modeOf(first), ...(window ? { pnlWindow: window } : {}) })
+        own = book.check(line, client.agent, window ? { pnlWindow: window } : {})
       } catch {
-        // Whatever stops it reading is said by the check below, in the mode a card would be made in.
+        // Whatever stops it reading is said by the check below.
       }
       const n = own && was && own.trigger.name === first.name ? narrowing(first, was, own.trigger) : undefined
       if (own && n?.narrows) {
@@ -386,7 +381,6 @@ export class TriggersTool {
       kind: runs.runs,
       ...(t.agent !== client.agent ? { agent: t.agent } : {}),
       ...(saved ? { replaces: true as const } : {}),
-      mode: check.mode,
     }
     const pays = t.action.kind === "command" ? book.payWalletOf(t) : undefined
     const amber = runs.amber ? `${runs.amber[0]!.toUpperCase()}${runs.amber.slice(1)}.` : undefined
@@ -417,8 +411,6 @@ export interface TriggerCardParams {
   name: string
   expansion: string
   replace: boolean
-  /** Paper or live, as the card was made: what the trigger is saved as. Absent on a card from before triggers kept one. */
-  mode?: Mode
 }
 
 /**
@@ -428,7 +420,7 @@ export interface TriggerCardParams {
 export async function runTriggerCard(book: TriggerBook, op: Pick<Operation, "params" | "cardId" | "opId">): Promise<Mapped> {
   const p = op.params as unknown as TriggerCardParams
   try {
-    const saved = await book.save(p.line, p.proposer, { expansion: p.expansion, replace: p.replace, cardId: op.cardId, opId: op.opId, ...(p.mode ? { mode: p.mode } : {}) })
+    const saved = await book.save(p.line, p.proposer, { expansion: p.expansion, replace: p.replace, cardId: op.cardId, opId: op.opId })
     const t = book.entry(saved.name)
     return { state: "succeeded", result: { done: true, trigger: saved.name, replaced: saved.replaced, on: t ? book.isOn(t) : true } }
   } catch (error) {

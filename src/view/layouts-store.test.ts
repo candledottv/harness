@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync }
 import { join } from "node:path"
 import { paths } from "../paths"
 import { layoutsChecks } from "../setup/doctor"
-import { fileStore } from "./layouts-store"
+import { fileStore } from "../core/workspace-store"
 
 const homes: string[] = []
 afterEach(() => {
@@ -42,16 +42,16 @@ test("layouts.toml and each tab's choice are written 0600, and a fresh store rea
 test("the doctor: no file, a good one, and a bad one named by its line", () => {
   const p = home()
   expect(layoutsChecks(p)).toEqual([
-    { area: "layouts", state: "ok", text: `no ${p.layoutsFile}: 5 tabs (Trade, Cockpit, Research, Bots, Build), each on its preset, 5 ticked off (Trending, Signals, P&L, Journal, Perps)` },
-    { area: "layouts", state: "ok", text: "Trade shows Agent-first; Cockpit shows Cockpit; Research shows Research; Bots shows Bots; Build shows Build" },
+    { area: "layouts", state: "ok", text: `no ${p.layoutsFile}: 3 tabs (Research, Build, Live), each on its preset, 7 ticked off (Cockpit, Trending, Signals, P&L, Journal, Perps, Bots)` },
+    { area: "layouts", state: "ok", text: "Research shows Research; Build shows Build; Live shows Agent-first" },
   ])
   writeFileSync(p.layoutsFile, `[layouts.Desk]\nroot = ["row", "agent", "token"]\n`)
-  expect(layoutsChecks(p)[0]).toMatchObject({ state: "ok", text: `${p.layoutsFile}: 5 tabs shown (Trade, Cockpit, Research, Bots, Build), 5 ticked off (Trending, Signals, P&L, Journal, Perps), 1 layout of yours` })
+  expect(layoutsChecks(p)[0]).toMatchObject({ state: "ok", text: `${p.layoutsFile}: 3 tabs shown (Research, Build, Live), 7 ticked off (Cockpit, Trending, Signals, P&L, Journal, Perps, Bots), 1 layout of yours` })
   // The tabs shown and ticked off, and the new ones a file that lists tabs has unticked.
   writeFileSync(p.layoutsFile, `tabs = [{ name = "Trade", layout = "Agent-first" }, { name = "Tape", layout = "Cockpit", shown = false }]\n`)
   const ticks = layoutsChecks(p)
-  expect(ticks[0]).toMatchObject({ text: `${p.layoutsFile}: 1 tab shown (Trade), 9 ticked off (Tape, Trending, Signals, P&L, Research, Journal, Perps, Bots, Build), 0 layouts of yours` })
-  expect(ticks[1]).toMatchObject({ text: `new since ${p.layoutsFile} listed its tabs, ticked off: Trending, Signals, P&L, Research, Journal, Perps, Bots, Build. Tick them on in the view's settings ▾.` })
+  expect(ticks[0]).toMatchObject({ text: `${p.layoutsFile}: 1 tab shown (Trade), 9 ticked off (Tape, Research, Build, Trending, Signals, P&L, Journal, Perps, Bots), 0 layouts of yours` })
+  expect(ticks[1]).toMatchObject({ text: `new since ${p.layoutsFile} listed its tabs, ticked off: Research, Build, Trending, Signals, P&L, Journal, Perps, Bots. Tick them on in the view's settings ▾.` })
   expect(ticks.at(-1)).toMatchObject({ text: "Trade shows Agent-first" })
   writeFileSync(p.layoutsFile, `[layouts.Desk]\nroot = ["row", "agnet"]\n`)
   const [bad] = layoutsChecks(p)

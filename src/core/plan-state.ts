@@ -16,11 +16,11 @@ export const reaches = (plan: HaccPlan | undefined, needs: HaccPlan) => PLANS.in
 
 /** What the next plan adds, once, in the prompt's data line (a fact, no pitch). */
 export function planLine(plan: HaccPlan | undefined): string {
-  if (plan === "max") return "This account is on Max: every Hacc read is open, the strategy lab and wallet book legs included."
+  if (plan === "max") return "This account is on Max: every Candle Intelligence read is open, the strategy lab and wallet book legs included."
   // Told only that the lab needs Max, Grok spent a whole turn's 30 steps looking for it.
   if (plan === "pro") return "This account is on Pro: the strategy lab (backtests, replays, research reports) and wallet book legs need Max. They aren't among your tools, and there's no other way to them: when asked for one, say which plan it needs, rather than looking for it."
   if (plan === "free") return "This account is on Free: follows, alert rules and personal signals need Pro or Max; the strategy lab and wallet book legs need Max. They aren't among your tools, and there's no other way to them: when asked for one, say which plan it needs, rather than looking for it."
-  return "This account's plan isn't known yet, so only Free's Hacc reads are offered: follows and rules need Pro or Max, the strategy lab Max."
+  return "This account's plan isn't known yet, so only Free's Candle Intelligence reads are offered: follows and rules need Pro or Max, the strategy lab Max."
 }
 
 export interface PlanStateDeps {

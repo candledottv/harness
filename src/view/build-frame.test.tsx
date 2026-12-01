@@ -97,7 +97,7 @@ const SESSION = [
   "  ⎿  Wrote 71 lines to momentum/bot.ts",
   "",
   "● Bash(candle-harness build test momentum)",
-  "  ⎿  paper test · ends with this pane or in 30 min",
+  "  ⎿  7-day replay · ends with this pane or in 30 min",
 ].join("\r\n")
 
 /** Every engine as the picker reads them: four installed and signed in, Grok signed out. */
@@ -263,7 +263,7 @@ test("below 100 columns, the strip's chips open the bots folder and the test run
 
 /** A code bot the harness proposed from the Build pane, as the core sends its card. */
 const buildCard = (): ViewCard => {
-  const run = { agent: "agent-a", wallet: "embedded", mode: "paper", folder: "/srv/bots/momentum", command: ["bun", "run", "bot.ts"], perTradeUsd: 2, perDayUsd: 10, maxOpen: 3 }
+  const run = { agent: "agent-a", wallet: "embedded", folder: "/srv/bots/momentum", command: ["bun", "run", "bot.ts"], perTradeUsd: 2, perDayUsd: 10, maxOpen: 3 }
   return {
     cardId: "cb1",
     opId: "op-cb1",
@@ -281,18 +281,15 @@ const buildCard = (): ViewCard => {
       agent: "agent-a",
       wallet: EMBEDDED,
       walletLabel: "embedded",
-      mode: "paper",
       expiresAt: new Date(CLOCK + 590_000).toISOString(),
       paysFrom: "pays from embedded",
-      modeNote: "paper bot",
       botCard: {
         name: "momentum",
         words: "Runs bun run bot.ts in ~/candle-bots/momentum.",
         definition: JSON.stringify(run),
-        mode: "paper",
-        runs: { kind: "own", entries: "Its buys run on paper, inside its figures.", exits: "Its sells of what it bought run on paper too." },
-        worst: "Paper: nothing real is at risk.",
-        parts: { buys: "on paper, inside its figures", sells: "of what it bought, on paper", worst: "paper: nothing real at risk", tested: "The core holds this bot to these figures. What it trades inside them is its code's." },
+        runs: { kind: "asks", entries: "Its buys ask you each time.", exits: "Its sells of what it bought run on their own." },
+        worst: "At worst 3 positions of up to $2.00 each are open at once: $6.00 at risk.",
+        parts: { buys: "ask you each time, inside its figures", sells: "of what it bought, on their own", worst: "3 open at $2.00: $6.00 at risk", tested: "The core holds this bot to these figures. What it trades inside them is its code's." },
         code: { folder: "~/candle-bots/momentum", command: "bun run bot.ts", figures: "$2.00 a trade · $10.00 a day · 3 open at most", holds: "The core holds this bot to these figures. What it trades inside them is its code's." },
       },
     },

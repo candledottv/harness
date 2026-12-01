@@ -181,7 +181,7 @@ describe("in the Candle Harness", () => {
     expect(tool).toBeDefined()
     expect(Object.keys(tool!.inputSchema.properties)).toEqual(["coin"])
     expect(TOOL_CLASSES.candle_get_perp_market).toEqual({ class: "read" })
-    for (const mode of ["live", "paper"] as const) expect(classify("candle_get_perp_market", { coin: "BTC" }, mode)).toEqual({ class: "read" })
+    expect(classify("candle_get_perp_market", { coin: "BTC" })).toEqual({ class: "read" })
   })
 
   test("the agent reads the tool's answer whole, unavailable agents included", () => {

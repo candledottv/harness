@@ -88,6 +88,8 @@ interface Setup {
   signedProfiles?: string[]
   /** The fake CLI's close-empty script. */
   closeEmpty?: { accounts?: Record<string, number>; off?: boolean }
+  /** Default engine in config.toml (defaults to "claude-code" for existing Claude CLI fixtures). */
+  defaultEngine?: string
 }
 
 async function setup(s: Setup = {}): Promise<{ env: Record<string, string>; p: Paths; dir: string }> {
@@ -103,7 +105,7 @@ async function setup(s: Setup = {}): Promise<{ env: Record<string, string>; p: P
   const candle = s.cliPath ?? (await fakeCandle())
   writeFileSync(
     p.configFile,
-    `[candle]\ncliPath = "${candle}"\n${s.rpcUrl ? `rpcUrl = "${s.rpcUrl}"\n` : ""}${s.profile ? `profile = "${s.profile}"\n` : ""}[engine.claude]\npath = "${claude}"\n` +
+    `[candle]\ncliPath = "${candle}"\n${s.rpcUrl ? `rpcUrl = "${s.rpcUrl}"\n` : ""}${s.profile ? `profile = "${s.profile}"\n` : ""}[engine]\ndefault = "${s.defaultEngine ?? "claude-code"}"\n[engine.claude]\npath = "${claude}"\n` +
       (["codex", "grok", "opencode", "pi"] as const).map((e) => `[engine.${e}]\npath = "${s.engines?.[e] ?? join(dir, `no-${e}`)}"\n`).join("") +
       `[hacc]\nenabled = ${s.hacc ? "true" : "false"}\n` +
       Object.keys(agents).map((a) => `${walletLines(a, s.wallets?.[a])}[agents.${a}.limits]\nperTradeUsd = 10\nperDayUsd = 50\n`).join(""),
@@ -147,7 +149,7 @@ test("all set: every check passes, each agent checked with Candle under its own 
   const checks = await runDoctor({ env })
   expect(failing(checks)).toEqual([])
   expect(checks.filter((c) => c.state === "warn")).toEqual([])
-  expect(find(checks, "config", /2 agents \(momentum, swing\); the core starts in paper mode \(config\.toml's mode/)).toBeDefined()
+  expect(find(checks, "config", /2 agents \(momentum, swing\); live trading enabled/)).toBeDefined()
   expect(find(checks, "key", new RegExp(`^momentum: key ${LIVE}Momentum…, private \\(0600\\)`))).toBeDefined()
   expect(find(checks, "candle", /the candle CLI is 0\.13\.28/)).toBeDefined()
   expect(find(checks, "claude", /signed in/)).toBeDefined()
@@ -448,10 +450,13 @@ test("the sign-in turn has no tools, no MCP servers and keeps no session", () =>
   for (const flag of ["--restricted", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence"]) expect(args).toContain(flag)
 })
 
-test("the config line says which mode the core starts in, and why", async () => {
+test("the config line reports live trading enabled and warns on legacy mode lines", async () => {
   const { env, p } = await setup()
-  writeFileSync(p.modeState, JSON.stringify({ mode: "live", at: "2026-10-26T00:00:00.000Z" }), { mode: 0o600 })
-  expect(find(await runDoctor({ env, online: false }), "config", /the core starts in live mode \(the mode last picked\)/)).toBeDefined()
+  const was = readFileSync(p.configFile, "utf8")
+  writeFileSync(p.configFile, `mode = "paper"\n${was}`, { mode: 0o600 })
+  const checks = await runDoctor({ env, online: false })
+  expect(find(checks, "config", /live trading enabled/)).toBeDefined()
+  expect(find(checks, "config", /legacy setting mode.*ignored/i)).toMatchObject({ state: "warn" })
 })
 
 test("the lost-reply debug switch, when set, is a warning that says how to unset it", async () => {
@@ -762,11 +767,11 @@ describe("Hacc and memory", () => {
       expect(failing(checks)).toEqual([])
       const rows = hacc(checks)
       expect(rows).toHaveLength(4)
-      expect(rows[0]).toEqual(["ok", expect.stringMatching(/^momentum: Hacc takes its key \(the tape answered in \d+ ms\); the account is on Max, so it's offered 7 of Hacc's 7 tools$/)])
-      expect(rows[1]).toEqual(["warn", expect.stringMatching(/^Hacc refused swing's key \(invalid api key\)\. .*Its trades and Candle's reads still work; its Hacc tools are left out$/), expect.stringContaining("candle-harness key add --agent swing")])
+      expect(rows[0]).toEqual(["ok", expect.stringMatching(/^momentum: Candle Intelligence takes its key \(the tape answered in \d+ ms\); the account is on Max, so it's offered 7 of Candle Intelligence's 7 tools$/)])
+      expect(rows[1]).toEqual(["warn", expect.stringMatching(/^Candle Intelligence refused swing's key \(invalid api key\)\. .*Its trades and Candle's reads still work; its Candle Intelligence tools are left out$/), expect.stringContaining("candle-harness key add --agent swing")])
       // Research's reads by the account's plan: all of them are Free's today.
-      expect(rows[2]).toEqual(["ok", "Research: the account's plan (Max) reaches all of Hacc's reads its panes make"])
-      expect(rows[3]).toEqual(["ok", "Hacc's stream opens with momentum's key; the core opens it while a view or an agent reads the tape"])
+      expect(rows[2]).toEqual(["ok", "Research: the account's plan (Max) reaches all of Candle Intelligence's reads its panes make"])
+      expect(rows[3]).toEqual(["ok", "Candle Intelligence's stream opens with momentum's key; the core opens it while a view or an agent reads the tape"])
       // One row of the tape per key, each with its own key, and the upgrade with the key Hacc took.
       const reads = fake.calls.filter((c) => c.path === "/v1/signals")
       expect(reads.map((c) => [c.query.limit, c.auth])).toEqual(expect.arrayContaining([["1", `Bearer ${MOMENTUM_KEY}`], ["1", `Bearer ${SWING_KEY}`]]))
@@ -784,10 +789,10 @@ describe("Hacc and memory", () => {
       const { env, p } = await setup({ hacc: true, candle: { momentum: { tier: "pro" }, swing: { tier: "free" } } })
       writeFileSync(p.configFile, `${readFileSync(p.configFile, "utf8")}[agents.momentum.tools]\ndeny = ["hacc_social"]\n`)
       const rows = hacc(await runDoctor({ env, haccHost: fake.url }))
-      expect(rows[0]![1]).toMatch(/^momentum: .*the account is on Pro, so it's offered 5 of Hacc's 7 tools \(Max adds hacc_wallets book_legs, hacc_lab\), with hacc_social hidden in config$/)
-      expect(rows[1]![1]).toMatch(/^swing: .*the account is on Free, so it's offered 5 of Hacc's 7 tools \(Pro and Max add .*hacc_follows.*hacc_lab\)$/)
-      expect(rows[2]).toEqual(["ok", "Research: the account's plan (Pro) reaches all of Hacc's reads its panes make"])
-      expect(rows[3]).toEqual(["warn", expect.stringMatching(/^Hacc's stream is full for momentum's key \(Hacc: "too many subscribers for this key"\)/), expect.stringContaining("tries again every 30 s")])
+      expect(rows[0]![1]).toMatch(/^momentum: .*the account is on Pro, so it's offered 5 of Candle Intelligence's 7 tools \(Max adds hacc_wallets book_legs, hacc_lab\), with hacc_social hidden in config$/)
+      expect(rows[1]![1]).toMatch(/^swing: .*the account is on Free, so it's offered 5 of Candle Intelligence's 7 tools \(Pro and Max add .*hacc_follows.*hacc_lab\)$/)
+      expect(rows[2]).toEqual(["ok", "Research: the account's plan (Pro) reaches all of Candle Intelligence's reads its panes make"])
+      expect(rows[3]).toEqual(["warn", expect.stringMatching(/^Candle Intelligence's stream is full for momentum's key \(Candle Intelligence: "too many subscribers for this key"\)/), expect.stringContaining("tries again every 30 s")])
     } finally {
       fake.stop()
     }
@@ -799,7 +804,7 @@ describe("Hacc and memory", () => {
     try {
       const { env } = await setup({ hacc: true, candle: { momentum: { tier: "free" }, swing: { tier: "free" } } })
       const rows = hacc(await runDoctor({ env, haccHost: fake.url }))
-      expect(rows[0]).toEqual(["ok", expect.stringMatching(/^momentum: Hacc takes its key, and this read of the tape needs a paid plan \(.*Stored intelligence requires Pro or Max.*\); the account is on Free/)])
+      expect(rows[0]).toEqual(["ok", expect.stringMatching(/^momentum: Candle Intelligence takes its key, and this read of the tape needs a paid plan \(.*Stored intelligence requires Pro or Max.*\); the account is on Free/)])
     } finally {
       fake.stop()
     }
@@ -810,7 +815,7 @@ describe("Hacc and memory", () => {
     expect(hacc(await runDoctor({ env: off.env, online: false }))).toEqual([])
     expect(hacc(await runDoctor({ env: off.env }))).toEqual([["skip", expect.stringContaining("[hacc] enabled = false"), "Set [hacc] enabled = true in config.toml to turn it on."]])
     const on = await setup({ hacc: true })
-    expect(hacc(await runDoctor({ env: on.env, online: false }))).toEqual([["skip", "Hacc wasn't asked about each key or the stream (--offline)"]])
+    expect(hacc(await runDoctor({ env: on.env, online: false }))).toEqual([["skip", "Candle Intelligence wasn't asked about each key or the stream (--offline)"]])
   })
 
   test("a running core's stream, read from its hacc topic as a view; it opens nothing", async () => {
@@ -820,12 +825,12 @@ describe("Hacc and memory", () => {
     const fake = startFakeHacc({ keys: [AGENT_KEY] })
     const c = await startTestCore({ haccHost: fake.url }, { config: { hacc: { enabled: true } } })
     try {
-      expect(await streamCheck(c.p, undefined)).toEqual({ area: "hacc", state: "ok", text: "the running core has Hacc's stream closed: it opens while a view or an agent reads the tape" })
+      expect(await streamCheck(c.p, undefined)).toEqual({ area: "hacc", state: "ok", text: "the running core has Candle Intelligence's stream closed: it opens while a view or an agent reads the tape" })
       expect(fake.calls.filter((call) => call.path === "/v1/signals/stream")).toEqual([])
       const view = await c.view()
       await view.request("subscribe", { topics: ["signals"] })
       await until(() => c.core.signals.view().state === "open")
-      expect(await streamCheck(c.p, undefined)).toMatchObject({ state: "ok", text: expect.stringMatching(/^the running core has Hacc's stream open on momentum's key since \d\d:\d\d UTC$/) })
+      expect(await streamCheck(c.p, undefined)).toMatchObject({ state: "ok", text: expect.stringMatching(/^the running core has Candle Intelligence's stream open on momentum's key since \d\d:\d\d UTC$/) })
     } finally {
       await c.close()
       fake.stop()
@@ -983,11 +988,11 @@ describe("layouts and themes", () => {
   test("which layout each tab shows: the file's or the last picked, and Agent-first for a tab whose layout is gone", () => {
     const { dir, p } = home()
     try {
-      expect(texts(layoutsChecks(p))[0]).toBe(`ok no ${p.layoutsFile}: 5 tabs (Trade, Cockpit, Research, Bots, Build), each on its preset, 5 ticked off (Trending, Signals, P&L, Journal, Perps)`)
+      expect(texts(layoutsChecks(p))[0]).toBe(`ok no ${p.layoutsFile}: 3 tabs (Research, Build, Live), each on its preset, 7 ticked off (Cockpit, Trending, Signals, P&L, Journal, Perps, Bots)`)
       writeFileSync(p.layoutsFile, `tabs = [{ name = "Trade", layout = "Agent-first" }, { name = "Tape", layout = "Cockpit" }]\n\n[layouts.Wide]\nroot = ["row", "agent", "token"]\n`)
       writeFileSync(p.layoutChoice, JSON.stringify({ tabs: { Trade: "Wide", Tape: "Gone" } }))
       const lines = texts(layoutsChecks(p))
-      expect(lines[0]).toBe(`ok ${p.layoutsFile}: 2 tabs shown (Trade, Tape), 8 ticked off (Trending, Signals, P&L, Research, Journal, Perps, Bots, Build), 1 layout of yours`)
+      expect(lines[0]).toBe(`ok ${p.layoutsFile}: 2 tabs shown (Trade, Tape), 8 ticked off (Research, Build, Trending, Signals, P&L, Journal, Perps, Bots), 1 layout of yours`)
       expect(lines.at(-1)).toBe("ok Trade shows Wide, last picked; Tape shows Cockpit")
       // A tab's own changes, kept until saved, are said; one left from a layout it no longer shows isn't.
       writeFileSync(p.layoutChoice, JSON.stringify({ tabs: { Trade: "Wide", Tape: "Gone" }, adjusted: { Tape: { base: "Cockpit", tree: ["row", "feed", "agent"] }, Trade: { base: "Agent-first", tree: ["row", "agent"] } } }))
@@ -1325,15 +1330,15 @@ describe("onboarding and the CLI profile", () => {
     expect(await text(true)).toEqual(["ok: onboarding wasn't run on this machine (the agents were added by hand); `candle-harness setup` runs it"])
     writeFileSync(p.onboarding, "{not json")
     expect((await onboardingChecks(p, true))[0]).toMatchObject({ state: "warn", text: expect.stringContaining("starts again from its welcome. Nothing it made is lost") })
-    const state = { version: 1, startedAt: "2026-11-01T09:00:00.000Z", updatedAt: "2026-11-01T09:04:30.000Z", straightIn: false, passed: ["welcome", "engine", "limits"], engine: "claude-code", vaultChoice: "later", agent: { name: "agent-a", askedAt: "2026-11-01T09:03:00.000Z" } }
+    const state = { version: 1, startedAt: "2026-11-01T09:00:00.000Z", updatedAt: "2026-11-01T09:04:30.000Z", straightIn: false, passed: [], engine: "claude-code", agent: { name: "agent-a", askedAt: "2026-11-01T09:03:00.000Z" } }
     writeFileSync(p.onboarding, JSON.stringify(state))
     const stopped = (await onboardingChecks(p, true))[0]!
     expect(stopped).toMatchObject({ state: "warn", fix: "Run `candle-harness` to finish it: until then it opens in place of the Candle Harness." })
-    expect(stopped.text).toBe("onboarding started 2026-11-01 09:00 UTC and isn't finished (guided, the embedded wallet only for now, agent-a on Claude Code, past the limits; last changed 2026-11-01 09:04 UTC): `candle-harness` opens it where it stopped, and runs nothing twice")
+    expect(stopped.text).toBe("onboarding started 2026-11-01 09:00 UTC and isn't finished (connect, agent-a on Claude Code; last changed 2026-11-01 09:04 UTC): `candle-harness` opens it where it stopped, and runs nothing twice")
     // With no agent yet, nothing is in the way: it's where the machine is.
     expect((await onboardingChecks(p, false))[0]!.state).toBe("ok")
-    writeFileSync(p.onboarding, JSON.stringify({ ...state, straightIn: true, finishedAt: "2026-11-01T09:10:00.000Z" }))
-    expect(await text(true)).toEqual(["ok: onboarding finished 2026-11-01 09:10 UTC (straight in, agent-a on Claude Code); `candle-harness setup` reopens it"])
+    writeFileSync(p.onboarding, JSON.stringify({ ...state, explored: true, finishedAt: "2026-11-01T09:10:00.000Z" }))
+    expect(await text(true)).toEqual(["ok: onboarding finished 2026-11-01 09:10 UTC (explore, agent-a on Claude Code); `candle-harness setup` reopens it"])
   })
 
   test("the profile the Candle Harness acts as: none recorded, recorded and signed in, signed out, and one the CLI doesn't have", async () => {
@@ -1399,5 +1404,15 @@ describe("when Candle's day ends here", () => {
   test("east of UTC, the end is tomorrow morning until local midnight, then this morning", () => {
     expect(at("Asia/Tokyo", "2026-11-05T12:00:00Z")).toBe("09:00 here tomorrow")
     expect(at("Asia/Tokyo", "2026-11-05T16:00:00Z")).toBe("09:00 here")
+  })
+})
+
+describe("built-in Quant default engine", () => {
+  test("passes doctor checks with zero external coding CLIs installed", async () => {
+    const { env } = await setup({ defaultEngine: "quant", claude: "missing" })
+    const checks = await runDoctor({ env })
+    expect(failing(checks)).toEqual([])
+    expect(find(checks, "engine", /Quant is ready \(built-in runtime; zero external CLI setup needed\)/)).toMatchObject({ state: "ok" })
+    expect(find(checks, "claude", /isn't installed; no agent is on it/)).toMatchObject({ state: "skip" })
   })
 })

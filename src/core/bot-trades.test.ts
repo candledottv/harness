@@ -5,7 +5,7 @@ import { PACE_TRADES, SELL_ROOM } from "./breaker"
 import type { Card } from "./cards"
 import type { JournalRow } from "./journal"
 import { rowNotice } from "./notifier"
-import { botFields, type FaceClient, modeFor, sourceOf } from "./tool-face"
+import { botFields, type FaceClient, sourceOf } from "./tool-face"
 
 const MOON = "MoonFake11111111111111111111111111111111111"
 const T0 = Date.parse("2026-11-08T12:00:00.000Z")
@@ -15,25 +15,19 @@ const row = (type: string, at: number, fields: Record<string, unknown> = {}): Jo
 
 interface Sent {
   proposed: { client: FaceClient; tool: string; args: Record<string, unknown>; params: Record<string, unknown>; reason?: string }[]
-  paper: { client: FaceClient; tool: string; args: Record<string, unknown> }[]
   withdrawn: string[]
   paused: string[]
 }
 
 function desk(opts: { rows?: JournalRow[]; now?: () => number; run?: "ran" | "waits" | "throws"; sleep?: (ms: number) => Promise<void> } = {}) {
-  const sent: Sent = { proposed: [], paper: [], withdrawn: [], paused: [] }
+  const sent: Sent = { proposed: [], withdrawn: [], paused: [] }
   let n = 0
   const cards = new Map<string, Card>()
   const trades = new BotTrades({
     rows: opts.rows ?? [],
     now: opts.now ?? (() => T0),
     pauseKeyBots: async (agent) => void sent.paused.push(agent),
-    face: () => ({
-      call: async (client, tool, args) => {
-        sent.paper.push({ client, tool, args })
-        return { content: [], isError: false }
-      },
-    }),
+    face: () => ({ call: async () => ({}) }),
     cards: () => ({
       propose: async (input) => {
         sent.proposed.push({ client: input.client, tool: input.tool, args: input.args, params: input.params, ...(input.reason ? { reason: input.reason } : {}) })
@@ -54,29 +48,26 @@ function desk(opts: { rows?: JournalRow[]; now?: () => number; run?: "ran" | "wa
   return { trades, sent }
 }
 
-test("a rules bot's client is the one entries and exits always made: its mode and slippage from its run settings, no kind, no request", () => {
+test("a rules bot's client is the one entries and exits always made: its slippage from its run settings, no kind, no request", () => {
   expect(ENTRIES_PREFIX).toBe(BOT_CLIENT_PREFIX)
-  const entry = botClient({ name: "conf", agent: "momentum", mode: "live", slippageBps: 300 }, { act: "entry", signal: 41 })
-  expect(entry).toEqual({ clientId: "core:bot:conf", role: "core", agent: "momentum", bot: { name: "conf", act: "entry", signal: 41, mode: "live", slippageBps: 300 } })
-  const exit = botClient({ name: "conf", agent: "momentum", mode: "paper" }, { act: "exit", position: "entry_1", reason: "stop_loss", outside: "12" })
-  expect(exit).toEqual({ clientId: "core:bot:conf", role: "core", agent: "momentum", bot: { name: "conf", act: "exit", position: "entry_1", reason: "stop_loss", outside: "12", mode: "paper" } })
+  const entry = botClient({ name: "conf", agent: "momentum", slippageBps: 300 }, { act: "entry", signal: 41 })
+  expect(entry).toEqual({ clientId: "core:bot:conf", role: "core", agent: "momentum", bot: { name: "conf", act: "entry", signal: 41, slippageBps: 300 } })
+  const exit = botClient({ name: "conf", agent: "momentum" }, { act: "exit", position: "entry_1", reason: "stop_loss", outside: "12" })
+  expect(exit).toEqual({ clientId: "core:bot:conf", role: "core", agent: "momentum", bot: { name: "conf", act: "exit", position: "entry_1", reason: "stop_loss", outside: "12" } })
   // Its rows read as before: no field a rules bot's rows didn't have.
   expect(botFields(entry.bot)).toEqual({ bot: "conf", botAct: "entry", botSignal: 41 })
   expect(botFields(exit.bot)).toEqual({ bot: "conf", botAct: "exit", botPosition: "entry_1", botReason: "stop_loss", botOutside: "12" })
   expect(botFields({ name: "conf", act: "entry", kind: "rules" })).toEqual({ bot: "conf", botAct: "entry" })
 })
 
-test("a code bot's client says its kind and the request it came from; its mode is still its card's, whatever the Candle Harness's", () => {
+test("a code bot's client says its kind and the request it came from", () => {
   const request = botRequestId()
   expect(request).toMatch(/^req_[A-Za-z0-9_-]{12}$/)
   expect(botRequestId()).not.toBe(request)
-  const client = botClient({ kind: "code", name: "scalper", agent: "momentum", mode: "paper", slippageBps: 150 }, { act: "entry", request })
-  expect(client.bot).toEqual({ name: "scalper", act: "entry", mode: "paper", slippageBps: 150, kind: "code", request })
+  const client = botClient({ kind: "code", name: "scalper", agent: "momentum", slippageBps: 150 }, { act: "entry", request })
+  expect(client.bot).toEqual({ name: "scalper", act: "entry", slippageBps: 150, kind: "code", request })
   expect(botFields(client.bot)).toEqual({ bot: "scalper", botAct: "entry", botKind: "code", botRequest: request })
   expect(sourceOf(client)).toBe("bot")
-  expect(modeFor(client, "live")).toBe("paper")
-  // A bot's mode is only the core's own client's to carry.
-  expect(modeFor({ role: "harness", bot: client.bot }, "live")).toBe("live")
 })
 
 test("the pace: the core's own trades on a key keep to 20 in 75 s, buys to 15, and a waiting sell goes before the next buy", () => {
@@ -144,51 +135,42 @@ test("a trigger's trade past the pace: a buy is refused with nothing sent, a sel
   await trades.waitForRoom({ tool: "candle_get_market", args: {} }, "momentum", () => "MOON")
 })
 
-test("Candle stopping a key pauses every bot on it, live or on paper", () => {
+test("Candle stopping a key pauses every bot on it", () => {
   const { trades, sent } = desk()
   trades.noteOperation({ agent: "momentum", error: { code: "RISK_LIMIT_REACHED" } })
   trades.noteOperation({ agent: "swing", error: { code: "SWAP_FAILED" } })
-  trades.note(row("paper.call", T0, { agent: "scout", tool: "candle_trade", isError: true, answer: '{"code":"RISK_LIMIT_REACHED"}' }))
-  trades.note(row("paper.call", T0, { agent: "swing", tool: "candle_trade", isError: true, answer: '{"code":"INSUFFICIENT_BALANCE"}' }))
-  expect(sent.paused).toEqual(["momentum", "scout"])
+  expect(sent.paused).toEqual(["momentum"])
 })
 
-test("a bot's trade goes in the bot's mode, never the client's or the Candle Harness's: paper to the face, live to a card it runs", async () => {
+test("a bot's trade proposes a card and runs without a card when inside limits", async () => {
   const { trades, sent } = desk()
-  const given = botClient({ kind: "code", name: "scalper", agent: "momentum", mode: "live" }, { act: "entry", request: "req_a" })
-  const paper = (await trades.send({ tool: "candle_trade", args: { mint: MOON, side: "buy", amountUsd: "1.00" } }, given, "paper", "the bot buys")) as { paper: unknown }
-  expect(paper.paper).toBeDefined()
-  expect(sent.paper[0]!.client.bot).toMatchObject({ mode: "paper", kind: "code", request: "req_a" })
-  expect(sent.proposed).toHaveLength(0)
-  const live = (await trades.send({ tool: "candle_trade", args: { mint: MOON, side: "buy", amountUsd: "1.00" } }, given, "live", "the bot buys")) as { instant?: unknown; cardId: string }
+  const given = botClient({ kind: "code", name: "scalper", agent: "momentum" }, { act: "entry", request: "req_a" })
+  const live = (await trades.send({ tool: "candle_trade", args: { mint: MOON, side: "buy", amountUsd: "1.00" } }, given, "the bot buys")) as { instant?: unknown; cardId: string }
   expect(live.instant).toEqual({ ok: true })
-  // Live params carry no paper flag, whatever the trade asked.
   expect(sent.proposed[0]!.params).toEqual({ mint: MOON, side: "buy", amountUsd: "1.00" })
-  expect(sent.proposed[0]!.client.bot?.mode).toBe("live")
   expect(sent.proposed[0]!.reason).toBe("the bot buys")
 })
 
-test("a bot only buys, sells and swaps; a swap has no paper form", async () => {
+test("a bot only buys, sells and swaps", async () => {
   const { trades } = desk()
-  const client = botClient({ name: "conf", agent: "momentum", mode: "paper" }, { act: "entry" })
-  await expect(trades.send({ tool: "candle_swap", args: {} }, client, "paper", "x")).rejects.toMatchObject({ code: "NO_PAPER_SWAPS" })
-  await expect(trades.send({ tool: "candle_get_market", args: {} }, client, "live", "x")).rejects.toMatchObject({ code: "NOT_A_CARD" })
+  const client = botClient({ name: "conf", agent: "momentum" }, { act: "entry" })
+  await expect(trades.send({ tool: "candle_get_market", args: {} }, client, "x")).rejects.toMatchObject({ code: "NOT_A_CARD" })
 })
 
 test("a card that waits for the person comes back open; an exit refused at approval is withdrawn, an entry's isn't", async () => {
   const waits = desk({ run: "waits" })
-  const open = (await waits.trades.send({ tool: "candle_trade", args: { mint: MOON, side: "buy", amountUsd: "3.00" } }, botClient({ name: "conf", agent: "momentum", mode: "live" }, { act: "entry" }), "live", "x")) as { state: string; instant?: unknown }
+  const open = (await waits.trades.send({ tool: "candle_trade", args: { mint: MOON, side: "buy", amountUsd: "3.00" } }, botClient({ name: "conf", agent: "momentum" }, { act: "entry" }), "x")) as { state: string; instant?: unknown }
   expect(open.state).toBe("awaiting_approval")
   expect(open.instant).toBeUndefined()
   const throws = desk({ run: "throws" })
-  await expect(throws.trades.send({ tool: "candle_trade", args: { mint: MOON, side: "sell", percent: 100 } }, botClient({ name: "conf", agent: "momentum", mode: "live" }, { act: "exit", position: "e1", reason: "stop_loss" }), "live", "x")).rejects.toThrow("Candle stopped the key.")
+  await expect(throws.trades.send({ tool: "candle_trade", args: { mint: MOON, side: "sell", percent: 100 } }, botClient({ name: "conf", agent: "momentum" }, { act: "exit", position: "e1", reason: "stop_loss" }), "x")).rejects.toThrow("Candle stopped the key.")
   expect(throws.sent.withdrawn).toEqual(["card-1"])
-  await expect(throws.trades.send({ tool: "candle_trade", args: { mint: MOON, side: "buy", amountUsd: "1.00" } }, botClient({ kind: "code", name: "scalper", agent: "momentum", mode: "live" }, { act: "entry" }), "live", "x")).rejects.toThrow()
+  await expect(throws.trades.send({ tool: "candle_trade", args: { mint: MOON, side: "buy", amountUsd: "1.00" } }, botClient({ kind: "code", name: "scalper", agent: "momentum" }, { act: "entry" }), "x")).rejects.toThrow()
   expect(throws.sent.withdrawn).toEqual(["card-1"])
 })
 
 test("a code bot's trades fold into one line a bot as a rules bot's do", () => {
-  const n = rowNotice(row("paper.call", T0, { bot: "scalper", botAct: "entry", botKind: "code", botRequest: "req_a", args: { mint: MOON }, isError: false }), undefined, () => undefined, () => "MOON")
+  const n = rowNotice(row("operation.succeeded", T0, { opId: "op-1" }), "filled", () => ({ bot: { name: "scalper", act: "entry", kind: "code", token: "MOON" } }), () => "MOON")
   expect(n?.kind).toBe("bots")
-  expect(n?.bot).toEqual({ bot: "scalper", verb: "bought", token: "MOON", paper: true })
+  expect(n?.bot).toEqual({ bot: "scalper", verb: "bought", token: "MOON" })
 })

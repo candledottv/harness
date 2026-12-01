@@ -4,7 +4,8 @@ import { mkdtempSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { BUILT_IN, CANDLE_DARK, CANDLE_LIGHT, TERMINAL } from "./theme"
-import { configTheme, fileThemes, loadTheme, memoryThemes, parseTheme, startingTheme } from "./themes"
+import { fileThemes } from "../core/workspace-store"
+import { configTheme, loadTheme, memoryThemes, parseTheme, startingTheme } from "./themes"
 
 const DARK = BUILT_IN[CANDLE_DARK]!
 const LIGHT = BUILT_IN[CANDLE_LIGHT]!
@@ -31,7 +32,7 @@ test("each leaf that can't be read is named with its line and left out; the them
   expect(read.problems).toEqual([
     'themes/Mine.toml line 1: base is "Candle dusk"; a theme starts from "Candle dark" or "Candle light", so it\'s Candle dark',
     'themes/Mine.toml line 2: pane is "blue"; a colour is written "#rrggbb", such as "#6cb6ff". It\'s left out.',
-    'themes/Mine.toml line 3: "glow" isn\'t one of a theme\'s colours (page, bar, pane, border, selected, focus, bright, text, dim, heading, attention, good, bad, control, control_bg, control_hover, bad_bg, paper_bg, and [reply]). It\'s left out.',
+    'themes/Mine.toml line 3: "glow" isn\'t one of a theme\'s colours (page, bar, pane, border, selected, focus, bright, text, dim, heading, attention, good, bad, control, control_bg, control_hover, bad_bg, and [reply]). It\'s left out.',
     'themes/Mine.toml line 7: "italic" isn\'t one of a reply\'s colours (heading, bright, dim, code, quote). It\'s left out.',
   ])
   const loaded = loadTheme("Mine", memoryThemes({ Mine: source }))

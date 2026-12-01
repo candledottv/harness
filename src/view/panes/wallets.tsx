@@ -20,13 +20,9 @@
 // Empty token accounts: a TEE wallet's, as Candle's preview counted them, on a line of their own ("3 empty
 // token accounts · 0.00446 SOL back"), with `close` once the Candle Harness runs the close (cli-table.ts closeEmptyOn).
 // One line a wallet keeps a word for them, and the line shows under its address.
-import type { WalletsTopic } from "../../core/agent-wallets"
+import { type AutonomyTopic, isCounted, type PortfolioView, shownGroup, viewName, viewTitle, type WalletsShown, type WalletsTopic } from "../../shared/wallets-view"
 import { chainName, enabledChains } from "../../shared/chains"
-import type { AutonomyTopic } from "../../core/autonomy"
-import { isCounted } from "../../core/empty-accounts"
-import { type PortfolioView, viewName, viewTitle } from "../../core/portfolio-view"
-import type { WalletGroup } from "../../core/wallet-groups"
-import { shownGroup, type WalletsShown } from "../../core/wallets-shown"
+import type { WalletGroup } from "../../shared/wallet-groups"
 import { amount, ago, approxUsd, shortAddress, wrap } from "../format"
 import { C, money } from "../theme"
 import { groupedWallets, headingId, type ListGroup, walletRowId } from "../wallet-list"
@@ -87,7 +83,7 @@ export const grouping = (g: WalletsGrouping | undefined, choice: WalletsShown | 
 
 export function walletLines(
   p: PortfolioView | undefined,
-  opts: { mode: "paper" | "live"; now: number; width: number; shownInFull?: string; rows?: number; hidden?: HiddenWallets; inside?: InsideWallets; empty?: EmptyWallets; closeOn?: boolean; grouping?: WalletsGrouping; hood?: HoodOffers },
+  opts: { now: number; width: number; shownInFull?: string; rows?: number; hidden?: HiddenWallets; inside?: InsideWallets; empty?: EmptyWallets; closeOn?: boolean; grouping?: WalletsGrouping; hood?: HoodOffers },
 ): Line[] {
   if (p && p.readAt !== null && opts.grouping && grouping(opts.grouping, opts.hidden?.choice)) return [...groupedLines(p, opts, opts.grouping), ...hiddenLine(p, opts.hidden)]
   const tail = hiddenLine(p, opts.hidden)
@@ -109,7 +105,7 @@ function hiddenLine(p: PortfolioView | undefined, hidden: HiddenWallets | undefi
   return segs.length ? [{ segs }] : []
 }
 
-function walletLinesIn(p: PortfolioView | undefined, opts: { mode: "paper" | "live"; now: number; width: number; shownInFull?: string; inside?: InsideWallets; empty?: EmptyWallets; closeOn?: boolean; hood?: HoodOffers }, compact: boolean): Line[] {
+function walletLinesIn(p: PortfolioView | undefined, opts: { now: number; width: number; shownInFull?: string; inside?: InsideWallets; empty?: EmptyWallets; closeOn?: boolean; hood?: HoodOffers }, compact: boolean): Line[] {
   const out: Line[] = []
   const full = (address: string) => wrap(address, Math.max(10, opts.width - 2)).map((part) => line(`  ${part}`, C.hi))
   const copy: Seg[] = [{ text: " ", fg: C.ink }, chip("⧉", "copy")]
@@ -131,9 +127,7 @@ function walletLinesIn(p: PortfolioView | undefined, opts: { mode: "paper" | "li
   // On Free a TEE wallet is listed but can't pay, so that goes first too.
   if (p?.teeNote && p.wallets.some((w) => w.kind === "tee")) out.push(line(p.teeNote, C.dim))
   if (!p || p.readAt === null) {
-    // Paper needs no funds; in live, that line only crowded a short pane.
-    if (opts.mode === "paper") out.push(line("Paper trades need no funds.", C.dim))
-    else if (p?.failed) out.push(...wrap(`Couldn't read your wallets: ${p.failed}. Trying again every 15 s.`, Math.max(10, opts.width)).map((t) => line(t, C.look)))
+    if (p?.failed) out.push(...wrap(`Couldn't read your wallets: ${p.failed}. Trying again every 15 s.`, Math.max(10, opts.width)).map((t) => line(t, C.look)))
     else out.push(line("Reading your wallets…", C.dim))
     return [...out, ...readOnly]
   }
@@ -229,18 +223,16 @@ function hoodOfferLines(offers: HoodOffers, width: number): Line[] {
 export const hoodOffers = (topic: Pick<WalletsTopic, "hoodWallet"> | undefined): HoodOffers => Object.entries(topic?.hoodWallet ?? {}).map(([agent, f]) => ({ agent, line: f.line }))
 
 /**
- * Wallets read and holding nothing: where funds go, which the embedded wallet's ⧉ copies, and in paper
- * that none are needed. Candle has no paper balance to show yet.
+ * Wallets read and holding nothing: where funds go, which the embedded wallet's ⧉ copies.
  */
-function fundLines(p: PortfolioView, opts: { mode: "paper" | "live"; width: number }): Line[] {
+function fundLines(p: PortfolioView, opts: { width: number }): Line[] {
   const empty = p.wallets.every((w) => !w.stopped && (w.native?.amount ?? 0) === 0 && w.tokens !== null && w.tokens.length === 0)
   if (!empty || !p.deposit) return []
   const say = (text: string) => wrap(text, Math.max(10, opts.width)).map((t) => line(t, C.dim))
-  const paper = opts.mode === "paper" ? say("Paper trades need no funds.") : []
   // Candle's read leaves out a wallet no agent's key may use, so it isn't empty: unread ("send SOL" over a
   // wallet that holds SOL would mislead).
-  if (!p.wallets.some((w) => w.address === p.deposit) && p.readOnly.length > 0) return [...say("Its balance isn't shown: no agent's key here may use it. allow lets one."), ...paper]
-  return [...say("⧉ copies its address: send SOL to trade live."), ...paper]
+  if (!p.wallets.some((w) => w.address === p.deposit) && p.readOnly.length > 0) return say("Its balance isn't shown: no agent's key here may use it. allow lets one.")
+  return say("⧉ copies its address: send SOL to trade live.")
 }
 
 /** The wallets that trade inside limits, by address, from the `autonomy` topic. */

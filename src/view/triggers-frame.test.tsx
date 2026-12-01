@@ -31,14 +31,14 @@ const SIZES = [
 ] as const
 
 const at = (ms: number) => new Date(CLOCK - ms).toISOString()
-const view = (over: Partial<TriggerView> & Pick<TriggerView, "name" | "line" | "words">): TriggerView => ({ agent: "agent-a", expansion: over.line, class: "level", on: true, live: true, mode: "live", again: false, armed: true, ...over })
+const view = (over: Partial<TriggerView> & Pick<TriggerView, "name" | "line" | "words">): TriggerView => ({ agent: "agent-a", expansion: over.line, class: "level", on: true, live: true, again: false, armed: true, ...over })
 const ASKS = "Asks you each time: the embedded wallet asks every time, so each firing is a card for you to approve or reject within 60 s."
 const TOPIC: TriggersTopic = {
   problems: [],
   triggers: [
     view({ name: "jupf stop", line: "when JUPF < $0.40 sell 50% of JUPF", words: "When JUPF's price falls below $0.40, sell 50% of JUPF. Fires once, then switches off.", paysFrom: "embedded", runs: { runs: "asks", words: ASKS }, watching: "checked about every 5 s · JUPF $0.4249", paceMs: 5000, fills: [{ label: "new TEE wallet for agent-a", line: "candle vault promote --to-key ABCDEFGH --label agent-a-tee --from " }] }),
     view({ name: "morning buy", class: "schedule", line: "every weekday 09:00 buy $1 of JUPF", words: "Every weekday at 09:00, buy $1 of JUPF.", paysFrom: "tee-one", runs: { runs: "own", words: "Runs on its own: tee-one trades inside limits. Each firing trades with a receipt while it fits $1.50 a trade and tee-one's $5.00 a day without a card; over them, it's a card that waits for you." }, watching: "next run 09:00 today", lastFired: at(82_800_000), armed: false }),
-    view({ name: "conf", class: "tape", line: "when confluence mcap < 500k wake agent-a", words: "When Hacc's tape shows a confluence under $500k market cap, wake agent-a. Each token once in 30 min.", runs: { runs: "wakes", words: "Wakes agent-a: its trades run as yours would, inside the wallet's figures with a receipt, over them as a card." }, watching: "watches Hacc's tape for confluence", lastFired: at(120_000), cooldownMs: 1_800_000, armed: false }),
+    view({ name: "conf", class: "tape", line: "when confluence mcap < 500k wake agent-a", words: "When Candle Intelligence's tape shows a confluence under $500k market cap, wake agent-a. Each token once in 30 min.", runs: { runs: "wakes", words: "Wakes agent-a: its trades run as yours would, inside the wallet's figures with a receipt, over them as a card." }, watching: "watches Candle Intelligence's tape for confluence", lastFired: at(120_000), cooldownMs: 1_800_000, armed: false }),
     view({ name: "dip buy", agent: "agent-b", line: "when JUPF down 20% buy $3 of JUPF again", words: "When JUPF is 20% under agent-b's entry, buy $3 of JUPF. Again each time it crosses back.", again: true, paysFrom: "embedded", runs: { runs: "asks", words: "Asks you each time: this buy, $3.01 with Candle's fee, is over the embedded wallet's $1.50 a trade without a card, so each firing is a card for you to approve or reject within 60 s." }, watching: "checked about every 5 s · JUPF $0.4249", lastFired: at(1_740_000), expired: { cardId: "c-dip", at: at(1_680_000) } }),
     view({ name: "bonk tp", on: false, live: false, line: "when BONKF up 50% sell 100% of BONKF", words: "When BONKF is 50% over your entry, sell all of it. Fires once, then switches off.", armed: false }),
   ],
@@ -101,7 +101,7 @@ const base = (cardId: string, over: Partial<ViewCard>, d: Partial<ViewCard["disp
   expiresAt: new Date(CLOCK + 42_000).toISOString(),
   side: "buy",
   params: { mint: MINT, side: "buy", amountUsd: "3" },
-  display: { title: "BUY $3.00 of JUPF", headline: "BUY $3.00 of JUPF", agent: "agent-a", wallet: EMBEDDED, walletLabel: "embedded", mode: "live", expiresAt: new Date(CLOCK + 42_000).toISOString(), mint: MINT, mintLabel: "JUPF", gets: { amount: 7.06, asset: "JUPF" }, valueUsd: 3, paysFrom: "pays from embedded", ...d },
+  display: { title: "BUY $3.00 of JUPF", headline: "BUY $3.00 of JUPF", agent: "agent-a", wallet: EMBEDDED, walletLabel: "embedded", expiresAt: new Date(CLOCK + 42_000).toISOString(), mint: MINT, mintLabel: "JUPF", gets: { amount: 7.06, asset: "JUPF" }, valueUsd: 3, paysFrom: "pays from embedded", ...d },
   ...over,
 })
 const proposed = (asks: boolean): ViewCard =>

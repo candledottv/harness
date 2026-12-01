@@ -8,6 +8,7 @@ import { type Engine, type EngineId, engineRegistry } from "./engine"
 import { grokEngine } from "./grok"
 import { opencodeEngine } from "./opencode"
 import { piEngine } from "./pi"
+import { quantEngine } from "./quant"
 
 /**
  * This program, as an engine's MCP config runs it: the compiled binary itself, or Bun running main.ts. A run from
@@ -27,6 +28,7 @@ export function buildEngines(
 ): Map<EngineId, Engine> {
   return new Map(
     engineRegistry([
+      quantEngine(),
       claudeEngine(config.engine.claude.path),
       codexEngine(config.engine.codex.path, { homesDir: dirs.homesDir, ...(env.CODEX_HOME ? { codexHome: env.CODEX_HOME } : {}) }),
       grokEngine(config.engine.grok.path, { homesDir: dirs.homesDir, ...(env.GROK_HOME ? { grokHome: env.GROK_HOME } : {}) }),

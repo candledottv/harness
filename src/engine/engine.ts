@@ -11,38 +11,30 @@ import type { Turn } from "./events"
 import type { RunHooks } from "./spawn"
 import type { ToolSettings } from "./tools"
 
-export const ENGINE_IDS = ["claude-code", "codex", "grok", "opencode", "pi"] as const
-export type EngineId = (typeof ENGINE_IDS)[number]
+import {
+  CODING_ENGINE_IDS,
+  type CodingEngineId,
+  ENGINE_IDS,
+  ENGINE_LABELS,
+  type EngineCapabilities,
+  type EngineCheck,
+  type EngineId,
+  type EngineModel,
+  isCodingEngineId,
+  isEngineId,
+} from "../shared/engines"
 
-export const ENGINE_LABELS: Readonly<Record<EngineId, string>> = { "claude-code": "Claude Code", codex: "Codex", grok: "Grok", opencode: "OpenCode", pi: "Pi" }
-
-export function isEngineId(value: unknown): value is EngineId {
-  return typeof value === "string" && (ENGINE_IDS as readonly string[]).includes(value)
-}
-
-export type EngineCheck = { ok: true; version: string } | { ok: false; version?: string; message: string }
-
-export interface EngineModel {
-  /** What the harness's model flag takes. */
-  id: string
-  label: string
-  /** The harness's own default, where it says. */
-  isDefault?: boolean
-}
-
-export interface EngineCapabilities {
-  webSearch: boolean
-  webFetch: boolean
-  /**
-   * The engine's own file tools, held to the research folder: `own` reads and writes; `write` writes
-   * only, and reads through the core's research tools (Codex with the shell off); `none` has no
-   * file tools of its own on this platform.
-   */
-  files: "own" | "write" | "none"
-  /** Whether a list of shell commands can be held; without it a list means off. */
-  shellList: boolean
-  /** Token deltas, rather than whole messages. */
-  deltas: boolean
+export {
+  CODING_ENGINE_IDS,
+  type CodingEngineId,
+  ENGINE_IDS,
+  ENGINE_LABELS,
+  type EngineCapabilities,
+  type EngineCheck,
+  type EngineId,
+  type EngineModel,
+  isCodingEngineId,
+  isEngineId,
 }
 
 /** The MCP server a turn reaches Candle through: `candle-harness mcp --token-file …`. */

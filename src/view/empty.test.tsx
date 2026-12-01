@@ -71,33 +71,32 @@ describe("a fresh install: every tab, every pane on screen says something", () =
     expect(said).toContain("Try ctrl-t on a row: it asks me about that token.")
   })
 
-  test("on Trade, Activity shows Hacc's tape, dim and labelled, and the token pane Candle's list, which Positions doesn't repeat", async () => {
+  test("on Live, Activity shows Candle Intelligence's tape, dim and labelled, and the token pane Candle's list, which Positions doesn't repeat", async () => {
     ;({ setup } = await drawScene("fresh", 140, 40, "trade"))
     const panes = framedPanes(setup.captureCharFrame())
     const activity = panes.find((p) => p.title.startsWith("Activity"))!
-    expect(activity.title).toContain("Hacc's tape")
-    expect(activity.rows.join("\n")).toContain("↑ Hacc's tape, until your first card")
+    expect(activity.title).toContain("Activity · Candle Intelligence")
+    expect(activity.rows.join("\n")).toContain("↑ Candle Intelligence tape, until your first card")
     expect(panes.find((p) => p.title.startsWith("Token"))!.rows.join("\n")).toContain("ORBIT")
     const positions = panes.find((p) => p.title.startsWith("Positions"))!.rows.join("\n")
-    expect(positions).toContain("No open paper positions.")
+    expect(positions).toContain("No positions yet.")
     expect(positions).not.toContain("ORBIT")
     const wallets = panes.find((p) => p.title.startsWith("Wallets"))!.rows.join("\n")
     expect(wallets).toContain("send SOL to trade live")
-    expect(wallets).toContain("Paper trades need no funds.")
   })
 
   test("Activity's tape is subscribed while Activity has no line of its own, and let go at its first", async () => {
     const drawn = await drawScene("fresh", 140, 40, "trade")
     setup = drawn.setup
     expect(drawn.session.wanted.at(-1)).toEqual(["signals", "asks"])
-    // Unfiltered: the Trade tab's Signals choice, if it had one, is for a Signals pane.
+    // Unfiltered: the Live tab's Signals choice, if it had one, is for a Signals pane.
     expect(drawn.session.filters.at(-1)).toEqual({})
     await act(async () => drawn.session.push("activity", { lines: [{ seq: 1, at: new Date(CLOCK).toISOString(), text: "live mode", tone: "info" }] }, true))
     await drawn.setup.renderOnce()
     expect(drawn.session.wanted.at(-1)).toEqual(["asks"])
     const activity = framedPanes(drawn.setup.captureCharFrame()).find((p) => p.title.startsWith("Activity"))!
-    expect(activity.title).not.toContain("Hacc")
-    expect(activity.rows.join("\n")).not.toContain("Hacc's tape")
+    expect(activity.title).not.toContain("Candle Intelligence")
+    expect(activity.rows.join("\n")).not.toContain("Candle Intelligence's tape")
   })
 
   test("on Trending, the token pane says how to pick one rather than repeat the lists", async () => {

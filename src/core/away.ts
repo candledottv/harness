@@ -71,7 +71,6 @@ export interface AwayEntry {
   /** Its last row: a turn's end, a card's close. */
   last: string
   agent?: string
-  mode: "paper" | "live"
   text: string
   tone: Tone
   mint?: string
@@ -80,8 +79,7 @@ export interface AwayEntry {
   seqs: number[]
 }
 
-/** `not-sold`: a live sell Candle closed as the key's paper position, so nothing live was sold. */
-export type TradeOutcome = "filled" | "not-sold" | "failed" | "refused" | "unknown" | "sent" | "abandoned" | "rejected" | "withdrawn" | "expired" | "waiting" | "approved"
+export type TradeOutcome = "filled" | "failed" | "refused" | "unknown" | "sent" | "abandoned" | "rejected" | "withdrawn" | "expired" | "waiting" | "approved"
 
 export interface AwayCard extends AwayEntry {
   outcome: TradeOutcome
@@ -93,7 +91,6 @@ export interface AwayCard extends AwayEntry {
   withoutCard?: true
   /** Typed, run at once under `cards.typedTrades = "instant"`. */
   instant?: true
-  paper?: true
   /** A trigger's card: the trigger's name. */
   trigger?: string
   /** A trigger's card that expired with nobody there, not yet run again: its id, for `run it now`. */
@@ -104,7 +101,6 @@ export interface AwayCard extends AwayEntry {
 export interface AwayBot {
   name: string
   agent?: string
-  mode: "paper" | "live"
   /** Entries and exits that filled in the gap. */
   bought: number
   sold: number
@@ -127,7 +123,6 @@ export interface AwayBot {
 export interface AwayBotBook {
   name: string
   agent: string
-  mode: "paper" | "live"
   realizedUsd: number | null
   open: { mint: string; symbol?: string }[]
 }
@@ -402,9 +397,9 @@ export function awayRecords(rows: readonly JournalRow[], from: number, to: numbe
   const triggers: AwayEntry[] = []
   const firings = new Map<string, AwayEntry>()
   const bots = new Map<string, AwayBot>()
-  const botOf = (name: string, agent: string | undefined, mode: "paper" | "live"): AwayBot => {
+  const botOf = (name: string, agent: string | undefined): AwayBot => {
     let b = bots.get(name)
-    if (!b) bots.set(name, (b = { name, ...(agent ? { agent } : {}), mode, bought: 0, sold: 0, exits: {}, skipped: 0, trades: [], held: [] }))
+    if (!b) bots.set(name, (b = { name, ...(agent ? { agent } : {}), bought: 0, sold: 0, exits: {}, skipped: 0, trades: [], held: [] }))
     return b
   }
   /** A bot's trade that filled: counted as bought or sold, an exit by its reason. */
@@ -419,7 +414,7 @@ export function awayRecords(rows: readonly JournalRow[], from: number, to: numbe
   const harness: HarnessTrade[] = []
   const entry = (group: readonly JournalRow[]): AwayEntry => {
     const e = entryWords(group, symbolOf)
-    return { at: e.at, last: e.last, ...(e.agent ? { agent: e.agent } : {}), mode: e.mode, text: e.text, tone: e.tone, ...(e.mint ? { mint: e.mint } : {}), ...(e.symbol ? { symbol: e.symbol } : {}), seqs: e.seqs }
+    return { at: e.at, last: e.last, ...(e.agent ? { agent: e.agent } : {}), text: e.text, tone: e.tone, ...(e.mint ? { mint: e.mint } : {}), ...(e.symbol ? { symbol: e.symbol } : {}), seqs: e.seqs }
   }
 
   for (const raw of groups) {
@@ -428,7 +423,7 @@ export function awayRecords(rows: readonly JournalRow[], from: number, to: numbe
     const isLife = group.some(isLifeRow)
     const created = group.find((r) => r.type === "card.created")
     const trade = isLife && (isTradeRow(created) || isTradeRow(group.find((r) => r.type === "operation.submitting")))
-    if (trade && created && created.mode === "live" && typeof created.opId === "string") {
+    if (trade && created && typeof created.opId === "string") {
       const end = group.findLast((r) => CARD_END[r.type] !== undefined)
       const done = group.find((r) => r.type === "operation.succeeded")
       const sig = done ? signatureOf(done.result) : undefined
@@ -451,13 +446,12 @@ export function awayRecords(rows: readonly JournalRow[], from: number, to: numbe
       const e = entry(group)
       const approved = group.find((r) => r.type === "card.approved")
       const end = group.findLast((r) => CARD_END[r.type] !== undefined)
-      const closedAsPaper = end?.type === "operation.succeeded" && end.paper === true
-      const outcome: TradeOutcome = closedAsPaper ? "not-sold" : end ? CARD_END[end.type]! : approved ? "approved" : group.some((r) => r.type === "approval.refused") ? "refused" : "waiting"
+      const outcome: TradeOutcome = end ? CARD_END[end.type]! : approved ? "approved" : group.some((r) => r.type === "approval.refused") ? "refused" : "waiting"
       const value = record(created?.value)
       const usd = num(value?.usd)
       // A bot's trade is the bot's, a rules bot's or a code bot's: its section, never Trades (a busy bot would bury the person's own).
       if (typeof created?.bot === "string") {
-        const b = botOf(created.bot, created.agent, created.mode)
+        const b = botOf(created.bot, created.agent)
         if (outcome === "filled") botFilled(b, created.botAct, created.botReason)
         if (BAD_OUTCOMES.has(outcome) || outcome === "expired" || outcome === "waiting") b.held.push(e)
         else b.trades.push(e)
@@ -485,36 +479,26 @@ export function awayRecords(rows: readonly JournalRow[], from: number, to: numbe
 
   for (const row of singles) {
     if (!inGap(row)) continue
-    // A bot's paper trades, its decisions' troubles and its skips are the bot's section.
-    if (typeof row.bot === "string" && (row.type === "paper.call" || row.type === "card.refused")) {
-      const b = botOf(row.bot, row.agent, row.type === "paper.call" ? row.mode : row.botMode === "paper" ? "paper" : row.mode)
-      if (row.type === "card.refused" || row.isError === true) b.held.push(entry([row]))
-      else {
-        botFilled(b, row.botAct, row.botReason)
-        b.trades.push(entry([row]))
-      }
+    // A bot's decisions' troubles and its skips are the bot's section.
+    if (typeof row.bot === "string" && row.type === "card.refused") {
+      botOf(row.bot, row.agent).held.push(entry([row]))
       continue
     }
     if (row.type.startsWith("bot.") && typeof row.name === "string") {
-      const mode = row.botMode === "paper" || row.botMode === "live" ? row.botMode : row.mode
-      if (row.type === "bot.skipped") botOf(row.name, row.agent, mode).skipped += typeof row.count === "number" ? row.count : 1
+      if (row.type === "bot.skipped") botOf(row.name, row.agent).skipped += typeof row.count === "number" ? row.count : 1
       else if (row.type === "bot.refused" && row.code === "FIGURE_DAY") {
         // Its day figure reached: the one thing worth knowing on return, said once from when, not once a refusal.
-        const b = bots.get(row.name) ?? botOf(row.name, row.agent, mode)
+        const b = bots.get(row.name) ?? botOf(row.name, row.agent)
         if (!b.dayFigure) {
           const figure = /over its (\$[\d,.]+) a day/.exec(String(row.words ?? ""))?.[1]
           const words = `refused its buys from ${hm(ms(row.at))} on: over its ${figure ? `${figure} a day` : "day figure"}`
           b.dayFigure = { from: row.at, ...(figure ? { figure } : {}), words }
           b.held.push({ ...entry([row]), text: words, tone: "warn" })
         }
-      } else if (botHeldRow(row)) botOf(row.name, row.agent, mode).held.push(entry([row]))
+      } else if (botHeldRow(row)) botOf(row.name, row.agent).held.push(entry([row]))
       continue
     }
-    if (row.type === "paper.call") {
-      const e = entry([row])
-      const args = record(row.args)
-      trades.push({ ...e, outcome: row.isError === true ? "refused" : "filled", paper: true, ...(str(args?.side) ? { side: str(args?.side) } : {}) })
-    } else if (row.type === "agent.turn_failed") turns.push(entry([row]))
+    if (row.type === "agent.turn_failed") turns.push(entry([row]))
     else if (CHANGE_TYPES.has(row.type)) changes.push(entry([row]))
     else if (stopRow(row)) stopped.push(entry([row]))
     else if (triggerRow(row)) {
@@ -551,9 +535,8 @@ export function withBooks(active: readonly AwayBot[], books: readonly AwayBotBoo
     let b = out.find((x) => x.name === book.name)
     if (!b) {
       if (book.open.length === 0) continue
-      out.push((b = { name: book.name, agent: book.agent, mode: book.mode, bought: 0, sold: 0, exits: {}, skipped: 0, trades: [], held: [] }))
+      out.push((b = { name: book.name, agent: book.agent, bought: 0, sold: 0, exits: {}, skipped: 0, trades: [], held: [] }))
     }
-    b.mode = book.mode
     if (b.sold > 0 || book.realizedUsd !== 0) b.realizedUsd = book.realizedUsd
     b.open = book.open
   }
@@ -755,7 +738,7 @@ export class AwayDesk {
       ...(read.cut && firstInGap ? { cut: { from: firstInGap.at } } : read.cut && rows[0] ? { cut: { from: rows[0].at } } : {}),
       pnl: { state: "reading", label: "since last session", usd: null, from: null, short: false, agents: {} },
       outside: { state: "reading", agents: this.deps.agents().map(({ agent }) => ({ agent, state: "reading", fills: [], maybe: [], claimed: 0 })) },
-      signals: this.deps.mine ? { state: "reading", count: 0, newest: [] } : { state: "off", count: 0, newest: [], words: "Hacc is off in this Candle Harness's config ([hacc] enabled = false)." },
+      signals: this.deps.mine ? { state: "reading", count: 0, newest: [] } : { state: "off", count: 0, newest: [], words: "Candle Intelligence is off in this Candle Harness's config ([hacc] enabled = false)." },
       holdings: { state: "reading", changes: [] },
       counts: {
         turns: r.turns.length,
@@ -899,7 +882,7 @@ export class AwayDesk {
         const answer = await this.deps.mine(after)
         if (!answer) {
           this.update(id, (x) => {
-            x.signals = { state: "off", count: 0, newest: [], words: "Hacc is off in this Candle Harness's config ([hacc] enabled = false)." }
+            x.signals = { state: "off", count: 0, newest: [], words: "Candle Intelligence is off in this Candle Harness's config ([hacc] enabled = false)." }
           })
           return
         }

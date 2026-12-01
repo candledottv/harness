@@ -1,0 +1,50 @@
+ candle  connect Candle or explore 1 Research                                   
+                                                                                
+ ╭────────────────────────────────────────────────────────────────────────────╮ 
+ │                                                                            │ 
+ │  Connect Candle   built-in Quant ready                                     │ 
+ │                                                                            │ 
+ │  Quant runs directly on Candle with zero external setup. Sign in once or   │ 
+ │  paste a live key to trade; or explore 1 Research right away.              │ 
+ │                                                                            │ 
+ │  ▸ 1. Sign in with Candle           1-click browser OAuth · no spend cap   │ 
+ │    2. Live key                                          paste cndl_live_…  │ 
+ │                                                                            │ 
+ │    3. Explore 1 Research        Esc · browse signals first without a key   │ 
+ │    ▸  Connect Claude Code / Codex              optional BYO coding agent   │ 
+ │                                                                            │ 
+ │  Vault & TEE wallets are optional in Pro / Settings. Keys save 0600        │ 
+ │  locally.                                                                  │ 
+ │                                                                            │ 
+ │                                                                            │ 
+ │                                                                            │ 
+ │                                                                            │ 
+ ╰────────────────────────────────────────────────────────────────────────────╯ 
+                                                                                
+ ↑/↓ move · ⏎ select · Esc explore 1 Research                   ctrl-c ×2 quits 
+
+--- colours ---
+0: 32d583/0e0e10×9 959dab/0e0e10×36 ffffff/0e0e10×35
+1: ffffff/0a0a0a×80
+2: ffffff/0a0a0a×1 32fe9f/111113×78 ffffff/0a0a0a×1
+3: ffffff/0a0a0a×1 32fe9f/111113×1 ffffff/111113×76 32fe9f/111113×1 ffffff/0a0a0a×1
+4: ffffff/0a0a0a×1 32fe9f/111113×1 ffffff/111113×2 f6f8fb/111113×14 32d583/111113×23 ffffff/111113×37 32fe9f/111113×1 ffffff/0a0a0a×1
+5: ffffff/0a0a0a×1 32fe9f/111113×1 ffffff/111113×76 32fe9f/111113×1 ffffff/0a0a0a×1
+6: ffffff/0a0a0a×1 32fe9f/111113×1 ffffff/111113×2 dde2ea/111113×71 ffffff/111113×3 32fe9f/111113×1 ffffff/0a0a0a×1
+7: ffffff/0a0a0a×1 32fe9f/111113×1 ffffff/111113×2 dde2ea/111113×60 ffffff/111113×14 32fe9f/111113×1 ffffff/0a0a0a×1
+8: ffffff/0a0a0a×1 32fe9f/111113×1 ffffff/111113×76 32fe9f/111113×1 ffffff/0a0a0a×1
+9: ffffff/0a0a0a×1 32fe9f/111113×1 ffffff/111113×2 32fe9f/1d2430×2 f6f8fb/1d2430×22 ffffff/1d2430×11 959dab/1d2430×37 ffffff/111113×2 32fe9f/111113×1 ffffff/0a0a0a×1
+10: ffffff/0a0a0a×1 32fe9f/111113×1 ffffff/111113×2 32fe9f/111113×2 dde2ea/111113×13 f6f8fb/1d2430×38 959dab/111113×19 ffffff/111113×2 32fe9f/111113×1 ffffff/0a0a0a×1
+11: ffffff/0a0a0a×1 32fe9f/111113×1 ffffff/111113×76 32fe9f/111113×1 ffffff/0a0a0a×1
+12: ffffff/0a0a0a×1 32fe9f/111113×1 ffffff/111113×2 32fe9f/111113×2 6cb6ff/111113×21 ffffff/111113×8 959dab/111113×41 ffffff/111113×2 32fe9f/111113×1 ffffff/0a0a0a×1
+13: ffffff/0a0a0a×1 32fe9f/111113×1 ffffff/111113×2 32fe9f/111113×2 959dab/111113×30 ffffff/111113×14 959dab/111113×26 ffffff/111113×2 32fe9f/111113×1 ffffff/0a0a0a×1
+14: ffffff/0a0a0a×1 32fe9f/111113×1 ffffff/111113×76 32fe9f/111113×1 ffffff/0a0a0a×1
+15: ffffff/0a0a0a×1 32fe9f/111113×1 ffffff/111113×2 959dab/111113×66 ffffff/111113×8 32fe9f/111113×1 ffffff/0a0a0a×1
+16: ffffff/0a0a0a×1 32fe9f/111113×1 ffffff/111113×2 959dab/111113×8 ffffff/111113×66 32fe9f/111113×1 ffffff/0a0a0a×1
+17: ffffff/0a0a0a×1 32fe9f/111113×1 ffffff/111113×76 32fe9f/111113×1 ffffff/0a0a0a×1
+18: ffffff/0a0a0a×1 32fe9f/111113×1 ffffff/111113×76 32fe9f/111113×1 ffffff/0a0a0a×1
+19: ffffff/0a0a0a×1 32fe9f/111113×1 ffffff/111113×76 32fe9f/111113×1 ffffff/0a0a0a×1
+20: ffffff/0a0a0a×1 32fe9f/111113×1 ffffff/111113×76 32fe9f/111113×1 ffffff/0a0a0a×1
+21: ffffff/0a0a0a×1 32fe9f/111113×78 ffffff/0a0a0a×1
+22: ffffff/0a0a0a×80
+23: 959dab/0e0e10×45 ffffff/0e0e10×19 959dab/0e0e10×16

@@ -87,7 +87,6 @@ describe.skipIf(process.env.CI !== undefined && process.env.CI !== "")("the sear
         journal,
         account: "acct_fake",
         now: Date.now,
-        mode: () => "live",
         agents: () => ["momentum"],
         keyPrefix: () => undefined,
         status,

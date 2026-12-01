@@ -42,7 +42,7 @@ describe.each(engines)("the figure gate on %s", (engine) => {
         writeFileSync(join(dir, "auth.json"), JSON.stringify({ openrouter: { type: "api_key", key: readFileSync(KEY_FILE, "utf8").trim() } }), { mode: 0o600 })
         env = { ...process.env, PI_CODING_AGENT_DIR: dir }
       }
-      const c = await startTestCore({ env }, { prefix: join(homedir(), ".cache/chrn-h-"), config: { mode: "paper", engine: { ...testEngine, pi: { path: "pi" } } } })
+      const c = await startTestCore({ env }, { prefix: join(homedir(), ".cache/chrn-h-"), config: { engine: { ...testEngine, pi: { path: "pi" } } } })
       cores.push(c)
       const view = await c.view()
       await view.request("subscribe", { topics: ["agent"] })

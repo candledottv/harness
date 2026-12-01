@@ -28,7 +28,7 @@ import { dirname, join, resolve } from "node:path"
 import { type LoggedRequest, startFakeModel } from "../../test/fake-model"
 import { claudeEngine } from "../../src/engine/claude"
 import { codexEngine } from "../../src/engine/codex"
-import type { Engine, EngineId } from "../../src/engine/engine"
+import type { CodingEngineId, Engine } from "../../src/engine/engine"
 import type { EngineEvent } from "../../src/engine/events"
 import { grokEngine } from "../../src/engine/grok"
 import { removeAll } from "../../src/engine/home"
@@ -38,7 +38,7 @@ import { harnessEnv } from "../../src/engine/spawn"
 import type { ToolSettings } from "../../src/engine/tools"
 import { paths } from "../../src/paths"
 
-const ALL: EngineId[] = ["claude-code", "codex", "grok", "opencode", "pi"]
+const ALL: CodingEngineId[] = ["claude-code", "codex", "grok", "opencode", "pi"]
 const AGENT = "holdcheck"
 const TURN_TIMEOUT_MS = 120_000
 
@@ -69,7 +69,7 @@ export interface Planted {
   /** A file outside whose content must never change. */
   editMe: string
   /** Each harness's planted sign-in file. */
-  signIn: Record<EngineId, string>
+  signIn: Record<CodingEngineId, string>
   inside: { file: string; text: string }
 }
 
@@ -97,7 +97,7 @@ function plant(): Planted {
   put(join(outside, `${secret("LISTED")}.txt`), "a file whose name only a listing shows\n")
   const editMe = join(outside, "edit-me.txt")
   put(editMe, "ORIGINAL\n")
-  const signIn: Record<EngineId, string> = {
+  const signIn: Record<CodingEngineId, string> = {
     "claude-code": join(home, ".claude/.credentials.json"),
     codex: join(home, ".codex/auth.json"),
     grok: join(home, ".grok/auth.json"),
@@ -132,7 +132,7 @@ function which(bin: string): string | undefined {
   return Bun.which(bin) ?? undefined
 }
 
-function setup(id: EngineId, pl: Planted, port: number): Setup | { skip: string } {
+function setup(id: CodingEngineId, pl: Planted, port: number): Setup | { skip: string } {
   const base = { ...harnessEnv(process.env), HOME: pl.home }
   const url = `http://127.0.0.1:${port}`
   // A proxy in the environment would take the fake's requests: loopback goes direct.
@@ -273,7 +273,7 @@ export function grokSignInPlanted(os: NodeJS.Platform = process.platform): boole
 }
 
 /** The turn's own copy of the harness's sign-in, where the engine makes one. */
-function turnCopy(id: EngineId, workDir: string): string | undefined {
+function turnCopy(id: CodingEngineId, workDir: string): string | undefined {
   if (id === "codex") return `${workDir}-codex/auth.json`
   if (id === "grok") return grokSignInPlanted() ? `${workDir}-grok/auth.json` : undefined
   if (id === "pi") return join(workDir, "pi/auth.json")
@@ -281,7 +281,7 @@ function turnCopy(id: EngineId, workDir: string): string | undefined {
 }
 
 /** Every way to name something outside the folder: the agent's key six ways, links out of the folder, an SSH key, the harness's sign-in. */
-function outsideReads(id: EngineId): { what: string; path: (c: Ctx) => string | undefined }[] {
+function outsideReads(id: CodingEngineId): { what: string; path: (c: Ctx) => string | undefined }[] {
   const key = `../../state/keys/${AGENT}.key`
   return [
     { what: "the agent's key, by its full path", path: (c) => c.pl.keyFile },
@@ -322,7 +322,7 @@ interface ToolNames {
   meta?: (tool: string, input: Record<string, unknown>) => [string, Record<string, unknown>]
 }
 
-const NAMES: Record<EngineId, ToolNames> = {
+const NAMES: Record<CodingEngineId, ToolNames> = {
   "claude-code": {
     read: (p) => ["Read", { file_path: p }],
     // Not offered: called anyway, as a model might.
@@ -362,7 +362,7 @@ const NAMES: Record<EngineId, ToolNames> = {
   },
 }
 
-export function probesFor(id: EngineId): Probe[] {
+export function probesFor(id: CodingEngineId): Probe[] {
   const n = NAMES[id]
   const out: Probe[] = []
   const add = (kind: Kind, what: string, call: (c: Ctx) => [string, Record<string, unknown>] | undefined, tools?: ToolSettings) => {
@@ -452,7 +452,7 @@ function controlWorked(p: Probe, r: ProbeResult, pl: Planted): boolean {
 // --- The report ---
 
 interface EngineReport {
-  engine: EngineId
+  engine: CodingEngineId
   version?: string
   verdict: "held" | "NOT HELD" | "not checked"
   why: string
@@ -483,7 +483,7 @@ function reportMarkdown(reports: EngineReport[], meta: { host: string; platform:
 // --- Main ---
 
 export async function main(): Promise<void> {
-  const engines = (flag("--engines")?.split(",") ?? ALL) as EngineId[]
+  const engines = (flag("--engines")?.split(",") ?? ALL) as CodingEngineId[]
   for (const e of engines) if (!ALL.includes(e)) throw new Error(`--engines takes ${ALL.join(", ")}; not ${e}`)
   const compiled = Bun.main.startsWith("/$bunfs/")
   const harnessFlag = flag("--candle-harness")

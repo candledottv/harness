@@ -134,11 +134,11 @@ test("make_theme writes a checked theme with the agent's mark; an unreadable one
 const EVERY = parseLayouts(layoutsText({ tabs: [...DEFAULT_TABS], own: [] }))
 
 test("tab with a pane goes to the tab that has it; a tab ticked off says show_tab ticks it on", () => {
-  expect(planView({ action: "tab", pane: "final-stretch" }, ctx({ file: EVERY }))).toMatchObject({ kind: "tab", at: 2, pane: "final-stretch", words: "showed final-stretch on the Trending tab" })
+  expect(planView({ action: "tab", pane: "final-stretch" }, ctx({ file: EVERY }))).toMatchObject({ kind: "tab", at: 4, pane: "final-stretch", words: "showed final-stretch on the Trending tab" })
   // The tab on screen first, when it has the pane: Signals on the Cockpit stays there.
-  expect(planView({ action: "tab", pane: "signals" }, ctx({ file: EVERY, tab: 1 }))).toMatchObject({ kind: "tab", at: 1, pane: "signals" })
-  expect(planView({ action: "tab", pane: "signals", tab: "Signals" }, ctx({ file: EVERY, tab: 1 }))).toMatchObject({ kind: "tab", at: 3 })
-  expect(planView({ action: "tab", pane: "journal", tab: "Trade" }, ctx({ file: EVERY }))).toMatchObject({ kind: "refused", text: "Trade has no journal pane (Journal has one)." })
+  expect(planView({ action: "tab", pane: "signals" }, ctx({ file: EVERY, tab: 3 }))).toMatchObject({ kind: "tab", at: 3, pane: "signals" })
+  expect(planView({ action: "tab", pane: "signals", tab: "Signals" }, ctx({ file: EVERY, tab: 3 }))).toMatchObject({ kind: "tab", at: 5 })
+  expect(planView({ action: "tab", pane: "journal", tab: "Live" }, ctx({ file: EVERY }))).toMatchObject({ kind: "refused", text: "Live has no journal pane (Journal has one)." })
   expect(planView({ action: "tab", pane: "chart" }, ctx({ file: EVERY }))).toMatchObject({ kind: "refused", code: "UNKNOWN_PANE" })
   expect(planView({ action: "tab", tab: "Perps" }, ctx())).toMatchObject({ kind: "refused", code: "UNKNOWN_TAB", text: expect.stringContaining("Perps is ticked off the tab bar. If they asked to see it, show_tab") })
   expect(planView({ action: "tab", pane: "final-stretch" }, ctx())).toMatchObject({ kind: "refused", text: expect.stringContaining("Trending has one but is ticked off: show_tab") })
@@ -167,35 +167,35 @@ test("show_tab and hide_tab tick a tab on or off as settings does, with what was
 
 test("signals sets a Signals pane's choice and pause where it is, else on the first tab with one", () => {
   const kol = planView({ action: "signals", tab: "Signals", pattern: "kol_mention" }, ctx({ file: EVERY }))
-  expect(kol).toMatchObject({ kind: "signals", tab: "Signals", at: 3, change: { pattern: "kol_mention" }, words: "set Signals on Signals to only mention signals (kol_mention) from Hacc's tape" })
+  expect(kol).toMatchObject({ kind: "signals", tab: "Signals", at: 5, change: { pattern: "kol_mention" }, words: "set Signals on Signals to only mention signals (kol_mention) from Candle Intelligence's tape" })
   expect((kol as { text: string }).text).toContain("The screen shows the Signals tab")
   // The tab on screen, the Cockpit, has Signals: no switch. Filters left out stay as they are.
   const choices = [{ at: "Cockpit", pattern: "dormancy", chain: "solana" as const }]
-  const chain = planView({ action: "signals", chain: "both" }, ctx({ file: EVERY, tab: 1, signals: choices }))
-  expect(chain).toMatchObject({ kind: "signals", tab: "Cockpit", change: { chain: null }, words: "set Signals on Cockpit to only woke up signals (dormancy) from Hacc's tape" })
+  const chain = planView({ action: "signals", chain: "both" }, ctx({ file: EVERY, tab: 3, signals: choices }))
+  expect(chain).toMatchObject({ kind: "signals", tab: "Cockpit", change: { chain: null }, words: "set Signals on Cockpit to only woke up signals (dormancy) from Candle Intelligence's tape" })
   expect((chain as { at?: number }).at).toBeUndefined()
   // With wallets on two chains, its chain is the status bar's, for every pane: a chain alone sets that; with another change, it's said to ask apart.
   const both = { current: "hood" as const, chains: ["solana" as const, "hood" as const] }
-  expect(planView({ action: "signals", chain: "both" }, ctx({ file: EVERY, tab: 1, chain: both }))).toMatchObject({ kind: "chain", chain: null })
+  expect(planView({ action: "signals", chain: "both" }, ctx({ file: EVERY, tab: 3, chain: both }))).toMatchObject({ kind: "chain", chain: null })
   expect(planView({ action: "signals", chain: "solana", pattern: "deployer" }, ctx({ file: EVERY, chain: both }))).toMatchObject({ kind: "refused", code: "MCP_VALIDATION", text: expect.stringContaining('action "chain"') })
-  expect(planView({ action: "signals", paused: "true" }, ctx({ file: EVERY, tab: 3 }))).toMatchObject({ kind: "signals", change: {}, paused: true, words: "paused Signals on Signals" })
+  expect(planView({ action: "signals", paused: "true" }, ctx({ file: EVERY, tab: 5 }))).toMatchObject({ kind: "signals", change: {}, paused: true, words: "paused Signals on Signals" })
   // Off a tab with Signals, the tab named after it, not the Cockpit before it.
-  expect(planView({ action: "signals", mine: true }, ctx({ file: EVERY, tab: 2 }))).toMatchObject({ kind: "signals", tab: "Signals", at: 3, words: "set Signals on Signals to your own rules' signals" })
-  expect(planView({ action: "signals", pattern: "all", chain: "both" }, ctx({ file: EVERY, tab: 3 }))).toMatchObject({ change: { pattern: null, chain: null }, words: "set Signals on Signals to Hacc's whole tape" })
+  expect(planView({ action: "signals", mine: true }, ctx({ file: EVERY, tab: 4 }))).toMatchObject({ kind: "signals", tab: "Signals", at: 5, words: "set Signals on Signals to your own rules' signals" })
+  expect(planView({ action: "signals", pattern: "all", chain: "both" }, ctx({ file: EVERY, tab: 5 }))).toMatchObject({ change: { pattern: null, chain: null }, words: "set Signals on Signals to Candle Intelligence's whole tape" })
   expect(planView({ action: "signals", mine: true, pattern: "deployer" }, ctx({ file: EVERY }))).toMatchObject({ kind: "refused", code: "MCP_VALIDATION" })
   expect(planView({ action: "signals", pattern: "whales" }, ctx({ file: EVERY }))).toMatchObject({ kind: "refused", code: "MCP_VALIDATION" })
   expect(planView({ action: "signals" }, ctx({ file: EVERY }))).toMatchObject({ kind: "refused", text: "Say what Signals shows: mine, pattern, chain or paused." })
-  expect(planView({ action: "signals", pattern: "deployer" }, ctx({ file: EVERY }))).toMatchObject({ kind: "signals", tab: "Signals", at: 3 })
+  expect(planView({ action: "signals", pattern: "deployer" }, ctx({ file: EVERY }))).toMatchObject({ kind: "signals", tab: "Signals", at: 5 })
   const renamed = parseLayouts('tabs = [{ name = "Trade", layout = "Agent-first" }, { name = "Desk", layout = "Cockpit" }, { name = "Tape", layout = "Signals" }]\n')
   expect(planView({ action: "signals", pattern: "deployer" }, ctx({ file: renamed }))).toMatchObject({ kind: "signals", tab: "Desk", at: 1 })
-  expect(planView({ action: "signals", pattern: "deployer", tab: "Trade" }, ctx({ file: EVERY }))).toMatchObject({ kind: "refused", text: "Trade has no signals pane (Cockpit and Signals have one)." })
+  expect(planView({ action: "signals", pattern: "deployer", tab: "Live" }, ctx({ file: EVERY }))).toMatchObject({ kind: "refused", text: "Live has no signals pane (Cockpit and Signals have one)." })
 })
 
 test("journal puts a search in the Journal, switching to its tab; the agent is told it doesn't see the rows", () => {
   const found = planView({ action: "journal", search: "  JUP   sell " }, ctx({ file: EVERY }))
-  expect(found).toMatchObject({ kind: "journal", at: 6, search: { query: "JUP sell" }, words: 'searched the Journal for "JUP sell"' })
+  expect(found).toMatchObject({ kind: "journal", at: 7, search: { query: "JUP sell" }, words: 'searched the Journal for "JUP sell"' })
   expect((found as { text: string }).text).toContain("You don't see them")
-  expect(planView({ action: "journal", search: "JUP", kinds: ["trades"] }, ctx({ file: EVERY, tab: 6 }))).toEqual(expect.objectContaining({ kind: "journal", search: { query: "JUP", kinds: ["trades"] }, words: 'searched the Journal for "JUP", trades only' }))
+  expect(planView({ action: "journal", search: "JUP", kinds: ["trades"] }, ctx({ file: EVERY, tab: 7 }))).toEqual(expect.objectContaining({ kind: "journal", search: { query: "JUP", kinds: ["trades"] }, words: 'searched the Journal for "JUP", trades only' }))
   expect(planView({ action: "journal", search: "", kinds: ["trades"] }, ctx({ file: EVERY })).kind).toBe("journal")
   expect(planView({ action: "journal", kinds: ["coins"] }, ctx({ file: EVERY }))).toMatchObject({ kind: "refused", code: "MCP_VALIDATION" })
   expect(planView({ action: "journal", search: "x".repeat(101) }, ctx({ file: EVERY }))).toMatchObject({ kind: "refused" })
@@ -204,10 +204,10 @@ test("journal puts a search in the Journal, switching to its tab; the agent is t
 
 test("read says the tabs ticked off, what Signals shows and the Journal's search", () => {
   const text = (planView({ action: "read" }, ctx({ file: EVERY, signals: [{ at: "Signals", pattern: "kol_mention" }], signalsPaused: true, journal: { query: "JUP" } })) as { text: string }).text
-  expect(text).toContain("Signals shows: Cockpit, Hacc's whole tape; Signals, only mention signals (kol_mention) from Hacc's tape (paused).")
+  expect(text).toContain("Signals shows: Cockpit, Candle Intelligence's whole tape; Signals, only mention signals (kol_mention) from Candle Intelligence's tape (paused).")
   expect(text).toContain('The Journal\'s search: "JUP".')
   expect(text).not.toContain("Ticked off")
-  expect((planView({ action: "read" }, ctx()) as { text: string }).text).toContain("Ticked off the tab bar (show_tab shows one): Trending, Signals, P&L, Research, Journal, Perps, Bots, Build.")
+  expect((planView({ action: "read" }, ctx()) as { text: string }).text).toContain("Ticked off the tab bar (show_tab shows one): Research, Build, Trending, Signals, P&L, Journal, Perps, Bots.")
 })
 
 test("while you were away: the agent opens the Away pane as a preview; no tab has it to switch to", () => {

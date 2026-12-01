@@ -3,7 +3,7 @@
 // scenes' realistic data.
 import { afterEach, expect, test } from "bun:test"
 import { act } from "react"
-import { drawScene, everyTab, status } from "../../test/frame-scenes"
+import { drawScene, everyTab, status, tabsShowing } from "../../test/frame-scenes"
 import { layoutNamed, parseLayouts, treeOf } from "./layouts-file"
 import { panesOf } from "./layout"
 import { memoryStore } from "./layouts-store"
@@ -62,26 +62,26 @@ test("a layout the agent builds is a preview: drawn at once, nothing written, ke
   const store = memoryStore()
   drawn = await drawScene("followed", 140, 40, "trade", store)
   const answer = await ask({ action: "build", root: ["row", "agent 55", ["column", 45, "token 60", "signals 40"]] })
-  expect(answer).toMatchObject({ ok: true, words: "previewed a layout on Trade: a new layout of agent, token, signals" })
-  expect(frame()).toContain("Signals · Hacc's tape")
+  expect(answer).toMatchObject({ ok: true, words: "previewed a layout on Live: a new layout of agent, token, signals" })
+  expect(frame()).toContain("Signals · Candle Intelligence")
   expect(frame()).not.toContain("╭─ Wallets")
-  expect(offerRow("agent-a's layout on Trade is a preview")).toContain("agent-a's layout on Trade is a preview   keep   discard")
+  expect(offerRow("agent-a's layout on Live is a preview")).toContain("agent-a's layout on Live is a preview   keep   discard")
   expect(frame().split("\n")[1]).not.toContain("keep")
   expect(store.written).toEqual([])
   // Kept: on the tab, with save as… on the tab bar to name it; layouts.toml untouched.
   await click(" keep ")
   expect(frame()).not.toContain("is a preview")
-  expect(frame()).toContain("Kept agent-a's layout on Trade: save as… on the tab bar")
+  expect(frame()).toContain("Kept agent-a's layout on Live: save as… on the tab bar")
   expect(store.written).toEqual([])
-  expect(store.adjusted().Trade?.base).toBe("Agent-first")
+  expect(store.adjusted().Live?.base).toBe("Agent-first")
   expect(store.choices()).toEqual({})
-  expect(notes()).toEqual(["kept agent-a's layout on Trade"])
-  expect(frame()).toContain("Signals · Hacc's tape")
+  expect(notes()).toEqual(["kept agent-a's layout on Live"])
+  expect(frame()).toContain("Signals · Candle Intelligence")
   expect(frame().split("\n")[1]).toContain("unsaved changes")
 })
 
 test("a preview discarded leaves the tab as it was; the agent can switch the tab on screen", async () => {
-  const store = memoryStore()
+  const store = tabsShowing("Cockpit")
   drawn = await drawScene("followed", 140, 40, "trade", store)
   await ask({ action: "close", pane: "wallets" })
   expect(frame()).not.toContain("╭─ Wallets")
@@ -89,7 +89,7 @@ test("a preview discarded leaves the tab as it was; the agent can switch the tab
   expect(frame()).toContain("╭─ Wallets")
   expect(frame()).not.toContain("is a preview")
   expect(store.written).toEqual([])
-  expect(notes()).toEqual(["discarded agent-a's layout on Trade"])
+  expect(notes()).toEqual(["discarded agent-a's layout on Live"])
   // Focus stays where the person left it (keys.test.ts).
   expect(await ask({ action: "tab", tab: "Cockpit" })).toMatchObject({ ok: true, words: "switched to the Cockpit tab" })
   expect(frame()).toContain("Feed · on fire")
@@ -105,11 +105,11 @@ test("the person's own edit on the agent's preview keeps it, with their change",
     const at = find("│   feed ")
     return drawn!.setup.mockMouse.click(at.x + 5, at.y)
   })
-  const root = treeOf(store.adjusted().Trade!.tree, true, new Set())
+  const root = treeOf(store.adjusted().Live!.tree, true, new Set())
   expect(typeof root !== "string" && panesOf(root)).toEqual(["agent", "feed", "token", "positions", "activity"])
   expect(store.written).toEqual([])
   expect(frame()).not.toContain("is a preview")
-  expect(notes()).toEqual(["kept agent-a's layout on Trade, with a change of yours"])
+  expect(notes()).toEqual(["kept agent-a's layout on Live, with a change of yours"])
 })
 
 // An older layouts.toml, listing two tabs: the others are there, ticked off.
@@ -208,7 +208,7 @@ test("signals and journal set the pane where it is, switching to its tab, and le
   // Every tab on, as a person who ticked Signals and the Journal on has them.
   drawn = await drawScene("followed", 140, 40, "trade", everyTab())
   const kol = await ask({ action: "signals", tab: "Signals", pattern: "kol_mention" })
-  expect(kol).toMatchObject({ ok: true, words: "set Signals on Signals to only mention signals (kol_mention) from Hacc's tape" })
+  expect(kol).toMatchObject({ ok: true, words: "set Signals on Signals to only mention signals (kol_mention) from Candle Intelligence's tape" })
   expect(drawn.session.requests.find((r) => r.method === "view.signals")?.params).toEqual({ at: "Signals", mine: false, pattern: "kol_mention", chain: null })
   // The Journal's first page is read as its tab comes on screen: answered inside act.
   let found: Awaited<ReturnType<typeof ask>> | undefined

@@ -8,7 +8,7 @@
 // - **Its figures.** A buy is over none of its card's figures: a trade's, a day's (its buys and swaps since local
 //   midnight, counted as soon as each is recorded, so two at once can't pass the figure together) and open at most
 //   (its open positions and buys under way). A swap is valued as its card is, and held to the same two dollar figures.
-//   Its mode, wallet, slippage and agent are its card's: a request naming any of them is refused.
+//   Its wallet, slippage and agent are its card's: a request naming any of them is refused.
 // - **Its wallet, by side.** A buy or swap follows its wallet: inside the wallet's figures it runs with a receipt; over
 //   them, or on a wallet that asks every time, it's a card that waits for the person, and the bot hears how it ended.
 //   Its sells of its own positions run with no card on any wallet, approved as `bot-exit`.
@@ -53,7 +53,7 @@ const REFUSED_ROW_MS = 60_000
 /** Requests kept per bot in memory once ended, newest last: older ones are read back from the journal at start only. */
 const ENDED_KEPT = 500
 /** The run settings a request may never name: they're its card's. */
-const FIXED = ["mode", "paper", "wallet", "maxSlippageBps", "slippageBps", "agent", "clientTradeId", "clientSwapId"] as const
+const FIXED = ["wallet", "maxSlippageBps", "slippageBps", "agent", "clientTradeId", "clientSwapId"] as const
 
 export type RequestState = "pending" | "waiting" | "sent" | "filled" | "refused" | "rejected" | "withdrawn" | "expired" | "failed" | "lost"
 const ENDED: ReadonlySet<RequestState> = new Set(["filled", "refused", "rejected", "withdrawn", "expired", "failed", "lost"])
@@ -63,7 +63,6 @@ interface BotRequest {
   bot: string
   agent: string
   side: "buy" | "sell" | "swap"
-  mode: "paper" | "live"
   at: number
   mint?: string
   /** What its buy or swap spends, in dollars: a buy's stake, a swap's value once its card has one. */
@@ -74,8 +73,6 @@ interface BotRequest {
   code?: string
   cardId?: string
   opId?: string
-  /** A paper trade's row, `paper:<seq>`. */
-  paperId?: string
   approved?: boolean
   fill?: FillShort
   /** Said with its outcome: it asked for more than it holds, or the wallet held less than its own. */
@@ -135,7 +132,7 @@ export type BotTold =
   | { kind: "stopping"; words: string }
 
 export interface CodeBotDeskDeps {
-  codeBots: Pick<CodeBotBook, "entry" | "runs" | "approvedVersion" | "heldBy" | "viewOf"> & Partial<Pick<CodeBotBook, "testSince">>
+  codeBots: Pick<CodeBotBook, "entry" | "runs" | "approvedVersion" | "heldBy" | "viewOf"> & Partial<Pick<CodeBotBook, "testSince" | "isTest">>
   positions: Pick<BotPositions, "open" | "of" | "get" | "sellPlan" | "noteDecimals" | "remainingRaw" | "entryPriceUsd" | "totals" | "realizedUsd">
   journal: Pick<Journal, "append">
   now(): number
@@ -146,11 +143,11 @@ export interface CodeBotDeskDeps {
   /** Two failed sells of a token on a key hold the third. */
   failed: { held(agent: string, mint: string): boolean; words(agent: string, label: string): string }
   /** The bot's trade, as its own (bot-trades.ts `send`). */
-  send(trade: { tool: string; args: Record<string, unknown> }, client: FaceClient, mode: "paper" | "live", reason: string, check?: (card: Card) => { code: string; words: string } | undefined): Promise<unknown>
+  send(trade: { tool: string; args: Record<string, unknown> }, client: FaceClient, reason: string, check?: (card: Card) => { code: string; words: string } | undefined): Promise<unknown>
   /** What a live wallet holds of a token now, on the position's chain: "embedded" is that chain's embedded wallet. */
   holding(agent: string, wallet: string, mint: string, chain: ChainSlug): Promise<Holding>
   /**
-   * The payer's words where a live bot's wallet is on another chain than the token (a TEE wallet is on one); undefined
+   * The payer's words where a bot's wallet is on another chain than the token (a TEE wallet is on one); undefined
    * where it pays there, or that isn't known yet.
    */
   wrongChain?(agent: string, wallet: string, chain: ChainSlug): string | undefined
@@ -207,8 +204,7 @@ export class CodeBotDesk {
 
   /**
    * A test run ended: each of its requests still waiting on Candle's first answer is ended as lost, so none holds the
-   * next test's open figure. A paper fill that comes after still books its position, and says so to nobody: the test
-   * has ended. Answers each one let go, as "buy of JUP".
+   * next test's open figure. Answers each one let go, as "buy of JUP".
    */
   async letGo(bot: string): Promise<string[]> {
     const gone: string[] = []
@@ -229,7 +225,7 @@ export class CodeBotDesk {
       this.rebuilding = false
     }
     for (const r of [...this.requests.values()]) {
-      if (r.state !== "pending" || r.cardId || r.opId || r.paperId) continue
+      if (r.state !== "pending" || r.cardId || r.opId) continue
       await this.ended(r, "lost", "the core stopped before it was sent, so nothing was sent")
     }
   }
@@ -245,7 +241,6 @@ export class CodeBotDesk {
         bot: row.name,
         agent: String(row.agent ?? ""),
         side: row.side === "sell" ? "sell" : row.side === "swap" ? "swap" : "buy",
-        mode: row.botMode === "paper" ? "paper" : "live",
         at: Date.parse(row.at),
         ...(typeof row.mint === "string" ? { mint: row.mint } : {}),
         ...(typeof row.usd === "number" ? { usd: row.usd } : {}),
@@ -288,13 +283,9 @@ export class CodeBotDesk {
       } else if ((row.type === "card.rejected" || row.type === "card.withdrawn" || row.type === "card.expired") && !r.approved) {
         const words = row.type === "card.expired" ? (row.reason === "core_restarted" ? "its card was open when the core stopped, so nothing was sent" : "nobody pressed its card in time, so nothing was sent") : row.type === "card.rejected" ? "the person rejected its card, so nothing was sent" : row.reason === "bot_changed" ? "its card was withdrawn when a change to the bot was approved, so nothing was sent; ask again under the new settings" : "its card was withdrawn, so nothing was sent"
         void this.ended(r, row.type.slice(5) as RequestState, words).catch(() => {})
-      } else if (row.type === "paper.call") {
-        r.paperId = `paper:${row.seq}`
-        if (row.isError === true) void this.ended(r, "failed", `its paper ${r.side} didn't go through${paperWhy(row)}`).catch(() => {})
-        else this.filled(r, row)
       } else if (row.type === "tool.refused" && !ENDED.has(r.state)) {
         // Refused by the core before Candle traded it (a token Candle doesn't know, a dollar amount it couldn't size):
-        // no paper.call or card follows, so this row ends it.
+        // no card follows, so this row ends it.
         const why = typeof row.message === "string" && row.message ? row.message : String(row.code ?? "the core refused it")
         void this.ended(r, "refused", `${this.what(r)} was refused: ${why.replace(/[.\s]+$/, "")}`, typeof row.code === "string" ? row.code : undefined).catch(() => {})
       }
@@ -328,7 +319,6 @@ export class CodeBotDesk {
       const position = typeof row.botPosition === "string" ? row.botPosition : undefined
       if (!position) return true
       if (row.type === "card.created" && typeof row.opId === "string") this.exitOps.set(row.opId, { bot: row.bot, position })
-      else if (row.type === "paper.call" && row.isError !== true) this.exitFilled(row.bot, position, row)
       return true
     }
     if (row.type.startsWith("operation.") && typeof row.opId === "string" && this.exitOps.has(row.opId)) {
@@ -380,7 +370,7 @@ export class CodeBotDesk {
     if (!exit && !was) return { position: p.id, exits: null, words: `${label}: the core holds no exits on this position, so there was nothing to clear.` }
     const selling = this.deps.exitUnderWay?.(p.id) ? " A sell of it is under way already, and goes on." : ""
     const words = exit ? `${label}: the core holds its exits: ${exitWords(exit).replace(/^Sells /, "sells ")}${selling}` : `${label}: the core no longer holds exits on it; its own code sells it.${selling}`
-    await this.deps.journal.append({ type: "bot.exits_set", mode: p.mode, kind: "code", agent: b.agent, name: bot, position: p.id, mint: p.mint, exits: exit, by: "bot", words })
+    await this.deps.journal.append({ type: "bot.exits_set", kind: "code", agent: b.agent, name: bot, position: p.id, mint: p.mint, exits: exit, by: "bot", words })
     return { position: p.id, exits: exit, words }
   }
 
@@ -392,7 +382,7 @@ export class CodeBotDesk {
     if (!this.deps.heldExits?.(p.id)) return { name: bot, position, said: `The core holds no exits on "${bot}"'s ${label} position.` }
     const b = this.deps.codeBots.entry(bot)
     const words = `${label}: you removed the exits the core held on it; its own code sells it from now on${this.deps.exitUnderWay?.(p.id) ? ". A sell of it already under way goes on" : ""}`
-    await this.deps.journal.append({ type: "bot.exits_set", mode: p.mode, kind: "code", agent: b?.agent ?? p.agent, name: bot, position: p.id, mint: p.mint, exits: null, by: "person", client: by, words })
+    await this.deps.journal.append({ type: "bot.exits_set", kind: "code", agent: b?.agent ?? p.agent, name: bot, position: p.id, mint: p.mint, exits: null, by: "person", client: by, words })
     this.deps.tell(bot, { kind: "exits", position: p.id, mint: p.mint, exits: null, by: "person", words })
     return { name: bot, position, said: `The core no longer holds exits on "${bot}"'s ${label} position: its own code sells it from now on.` }
   }
@@ -442,24 +432,25 @@ export class CodeBotDesk {
     }
     const stake = cents(amount)
     if (stake < 0.01) throw refused("INVALID_PARAMS", "amountUsd is at least $0.01.")
-    // Its wallet pays on one chain: a token on another is refused before anything is recorded. On paper, either chain's.
-    const wrong = run.mode === "live" ? this.deps.wrongChain?.(b.agent, run.wallet, chain) : undefined
+    // Its wallet pays on one chain: a token on another is refused before anything is recorded.
+    const wrong = this.deps.wrongChain?.(b.agent, run.wallet, chain)
     if (wrong) return this.refuse(bot, b.agent, "WALLET_CHAIN", `${wrong} Nothing was sent.`)
     const label = this.label(mint)
     this.buysRun(bot, b.agent, "buy")
     if (stake > run.perTradeUsd) return this.refuse(bot, b.agent, "FIGURE_TRADE", `A buy of ${usd(stake)} is over its ${usd(run.perTradeUsd)} a trade, so nothing was sent.`)
-    const spent = this.spentToday(bot, run.mode)
+    const spent = this.spentToday(bot)
     if (spent + stake > run.perDayUsd + 1e-9) return this.refuse(bot, b.agent, "FIGURE_DAY", `A buy of ${usd(stake)} would take today's buys to ${usd(spent + stake)}, over its ${usd(run.perDayUsd)} a day, so nothing was sent.`)
-    // A paper test's figures count from its own start: what an earlier test of the folder left open isn't this run's.
+    // A dry test validates request parameters and limits without placing orders.
     const since = this.deps.codeBots.testSince?.(bot)
-    const open = this.deps.positions.open(bot, run.mode).filter((p) => since === undefined || Date.parse(p.entryAt) >= since).length + this.under(bot, "buy").length
+    const open = this.deps.positions.open(bot).filter((p) => since === undefined || Date.parse(p.entryAt) >= since).length + this.under(bot, "buy").length
     if (open >= run.maxOpen) return this.refuse(bot, b.agent, "FIGURE_OPEN", `It has ${open} open${open === 1 ? "" : " (buys under way included)"}, its ${run.maxOpen} at most, so nothing was sent.`)
+    if (this.deps.codeBots.isTest?.(bot)) return { request, side: "buy", state: "refused", code: "DRY_TEST", mint, usd: stake, words: `Dry test validated buy of ${usd(stake)} of ${label}; no orders executed.` }
     this.room(bot, b.agent, mint, "buy", label)
     const held = exit ? `; the core holds its exits: ${exitWords(exit).replace(/^Sells /, "sells ").replace(/\.$/, "")}` : ""
-    const r = this.record(bot, b.agent, request, { side: "buy", mode: run.mode, mint, usd: stake, words: `buys ${usd(stake)} of ${label}${run.mode === "paper" ? ", on paper" : ""}${held}` })
-    await this.deps.journal.append({ type: "bot.request", mode: run.mode, kind: "code", agent: b.agent, name: bot, request, side: "buy", mint, chain, usd: stake, botMode: run.mode, wallet: run.wallet, ...(exit ? { exits: exit } : {}), words: r.words })
-    const trade = { tool: "candle_trade", args: { mint, side: "buy", amountUsd: stake, ...(run.mode === "live" ? { wallet: run.wallet } : {}), ...(run.maxSlippageBps !== undefined ? { maxSlippageBps: run.maxSlippageBps } : {}) } }
-    return this.dispatch(r, trade, this.client(bot, b.agent, run, run.mode, { act: "entry", request }), `the code bot "${bot}" buys`)
+    const r = this.record(bot, b.agent, request, { side: "buy", mint, usd: stake, words: `buys ${usd(stake)} of ${label}${held}` })
+    await this.deps.journal.append({ type: "bot.request", kind: "code", agent: b.agent, name: bot, request, side: "buy", mint, chain, usd: stake, wallet: run.wallet, ...(exit ? { exits: exit } : {}), words: r.words })
+    const trade = { tool: "candle_trade", args: { mint, side: "buy", amountUsd: stake, wallet: run.wallet, ...(run.maxSlippageBps !== undefined ? { maxSlippageBps: run.maxSlippageBps } : {}) } }
+    return this.dispatch(r, trade, this.client(bot, b.agent, run, { act: "entry", request }), `the code bot "${bot}" buys`)
   }
 
   /** A swap between two base assets, valued as its card is and held to its dollar figures. */
@@ -475,15 +466,15 @@ export class CodeBotDesk {
     if (!isBaseAsset(from) || !isBaseAsset(to) || from === to) throw refused("INVALID_PARAMS", `A swap is between two of ${Object.keys(BASE_ASSETS).join(", ")}.`)
     const amount = typeof params.amount === "string" ? params.amount.trim() : typeof params.amount === "number" ? String(params.amount) : ""
     if (!/^\d+(\.\d+)?$/.test(amount) || Number(amount) <= 0) throw refused("INVALID_PARAMS", "amount is how much of `from` it swaps, as a decimal, more than 0.")
-    if (run.mode === "paper") throw refused("NO_PAPER_SWAPS", "Swaps have no paper mode, and this bot runs on paper, so nothing was sent.")
     this.buysRun(bot, b.agent, "swap")
+    if (this.deps.codeBots.isTest?.(bot)) return { request, side: "swap", state: "refused", code: "DRY_TEST", words: `Dry test validated swap of ${amount} ${from} to ${to}; no orders executed.` }
     this.room(bot, b.agent, undefined, "swap", `${from} to ${to}`)
-    const r = this.record(bot, b.agent, request, { side: "swap", mode: run.mode, words: `swaps ${amount} ${from} to ${to}` })
-    await this.deps.journal.append({ type: "bot.request", mode: run.mode, kind: "code", agent: b.agent, name: bot, request, side: "swap", from, to, amount, botMode: run.mode, wallet: run.wallet, words: r.words })
+    const r = this.record(bot, b.agent, request, { side: "swap", words: `swaps ${amount} ${from} to ${to}` })
+    await this.deps.journal.append({ type: "bot.request", kind: "code", agent: b.agent, name: bot, request, side: "swap", from, to, amount, wallet: run.wallet, words: r.words })
     // Valued as its card is, then held to its figures before it can run: the value is counted at once.
     const check = (card: Card) => {
       const value = card.value.usd
-      const spent = this.spentToday(bot, run.mode, r)
+      const spent = this.spentToday(bot, r)
       const no =
         value === undefined
           ? { code: "UNVALUED", words: "The core couldn't value this swap, so it can't hold it to the bot's figures, and nothing was sent." }
@@ -496,8 +487,8 @@ export class CodeBotDesk {
       else r.usd = cents(value!)
       return no
     }
-    const trade = { tool: "candle_swap", args: { from, to, amount, ...(run.mode === "live" ? { wallet: run.wallet } : {}), ...(run.maxSlippageBps !== undefined ? { maxSlippageBps: run.maxSlippageBps } : {}) } }
-    return this.dispatch(r, trade, this.client(bot, b.agent, run, run.mode, { act: "entry", request }), `the code bot "${bot}" swaps`, check)
+    const trade = { tool: "candle_swap", args: { from, to, amount, wallet: run.wallet, ...(run.maxSlippageBps !== undefined ? { maxSlippageBps: run.maxSlippageBps } : {}) } }
+    return this.dispatch(r, trade, this.client(bot, b.agent, run, { act: "entry", request }), `the code bot "${bot}" swaps`, check)
   }
 
   /** A sell of its own: one open position, or its oldest in a token, whole or a part. Never more than it holds. */
@@ -566,18 +557,17 @@ export class CodeBotDesk {
       }
     }
     if (this.deps.failed.held(b.agent, p.mint)) return this.refuse(bot, b.agent, "FAILED_SELLS", `Its sell waits: ${this.deps.failed.words(b.agent, label)}. Nothing was sent.`)
+    if (this.deps.codeBots.isTest?.(bot)) return { request, side: "sell", state: "refused", code: "DRY_TEST", mint: p.mint, position: p.id, words: `Dry test validated sell of ${label}; no orders executed.` }
     let holding: bigint | undefined
     let dec = decimals
-    if (p.mode === "live") {
-      const h = await this.deps.holding(b.agent, p.wallet, p.mint, positionChain(p)).catch(() => "unreadable" as const)
-      if (h === "unreadable") return this.refuse(bot, b.agent, "HOLDING_UNREAD", `The wallet's balance of ${label} couldn't be read, so nothing was sent. Ask again in a moment.`)
-      holding = h === "none" ? 0n : h.amountRaw
-      if (h !== "none") {
-        this.deps.positions.noteDecimals(p.mint, h.decimals)
-        dec ??= h.decimals
-      }
+    const h = await this.deps.holding(b.agent, p.wallet, p.mint, positionChain(p)).catch(() => "unreadable" as const)
+    if (h === "unreadable") return this.refuse(bot, b.agent, "HOLDING_UNREAD", `The wallet's balance of ${label} couldn't be read, so nothing was sent. Ask again in a moment.`)
+    holding = h === "none" ? 0n : h.amountRaw
+    if (h !== "none") {
+      this.deps.positions.noteDecimals(p.mint, h.decimals)
+      dec ??= h.decimals
     }
-    const plan = this.deps.positions.sellPlan(p, { ...(holding !== undefined ? { holding } : {}), byAmount: p.mode === "paper" || this.deps.byAmount(p.wallet, p.mint), ...(dec !== undefined ? { decimals: dec } : {}), label })
+    const plan = this.deps.positions.sellPlan(p, { holding, byAmount: this.deps.byAmount(p.wallet, p.mint), ...(dec !== undefined ? { decimals: dec } : {}), label })
     if (plan.by === "none") return this.refuse(bot, b.agent, "NOTHING_TO_SELL", `${plan.words} Nothing was sent.`)
     let sellArgs: Record<string, unknown>
     let says: string
@@ -597,17 +587,17 @@ export class CodeBotDesk {
     }
     this.room(bot, b.agent, p.mint, "sell", label)
     const note = [over, plan.words].filter(Boolean).join(". ")
-    const r = this.record(bot, b.agent, request, { side: "sell", mode: p.mode, mint: p.mint, position: p.id, ...(note ? { note } : {}), words: `sells ${says}${p.mode === "paper" ? ", on paper" : ""}${note ? `: ${note}` : ""}` })
-    await this.deps.journal.append({ type: "bot.request", mode: p.mode, kind: "code", agent: b.agent, name: bot, request, side: "sell", mint: p.mint, position: p.id, botMode: p.mode, wallet: p.wallet, sell: sellArgs, ...(note ? { note } : {}), ...(plan.outsideRaw !== undefined ? { outsideRaw: String(plan.outsideRaw) } : {}), words: r.words })
-    const trade = { tool: "candle_trade", args: { mint: p.mint, side: "sell", ...sellArgs, ...(p.mode === "live" ? { wallet: p.wallet } : {}), ...(run.maxSlippageBps !== undefined ? { maxSlippageBps: run.maxSlippageBps } : {}) } }
+    const r = this.record(bot, b.agent, request, { side: "sell", mint: p.mint, position: p.id, ...(note ? { note } : {}), words: `sells ${says}${note ? `: ${note}` : ""}` })
+    await this.deps.journal.append({ type: "bot.request", kind: "code", agent: b.agent, name: bot, request, side: "sell", mint: p.mint, position: p.id, wallet: p.wallet, sell: sellArgs, ...(note ? { note } : {}), ...(plan.outsideRaw !== undefined ? { outsideRaw: String(plan.outsideRaw) } : {}), words: r.words })
+    const trade = { tool: "candle_trade", args: { mint: p.mint, side: "sell", ...sellArgs, wallet: p.wallet, ...(run.maxSlippageBps !== undefined ? { maxSlippageBps: run.maxSlippageBps } : {}) } }
     const partial = percent < 100 || partRaw !== undefined
-    return this.dispatch(r, trade, this.client(bot, b.agent, run, p.mode, { act: "exit", position: p.id, request, reason: "bot", ...(partial ? { partial: true } : {}), ...(sellsRaw ? { sellsRaw } : {}), ...(plan.outsideRaw !== undefined ? { outside: String(plan.outsideRaw) } : {}) }), `the code bot "${bot}" sells`)
+    return this.dispatch(r, trade, this.client(bot, b.agent, run, { act: "exit", position: p.id, request, reason: "bot", ...(partial ? { partial: true } : {}), ...(sellsRaw ? { sellsRaw } : {}), ...(plan.outsideRaw !== undefined ? { outside: String(plan.outsideRaw) } : {}) }), `the code bot "${bot}" sells`)
   }
 
   /** Its open positions, from its own fills: the core's count, never what the bot says. */
-  positions(bot: string): { positions: ReturnType<CodeBotDesk["positionView"]>[]; totals: { paper: ReturnType<BotPositions["totals"]>; live: ReturnType<BotPositions["totals"]> } } {
+  positions(bot: string): { positions: ReturnType<CodeBotDesk["positionView"]>[]; totals: ReturnType<BotPositions["totals"]> } {
     this.settings(bot)
-    return { positions: this.deps.positions.open(bot).map((p) => this.positionView(p)), totals: { paper: this.deps.positions.totals(bot, "paper"), live: this.deps.positions.totals(bot, "live") } }
+    return { positions: this.deps.positions.open(bot).map((p) => this.positionView(p)), totals: this.deps.positions.totals(bot) }
   }
 
   /** Its fills, newest first: each buy, sell and swap that filled, by its request id where it had one. */
@@ -652,21 +642,19 @@ export class CodeBotDesk {
     return [...this.requests.values()].filter((r) => r.bot === bot && r.side === side && !ENDED.has(r.state))
   }
 
-  /** What a bot's buys and swaps spent today, or may, in the mode it runs in now: its day figure's use, for the Bots tab. */
+  /** What a bot's buys and swaps spent today, or may: its day figure's use, for the Bots tab. */
   usedToday(bot: string): number {
-    const mode = this.deps.codeBots.approvedVersion(bot)?.run.mode ?? this.deps.codeBots.entry(bot)?.mode ?? "live"
-    return Math.round(this.spentToday(bot, mode) * 100) / 100
+    return Math.round(this.spentToday(bot) * 100) / 100
   }
 
   /**
-   * Its buys and swaps since local midnight that spent or may, filled or under way, in one mode: a bot moved from
-   * live to paper starts a paper day of its own, and its live buys never count against its paper figure, or back.
+   * Its buys and swaps since local midnight that spent or may, filled or under way.
    */
-  private spentToday(bot: string, mode: "paper" | "live", except?: BotRequest): number {
+  private spentToday(bot: string, except?: BotRequest): number {
     const since = Math.max(startOfLocalDay(this.deps.now()), this.deps.codeBots.testSince?.(bot) ?? 0, this.removedAt.get(bot) ?? 0)
     let n = 0
     for (const r of this.requests.values()) {
-      if (r === except || r.bot !== bot || r.side === "sell" || r.at < since || r.mode !== mode) continue
+      if (r === except || r.bot !== bot || r.side === "sell" || r.at < since) continue
       if (ENDED.has(r.state) && r.state !== "filled") continue
       n += r.usd ?? 0
     }
@@ -714,8 +702,7 @@ export class CodeBotDesk {
     const now = this.deps.now()
     if ((this.refusedAt.get(key) ?? -Infinity) > now - REFUSED_ROW_MS) return
     this.refusedAt.set(key, now)
-    const botMode = this.deps.codeBots.approvedVersion(bot)?.run.mode ?? "live"
-    void this.deps.journal.append({ type: "bot.refused", mode: botMode, kind: "code", agent, name: bot, code, botMode, words }).catch(() => {})
+    void this.deps.journal.append({ type: "bot.refused", kind: "code", agent, name: bot, code, words }).catch(() => {})
   }
 
   /** The position a sell names: one of the bot's own, open; or its oldest open in a token. */
@@ -733,38 +720,28 @@ export class CodeBotDesk {
     return p
   }
 
-  private record(bot: string, agent: string, request: string, r: Pick<BotRequest, "side" | "mode" | "words"> & Partial<BotRequest>): BotRequest {
+  private record(bot: string, agent: string, request: string, r: Pick<BotRequest, "side" | "words"> & Partial<BotRequest>): BotRequest {
     const req: BotRequest = { request, bot, agent, at: this.deps.now(), state: "pending", ...r }
     // In the map before anything is awaited, so a second request at once sees it.
     this.requests.set(keyOf(bot, request), req)
     return req
   }
 
-  private client(bot: string, agent: string, run: CodeRunSettings, mode: "paper" | "live", act: Parameters<typeof botClient>[1]): FaceClient {
-    const r: BotRun = { kind: "code", name: bot, agent, mode, ...(run.maxSlippageBps !== undefined ? { slippageBps: run.maxSlippageBps } : {}) }
+  private client(bot: string, agent: string, run: CodeRunSettings, act: Parameters<typeof botClient>[1]): FaceClient {
+    const r: BotRun = { kind: "code", name: bot, agent, ...(run.maxSlippageBps !== undefined ? { slippageBps: run.maxSlippageBps } : {}) }
     return botClient(r, act)
   }
 
   private async dispatch(r: BotRequest, trade: { tool: string; args: Record<string, unknown> }, client: FaceClient, reason: string, check?: (card: Card) => { code: string; words: string } | undefined): Promise<RequestAnswer> {
     let answer: unknown
     try {
-      answer = await this.deps.send(trade, client, r.mode, reason, check)
+      answer = await this.deps.send(trade, client, reason, check)
     } catch (error) {
       const e = errorOf(error)
       await this.ended(r, "refused", `${this.what(r)} was refused: ${e.message.replace(/[.\s]+$/, "")}`, e.code)
       return this.answer(r)
     }
     const a = record(answer)
-    if (a && "paper" in a) {
-      // Its paper.call row filled or failed it already, or its tool.refused row ended it. A refusal that left neither
-      // ends it here: a request is never left waiting on a row that won't come.
-      const paper = record(a.paper)
-      if (paper?.isError === true && !ENDED.has(r.state)) {
-        const e = refusalOf(paper)
-        await this.ended(r, "refused", `${this.what(r)} was refused${e.message ? `: ${e.message.replace(/[.\s]+$/, "")}` : ""}`, e.code)
-      }
-      return this.answer(r)
-    }
     if (typeof a?.cardId === "string") {
       // The answer is another request's card: the same trade asked at once under two ids is one trade, so this id
       // ends here with nothing sent for it, rather than waiting on a card that isn't its own.
@@ -780,7 +757,7 @@ export class CodeBotDesk {
         const card = this.deps.card(a.cardId)
         const because = card?.display.cardBecause ?? `${card?.display.walletLabel && card.display.walletLabel !== "embedded" ? card.display.walletLabel : "the embedded wallet"} asks every time`
         this.set(r, "waiting", `${this.what(r)} waits for the person's press: ${because}`)
-        await this.deps.journal.append({ type: "bot.request_waiting", mode: r.mode, kind: "code", agent: r.agent, name: r.bot, request: r.request, cardId: a.cardId, because, words: `${this.what(r)} waits for you: ${because}` })
+        await this.deps.journal.append({ type: "bot.request_waiting", kind: "code", agent: r.agent, name: r.bot, request: r.request, cardId: a.cardId, because, words: `${this.what(r)} waits for you: ${because}` })
       }
     }
     return this.answer(r)
@@ -788,10 +765,9 @@ export class CodeBotDesk {
 
   private filled(r: BotRequest, row: JournalRow): void {
     const fill = fillOfRow(row)
-    // A buy's answer names the position it opened, by the book's own id: its paper trade's row, or its operation. The
-    // book opens one only from a fill it can read.
+    // A buy's answer names the position it opened, by the operation id. The book opens one only from a fill it can read.
     if (r.side === "buy" && !r.position && fill) {
-      const id = row.type === "paper.call" ? `paper:${row.seq}` : typeof row.opId === "string" ? row.opId : undefined
+      const id = typeof row.opId === "string" ? row.opId : undefined
       if (id) r.position = id
     }
     if (fill) r.fill = fillShort(fill, r.side, row.at)
@@ -806,7 +782,7 @@ export class CodeBotDesk {
     r.words = `${this.labelOf(r)}: ${words}`
     if (code) r.code = code
     if (!this.rebuilding) {
-      await this.deps.journal.append({ type: "bot.request_ended", mode: r.mode, kind: "code", agent: r.agent, name: r.bot, request: r.request, side: r.side, ...(r.mint ? { mint: r.mint } : {}), outcome, ...(code ? { code } : {}), words: r.words })
+      await this.deps.journal.append({ type: "bot.request_ended", kind: "code", agent: r.agent, name: r.bot, request: r.request, side: r.side, ...(r.mint ? { mint: r.mint } : {}), outcome, ...(code ? { code } : {}), words: r.words })
       this.deps.tell(r.bot, { kind: "request", ...this.answer(r) })
     }
     this.trim(r.bot)
@@ -878,7 +854,6 @@ export class CodeBotDesk {
       mint: p.mint,
       chain: positionChain(p),
       ...(this.deps.nameOf(p.mint) ? { symbol: this.deps.nameOf(p.mint)! } : {}),
-      mode: p.mode,
       wallet: p.wallet,
       ...(p.tokensRaw !== undefined && decimals !== undefined ? { tokens: fromRaw(BigInt(p.tokensRaw), decimals) } : {}),
       ...(left !== undefined && decimals !== undefined ? { tokensLeft: fromRaw(left, decimals) } : {}),
@@ -929,10 +904,10 @@ function requestOf(params: Record<string, unknown>): string {
   return r
 }
 
-/** A request may name only what it may choose: never its mode, wallet, slippage or agent, which are its card's. */
+/** A request may name only what it may choose: never its wallet, slippage or agent, which are its card's. */
 function onlyKeys(params: Record<string, unknown>, allowed: readonly string[]): void {
   for (const key of FIXED) {
-    if (params[key] !== undefined) throw refused("RUN_SETTINGS_FIXED", `A bot's ${key === "paper" ? "mode" : key} is its card's, never its request's: the person approved it with the bot. Nothing was sent.`)
+    if (params[key] !== undefined) throw refused("RUN_SETTINGS_FIXED", `A bot's ${key} is its card's, never its request's: the person approved it with the bot. Nothing was sent.`)
   }
   for (const key of Object.keys(params)) if (!allowed.includes(key) && params[key] !== undefined) throw refused("INVALID_PARAMS", `${key} isn't something this takes: it takes ${allowed.join(", ")}.`)
 }
@@ -956,27 +931,6 @@ function mintOf(v: unknown): string {
   if (typeof v !== "string" || familyOfAddress(v) === undefined) throw refused("INVALID_PARAMS", "mint is a token's address.")
   if (spentSymbol(v)) throw refused("BASE_ASSET", "That's what trades spend: swap it, don't buy it.")
   return v
-}
-
-/** A tool result's refusal: Candle's `{ error: { code, message } }` in its first text, as far as it reads. */
-function refusalOf(result: Record<string, unknown>): { code?: string; message?: string } {
-  const text = record((result.content as unknown[] | undefined)?.[0])?.text
-  try {
-    const e = record(record(JSON.parse(typeof text === "string" ? text : ""))?.error)
-    return { ...(typeof e?.code === "string" ? { code: e.code } : {}), ...(typeof e?.message === "string" ? { message: e.message } : {}) }
-  } catch {
-    return typeof text === "string" && text ? { message: text.slice(0, 200) } : {}
-  }
-}
-
-function paperWhy(row: JournalRow): string {
-  const text = typeof row.answer === "string" ? row.answer : ""
-  try {
-    const m = record(record(JSON.parse(text))?.error)?.message
-    return typeof m === "string" ? `: ${m.replace(/[.\s]+$/, "")}` : ""
-  } catch {
-    return ""
-  }
 }
 
 function fillShort(fill: Fill, side: BotRequest["side"], at: string): FillShort {

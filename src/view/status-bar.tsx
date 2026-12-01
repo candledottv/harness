@@ -1,7 +1,7 @@
-// The status bar: always visible. The active agent and the mode are
-// clickable, and so is the kill switch, where one click kills; while paused, resume is.
-// Every clickable segment is a chip: the agent and resume blue, the mode a solid block in its
-// colour, kill the red one. Exposure and the P&L window's figure show "—" when the core has no figure,
+// The status bar: always visible. The active agent is clickable,
+// and so is the kill switch, where one click kills; while paused, resume is.
+// Every clickable segment is a chip: the agent and resume blue,
+// kill the red one. Exposure and the P&L window's figure show "—" when the core has no figure,
 // never 0, and say when the figure is stale. The P&L names its window.
 import { Chip, type ChipKind } from "./chip"
 import type { PnlFigure, StatusView } from "./store"
@@ -30,7 +30,6 @@ export interface StatusBarProps {
   chain?: string
   /** A click on it, with the column it starts at, for its menu to open under it. */
   onChain?: (x: number) => void
-  onMode: () => void
   onKill: () => void
   onResume: () => void
   /** The triggers chip: the Triggers overlay. */
@@ -41,6 +40,12 @@ export interface StatusBarProps {
   staleCore?: string
   /** The restart chip beside it: stops that core and starts this version's. */
   onRestartCore?: () => void
+  /** Top-level market switch: SOL · Hood vs Hyperliquid. */
+  market?: "spot" | "perps"
+  onMarket?: () => void
+  /** Split Candle Key / Safety top-bar control, separate from visual settings ▾. */
+  safetyChip?: string
+  onSafety?: () => void
 }
 
 interface SegmentSpec {
@@ -132,10 +137,9 @@ export function statusFigures(status: StatusView | undefined, now = Date.now()):
   const agent = status?.agents.find((a) => a.name === status.activeAgent)
   const spend = agent?.limits ? `today ${money(agent.spentTodayUsd ?? 0)} / ${money(agent.limits.perDayUsd)}` : "today —"
   const stale = status?.pricesAgeMs != null && status.pricesAgeMs > STALE_MS ? ` (${shortDuration(status.pricesAgeMs)} old)` : ""
-  // In paper mode the figure is still the live wallets' (it was misread as paper's).
-  const label = status?.mode === "paper" ? "live exposure" : "exposure"
+  const label = "exposure"
   const exposure = status?.exposureUsd == null ? `${label} —` : `${label} ${money(status.exposureUsd)}${stale}`
-  return { spend, exposure, pnl: pnlWords(status?.pnl, status?.mode, now) }
+  return { spend, exposure, pnl: pnlWords(status?.pnl, now) }
 }
 
 /** A time the figure runs from: "09:14" today, "Oct 29 20:00" before. */
@@ -147,11 +151,10 @@ function fromWords(from: number, now: number): string {
 
 /**
  * The P&L window's figure in words, as the status bar and the kill report say it: its window
- * ("P&L 24h +$1.20"), or from when where the Candle Harness's samples start later ("P&L since 09:14"). It's always
- * live, Candle's: in paper mode it says so, as exposure does.
+ * ("P&L 24h +$1.20"), or from when where the Candle Harness's samples start later ("P&L since 09:14").
  */
-export function pnlWords(pnl: PnlFigure | null | undefined, mode?: "paper" | "live", now = Date.now()): string {
-  const name = mode === "paper" ? "live P&L" : "P&L"
+export function pnlWords(pnl: PnlFigure | null | undefined, now = Date.now()): string {
+  const name = "P&L"
   if (!pnl) return `${name} —`
   const window = pnl.short && pnl.from !== null ? `since ${fromWords(pnl.from, now)}` : pnl.label
   // Candle priced a different number of positions at the window's two ends: the figure is ≈, and says why.
@@ -199,40 +202,52 @@ export function StatusBar(props: StatusBarProps) {
   )
   if (props.lost && props.restarting) {
     return bar([
-      { key: "brand", text: "candle", fg: C.hi, priority: 1 },
+      { key: "brand", text: "candle", fg: C.focus, priority: 1 },
       { key: "lost", text: "restarting the core…", fg: C.look, priority: 0 },
       { key: "how", text: "the view reattaches by itself", fg: C.dim, priority: 2 },
     ])
   }
   if (props.lost) {
     return bar([
-      { key: "brand", text: "candle", fg: C.hi, priority: 1 },
+      { key: "brand", text: "candle", fg: C.focus, priority: 1 },
       { key: "lost", text: "the core stopped · reconnecting…", fg: C.look, priority: 0 },
       { key: "how", text: "quit and run candle-harness to start it again", fg: C.dim, priority: 2 },
     ])
   }
   if (!props.connected || !status) {
     return bar([
-      { key: "brand", text: "candle", fg: C.hi, priority: 1 },
+      { key: "brand", text: "candle", fg: C.focus, priority: 1 },
       { key: "connecting", text: "connecting to the core…", fg: C.dim, priority: 0 },
     ])
   }
   const figures = statusFigures(status, props.now)
-  const live = status.mode === "live"
   const waiting = props.cardsWaiting
+  const marketText =
+    props.width < 128
+      ? props.market === "perps"
+        ? "SOL|[HL]"
+        : "[SOL]|HL"
+      : props.width < 155
+        ? props.market === "perps"
+          ? "SOL · Hood | [HL]"
+          : "[SOL · Hood] | HL"
+        : props.market === "perps"
+          ? "SOL · Hood | [Hyperliquid]"
+          : "[SOL · Hood] | Hyperliquid"
+  const safetyText = props.safetyChip === "key & safety ▾" && props.width < 128 ? "key ▾" : props.safetyChip
   const segments: SegmentSpec[] = [
-    { key: "brand", text: "candle", fg: C.hi, priority: 5 },
-    { key: "agent", text: `${status.activeAgent}${props.oneAgent ? " · only" : ""} ▾`, fg: C.ctl, onClick: props.onAgent, priority: 0, shrink: true },
+    { key: "brand", text: "candle", fg: C.focus, priority: 5 },
+    ...(props.onMarket ? [{ key: "market", text: marketText, fg: props.market === "perps" ? C.focus : C.ctl, onClick: props.onMarket, priority: 1 }] : []),
+    ...(status.activeAgent ? [{ key: "agent", text: `${status.activeAgent}${props.oneAgent ? " · only" : ""} ▾`, fg: C.ctl, onClick: props.onAgent, priority: 0, shrink: true }] : []),
     // The chain every pane shows: its menu opens under it. On a narrow bar it goes before a waiting card's count
     // (it's also in the palette); a card waits only a minute, and on a tab without the agent's pane this is where it shows.
     ...(props.chain !== undefined && props.onChain ? [{ key: "chain", text: `${props.chain} ▾`, fg: C.ctl, gap: true, onClick: () => props.onChain?.(segmentAt(segments, props.width, "chain") + 1), priority: 2 }] : []),
-    { key: "mode", text: live ? "LIVE" : "PAPER", fg: live ? C.page : C.hi, chip: live ? { fg: C.page, bg: C.good } : { fg: C.hi, bg: C.paperBg }, onClick: props.onMode, priority: 0 },
     { key: "spend", text: figures.spend, fg: C.hi, figure: true, priority: 2 },
     // With the chain chip on the bar, exposure is the first to give way, before the brand.
     { key: "exposure", text: figures.exposure, fg: C.hi, figure: true, priority: props.chain !== undefined ? 6 : 4 },
     { key: "pnl", text: figures.pnl, fg: status.pnl?.usd == null ? C.dim : status.pnl.usd >= 0 ? C.good : C.bad, figure: true, priority: 3 },
-    // A card waiting always shows; none waiting gives way as before.
-    { key: "cards", text: `● ${waiting} card${waiting === 1 ? "" : "s"} waiting`, fg: waiting > 0 ? C.look : C.dim, priority: waiting > 0 ? 0 : 1 },
+    // A card waiting always shows; none waiting gives way before brand and figures when narrow.
+    { key: "cards", text: `● ${waiting} card${waiting === 1 ? "" : "s"} waiting`, fg: waiting > 0 ? C.look : C.dim, priority: waiting > 0 ? 0 : 6 },
     // The triggers that keep the core running after the view quits.
     // The triggers on, which keep the core running after the view quits: a chip to the Triggers overlay. Narrow, its count alone.
     ...(status.triggersOn ? [{ key: "triggers", text: triggersChipWords(status.triggersOn, status.keepAwake?.active === true, props.width < 100), fg: C.ctl, ...(props.onTriggers ? { onClick: props.onTriggers } : {}), priority: 1 }] : []),
@@ -243,6 +258,9 @@ export function StatusBar(props: StatusBarProps) {
     ...(props.staleCore && props.onRestartCore ? [{ key: "restart", text: "restart it", fg: C.ctl, onClick: props.onRestartCore, priority: 0 }] : []),
     ...(status.debugLoseNextReply ? [{ key: "debug", text: "DEBUG · next answer dropped", fg: C.page, bg: C.look, priority: 0 }] : []),
     { key: "spacer", text: "", fg: C.bar, priority: 0, spacer: true },
+    ...(safetyText && props.onSafety
+      ? [{ key: "safety", text: safetyText, fg: props.safetyChip === "Connect Candle" ? C.focus : C.ctl, onClick: props.onSafety, priority: props.safetyChip === "Connect Candle" ? 1 : 2 }]
+      : []),
     ...(status.paused
       ? [
           // White on this red is 3:1, so PAUSED is dark on it (theme.test.ts).

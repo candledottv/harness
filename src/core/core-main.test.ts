@@ -249,24 +249,22 @@ describe("topics a view wants while a pane shows", () => {
   })
 })
 
-describe("the mode across a restart", () => {
-  test("the mode last picked survives a restart, whatever config.toml says", async () => {
-    // The config says live; the user switches to paper; the core restarts in paper, not live.
+describe("live-only status across a restart", () => {
+  test("core.status omits mode and legacy modeState is ignored on restart", async () => {
     const c = await startTestCore()
     const view = await c.view()
-    expect((await view.request("core.status", {})).result).toMatchObject({ mode: "live" })
-    await view.request("mode.set", { mode: "paper" })
-    expect(JSON.parse(readFileSync(c.p.modeState, "utf8"))).toMatchObject({ mode: "paper" })
+    const st = (await view.request("core.status", {})).result as Record<string, unknown>
+    expect(st.mode).toBeUndefined()
+    writeFileSync(c.p.modeState, JSON.stringify({ agent: "momentum", mode: "paper" }))
     const p = c.p
     await c.close()
     const again = await startCore({ paths: p, config: testConfig((await testHome()).candle), env: process.env, headless: true })
     try {
       const client = await connectTestClient(p.socket)
       await client.request("core.hello", { protocol: PROTOCOL_VERSION, token: (await readViewToken(p.viewToken))!, clientName: "test" })
-      expect((await client.request("core.status", {})).result).toMatchObject({ mode: "paper" })
+      const restarted = (await client.request("core.status", {})).result as Record<string, unknown>
+      expect(restarted.mode).toBeUndefined()
       client.close()
-      const started = again.journal.rows().filter((r) => r.type === "core.started").at(-1)
-      expect(started).toMatchObject({ mode: "paper", modeFrom: "saved" })
     } finally {
       await again.stop("test")
     }
@@ -447,39 +445,14 @@ describe("limits with who enforces them", () => {
     expect(candle.map((l) => l.what)).toEqual(["unread"])
   })
 
-  test("a live sell Candle closed as the key's paper position reaches the card as paper, not a plain fill", async () => {
-    const c = await startTestCore({}, { candle: { momentum: { tools: { candle_trade: "sell-to-paper" } } } })
-    cores.push(c)
-    const view = await c.view()
-    const sell = { tool: "candle_trade", args: { mint: "MoonFake11111111111111111111111111111111111", side: "sell", percent: 50 }, typed: true }
-    const card = (await view.request("cards.propose", sell)).result as { cardId: string; cardHash: string }
-    await view.request("cards.approve", { cardId: card.cardId, cardHash: card.cardHash })
-    await until(() => c.core.cards.get(card.cardId)?.operation?.state === "succeeded")
-    expect(c.core.cards.get(card.cardId)!.operation).toMatchObject({ state: "succeeded", paper: true })
-  })
-
-  test("a re-sent sell Candle closed as the key's paper position reaches the card as paper too", async () => {
-    const c = await startTestCore({ env: { ...process.env, CANDLE_HARNESS_DEBUG_LOSE_NEXT_REPLY: "1" } }, { candle: { momentum: { tools: { candle_trade: "sell-to-paper" } } } })
-    cores.push(c)
-    const view = await c.view()
-    const sell = { tool: "candle_trade", args: { mint: "MoonFake11111111111111111111111111111111111", side: "sell", percent: 50 }, typed: true }
-    const card = (await view.request("cards.propose", sell)).result as { cardId: string; cardHash: string; opId: string }
-    await view.request("cards.approve", { cardId: card.cardId, cardHash: card.cardHash })
-    await until(() => c.core.operations.get(card.opId)?.state === "unknown")
-    await view.request("operations.resolve", { opId: card.opId, action: "resend" })
-    await until(() => c.core.cards.get(card.cardId)?.operation?.state === "succeeded")
-    expect(c.core.cards.get(card.cardId)!.operation).toMatchObject({ state: "succeeded", paper: true })
-  })
-
-  test("a typed paper buy the core refuses before Candle trades it (a token Candle doesn't know) answers the refusal and leaves a row", async () => {
-    const c = await startTestCore({}, { config: { mode: "paper" } })
+  test("a typed buy the core refuses before Candle trades it (a token Candle doesn't know) refuses and leaves a row", async () => {
+    const c = await startTestCore()
     cores.push(c)
     const view = await c.view()
     const buy = { tool: "candle_trade", args: { mint: "UnknFake11111111111111111111111111111111111", side: "buy", amountUsd: "1" }, typed: true }
-    const answer = (await view.request("cards.propose", buy)).result as { paper: { isError?: boolean; content: { text: string }[] } }
-    expect(answer.paper.isError).toBe(true)
-    expect(answer.paper.content[0]!.text).toContain("TOKEN_UNKNOWN")
-    expect(c.core.journal.rows().find((r) => r.type === "tool.refused" && r.code === "TOKEN_UNKNOWN")).toMatchObject({ role: "view", tool: "candle_trade", message: "Candle doesn't know this token." })
+    const answer = await view.request("cards.propose", buy)
+    expect(answer.error).toMatchObject({ data: { code: "TOKEN_UNKNOWN" } })
+    expect(c.core.journal.rows().find((r) => r.type === "card.refused" && r.code === "TOKEN_UNKNOWN")).toMatchObject({ role: "view", tool: "candle_trade", message: "Candle doesn't know this token." })
   })
 
   test("a view can't claim a trade ran without a card: its approval is recorded as the view's", async () => {
@@ -496,7 +469,7 @@ describe("limits with who enforces them", () => {
 test("a fill reads the portfolio again as the chain settles; nothing else does", () => {
   const scheduled: number[] = []
   readAfterFill({ type: "operation.succeeded" }, (ms) => scheduled.push(ms))
-  for (const type of ["operation.refused", "operation.unknown", "card.approved", "paper.call"]) readAfterFill({ type }, (ms) => scheduled.push(ms))
+  for (const type of ["operation.refused", "operation.unknown", "card.approved"]) readAfterFill({ type }, (ms) => scheduled.push(ms))
   expect(scheduled).toEqual(AFTER_FILL_READS_MS)
   expect(AFTER_FILL_READS_MS[0]).toBeLessThan(8_000)
 })

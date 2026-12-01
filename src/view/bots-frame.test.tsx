@@ -9,7 +9,7 @@ import { join } from "node:path"
 import { act } from "react"
 import type { ActivityEntry } from "../core/trade-log"
 import { BOTS, BOTS_CODE, BOTS_FREE, BOTS_NONE } from "../../test/bots-scene"
-import { advanceClock, CLOCK, drawScene, EMBEDDED, status } from "../../test/frame-scenes"
+import { advanceClock, CLOCK, drawScene, EMBEDDED, status, tabsShowing } from "../../test/frame-scenes"
 import { DEFAULT_TABS } from "./layouts-file"
 import { memoryStore } from "./layouts-store"
 import type { ViewCard } from "./store"
@@ -110,7 +110,6 @@ const proposed = (): ViewCard => ({
     agent: "agent-a",
     wallet: EMBEDDED,
     walletLabel: "embedded",
-    mode: "live",
     expiresAt: new Date(CLOCK + 590_000).toISOString(),
     paysFrom: "pays from embedded",
     modeNote: "live bot",
@@ -120,12 +119,11 @@ const proposed = (): ViewCard => ({
       name: "conf",
       words: "Buys $2 when several tracked wallets buy the same token, under $500K market cap and under 1 hour old. Sells at +100%, at -40%, or after 24 hours. At most 4 at once.",
       definition: DEF,
-      mode: "live",
       runs: { kind: "asks", entries: "Its buys ask you each time: the embedded wallet asks every time, so each buy is a card you approve or reject within 60 s, and one you miss is skipped.", exits: "Its exits sell without a card on any wallet: you approve them now, with the bot.", amber: "the embedded wallet asks every time, so each of its buys will wait for you" },
       worst: "At worst 4 positions of up to $2.00 each are open at once: $8.00 at risk, plus Candle's fee.",
       parts: { buys: "each a card for you within 60 s; one you miss is skipped", sells: "on their own, on any wallet: you approve them now", worst: "4 open at $2.00: $8.00 at risk, plus Candle's fee", tested: "pass · 41 trades · +$9.12 · drawdown 18.4% · Jan 5 to Jan 12" },
-      backtest: "Hacc's replay 4412 of this exact definition (2027-01-05 to 2027-01-12): pass, 41 trades, P&L +$9.12, drawdown 18.4%. A backtest is a model of the past: a pass isn't proof it will pay live.",
-      differs: "Hacc's backtest buys at its first price after the signal, often a minute or more later, and fills a stop 5% under its level. A live run buys within seconds of the signal and sells at the market, so the two can differ.",
+      backtest: "Candle Intelligence replay 4412 of this exact definition (2027-01-05 to 2027-01-12): pass, 41 trades, P&L +$9.12, drawdown 18.4%. A backtest is a model of the past: a pass isn't proof it will pay live.",
+      differs: "Candle Intelligence's backtest buys at its first price after the signal, often a minute or more later, and fills a stop 5% under its level. A live run buys within seconds of the signal and sells at the market, so the two can differ.",
     },
   },
 })
@@ -133,7 +131,7 @@ const proposed = (): ViewCard => ({
 /** A code bot's card, as a Build pane proposes it: live on the embedded wallet, so it leads with a wallet of its own. */
 const codeProposed = (): ViewCard => {
   const card = proposed()
-  const run = { agent: "agent-a", wallet: "embedded", mode: "live", folder: "/srv/bots/momentum", command: ["bun", "run", "bot.ts"], perTradeUsd: 2, perDayUsd: 10, maxOpen: 3 }
+  const run = { agent: "agent-a", wallet: "embedded", folder: "/srv/bots/momentum", command: ["bun", "run", "bot.ts"], perTradeUsd: 2, perDayUsd: 10, maxOpen: 3 }
   return {
     ...card,
     cardId: "c1",
@@ -148,7 +146,6 @@ const codeProposed = (): ViewCard => {
         name: "momentum",
         words: "Runs bun run bot.ts in /srv/bots/momentum.",
         definition: JSON.stringify(run),
-        mode: "live",
         runs: { kind: "asks", entries: "Its buys ask you each time: the embedded wallet asks every time, so each buy is a card you approve or reject within 60 s, and one you miss is refused to the bot.", exits: "Its sells of what it bought run without a card on any wallet: you approve them now, with the bot.", amber: "the embedded wallet asks every time, so each of its buys will wait for you" },
         worst: "At worst 3 positions of up to $2.00 each are open at once: $6.00 at risk, and its buys spend at most $10.00 a day, plus Candle's fee.",
         parts: { buys: "each a card for you within 60 s; one you miss is refused to the bot", sells: "of what it bought, on their own, on any wallet: you approve them now", worst: "3 open at $2.00: $6.00 at risk, plus Candle's fee", tested: "The core holds this bot to these figures. What it trades inside them is its code's." },
@@ -306,7 +303,7 @@ test("↓ in the list picks the next bot for the pane beside it", async () => {
   await press(d.setup, "up", "up", "up")
   const frame = d.setup.captureCharFrame()
   expect(frame).toContain("fresh · agent-b's")
-  expect(frame).toContain(" go live ")
+  expect(frame).toContain(" pause ")
 })
 
 test("the overlay's keys: ⏎ pauses the picked bot, ctrl-t asks its agent", async () => {
@@ -340,13 +337,13 @@ test("on Free with bots saved, the tab lists them under the plan's words, and th
 })
 
 test("the status bar's chip goes to the Bots tab, or the overlay where no tab has it", async () => {
-  const d = await scene(120, 30, "trade")
+  const d = await scene(120, 30, "trade", BOTS, tabsShowing("Bots"))
   const top = d.setup.captureCharFrame().split("\n")[0]!
   expect(top).toContain(" 3 bots ")
   await act(async () => d.setup.mockMouse.click(top.indexOf(" 3 bots ") + 2, 0))
   await d.setup.renderOnce()
   expect(d.setup.captureCharFrame().split("\n")[1]).toContain("4 Bots")
-  expect(d.setup.captureCharFrame()).toContain("╭─ Bots · 2 on · 2 live")
+  expect(d.setup.captureCharFrame()).toContain("╭─ Bots · 2 on")
   setup = undefined
   await act(async () => d.setup.dispose())
   const o = await scene(120, 30, "trade", BOTS, memoryStore(NO_BOTS_TAB))
@@ -368,7 +365,7 @@ test("with the kill switch on, the Bots tab says its bots are held: in the list,
     standing: { portfolioAgeMs: 30_000, wallets: [], pnl: { usd: 0, label: "24h", from: 0, short: false }, spentToday: [] },
     notStopped: { wording: "", steps: [], candleStopped: [] },
     resume: "Type resume, or use the status bar, to allow buys again.",
-    botsHeld: [{ name: "conf", agent: "agent-a", mode: "live", open: ["JUPF"], words: "its entries are held until you resume; its exits still sell, guarding its JUPF position" }],
+    botsHeld: [{ name: "conf", agent: "agent-a", open: ["JUPF"], words: "its entries are held until you resume; its exits still sell, guarding its JUPF position" }],
   }
   await d.push("activity", { kind: "kill.report", report })
   const frame = d.setup.captureCharFrame()
@@ -445,13 +442,13 @@ test("a code bot's log opens over the frame at its newest line; stderr only, Esc
   expect(d.session.requests.find((r) => r.method === "bots.logs")?.params).toEqual({ name: "momentum", lines: 2000 })
   let frame = d.setup.captureCharFrame()
   expect(frame).toContain("momentum · its log")
-  expect(frame).toContain("stderr warn: Hacc read slow")
+  expect(frame).toContain("stderr warn: Candle Intelligence read slow")
   expect(frame).toContain("core   started: bun run bot.ts")
   await compare("bots-120x30-code-log", d.setup)
   await clickChip(d.setup, "stderr only")
   frame = d.setup.captureCharFrame()
   expect(frame).not.toContain("connected as momentum")
-  expect(frame).toContain("Hacc read slow")
+  expect(frame).toContain("Candle Intelligence read slow")
   await press(d.setup, { key: "escape" })
   await act(async () => Bun.sleep(30))
   await d.setup.renderOnce()

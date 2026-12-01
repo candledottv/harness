@@ -3,10 +3,9 @@
 // setting, its ⧉ and a `name` chip; picking marks ☐ ☑, a group's ◪ where some are picked. The naming step
 // over it: the start changed for all, each wallet's new name, who keeps it, and what group it leaves. The
 // lines are built by pure functions here, so a test reads what's drawn; the keys are keys.ts's.
-import type { AutonomyWallet } from "../../core/autonomy"
-import { type PortfolioView, viewName, viewTitle } from "../../core/portfolio-view"
-import type { WalletGroup } from "../../core/wallet-groups"
-import { addressKey, type WalletNameEntry } from "../../core/wallet-names"
+import { type AutonomyWallet, type PortfolioView, viewName, viewTitle } from "../../shared/wallets-view"
+import type { WalletGroup } from "../../shared/wallet-groups"
+import { addressKey, type WalletNameEntry } from "../../shared/wallet-names"
 import { type EveryWalletState, everyRows, groupMark, namingRows, settingOf } from "../every-wallet"
 import { amount, approxUsd, wrap } from "../format"
 import { C, fit, OVERLAY_Z } from "../theme"

@@ -23,7 +23,7 @@ const PEPE = "PepeFake11111111111111111111111111111111111"
 const INSIDE = { wallet: "embedded", setting: "inside", perTradeUsd: 2, perDayUsd: 4 }
 const LIMITS = { perTradeUsd: 10, perDayUsd: 50 }
 const definition = (usd: number) => ({ chain: "solana", entry: { source: "pattern", pattern: "confluence" }, exit: { take_profit_pct: 100, stop_loss_pct: 40 }, sizing: { usd_per_trade: usd, max_concurrent: 4 } })
-const proposal = (o: { name?: string; usd?: number } = {}): BotProposal => ({ name: o.name ?? "conf", definition: definition(o.usd ?? 1.5), run: { agent: "momentum", wallet: "embedded", mode: "live" } })
+const proposal = (o: { name?: string; usd?: number } = {}): BotProposal => ({ name: o.name ?? "conf", definition: definition(o.usd ?? 1.5), run: { agent: "momentum", wallet: "embedded" } })
 
 const cores: TestCore[] = []
 afterEach(async () => {
@@ -85,7 +85,7 @@ describe("a bot's entry, through the wallet's figures", () => {
     const created = all.findIndex((r) => r.type === "card.created" && r.bot === "conf")
     expect(entering).toBeGreaterThanOrEqual(0)
     expect(created).toBeGreaterThan(entering)
-    expect(all[entering]).toMatchObject({ signalId: s.id, mint: MOON, usd: 1.5, botMode: "live" })
+    expect(all[entering]).toMatchObject({ signalId: s.id, mint: MOON, usd: 1.5 })
     expect(all[created]).toMatchObject({ role: "core", clientId: `${BOT_CLIENT_PREFIX}conf`, botAct: "entry", botSignal: s.id })
     expect(all.find((r) => r.type === "card.approved" && r.bot === "conf")).toMatchObject({ how: "inside-limits" })
     const card = c.core.cards.list().find((x) => x.origin.bot?.name === "conf")!

@@ -175,7 +175,6 @@ function ctx(t: EngineTopic = topic(), lists = LISTS): UiContext {
   return {
     cards: [],
     seenAt: {},
-    mode: "live",
     agents: ["momentum"],
     activeAgent: "momentum",
     commands: { agents: ["momentum"], knownTokens: new Map() },
@@ -260,7 +259,7 @@ describe("the picker's keys", () => {
   })
 
   test("the commands pane's model row opens it", () => {
-    const { state, effects } = run([key("?"), key("c"), ...type("model"), key("return")])
+    const { state, effects } = run([ctrl("k"), ...type("model"), key("return")])
     expect(state.overlay).toMatchObject({ kind: "engines", agent: "momentum" })
     expect(effects).toEqual([{ type: "readModels" }])
   })
@@ -335,7 +334,8 @@ describe("on screen", () => {
   ] as const) {
     test(`at ${width}×${height}: the chip on the agent pane's border, ctrl-g, the picker, and a pick sent to the core`, async () => {
       const session = await mounted(width, height, ran)
-      const top = frame().split("\n").find((r) => r.startsWith("╭─ momentum"))!
+      const row = frame().split("\n").find((r) => r.includes("╭─ momentum"))!
+      const top = row.slice(row.indexOf("╭─ momentum"))
       expect(top).toContain("momentum")
       // What the next turn runs on: the engine and the model picked.
       expect(top).toContain("─ Claude Code · opus ▾ ─")
@@ -356,8 +356,8 @@ describe("on screen", () => {
       await input(() => setup!.mockInput.pressEnter())
       expect(frame()).not.toContain(" preset, engine and model for momentum ")
       expect(session.requests.find((r) => r.method === "engine.choose")?.params).toEqual({ agent: "momentum", engine: "pi", model: "openrouter/deepseek/deepseek-v4.1-flash" })
-      // Under the agent pane, wrapped at its width at 80×24, so read in pieces.
-      for (const piece of ["momentum is on Pi ·", "openrouter/deepseek/deepseek-v4.1-flash", "its next turn."]) expect(frame()).toContain(piece)
+      // Under the agent pane, wrapped across lines (and beside other panes at 140×40), so read in pieces.
+      for (const piece of ["momentum is on Pi ·", "openrouter/deepseek/deepseek-v4.1-flash", "from", "next turn."]) expect(frame()).toContain(piece)
     })
   }
 

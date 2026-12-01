@@ -93,16 +93,16 @@ const position = (coin: string, side: "long" | "short", size: number, entryPx: n
 
 // The made-up wallet's stored history: one closed round in each window's own span, two in the last day, one
 // position open at the build and one builder-dex buy. A round's P&L is closed P&L - fees + funding while it was open.
-/** R1, ALL only: BTC long, 5x by a Candle leverage action, 0.2 at 60000 out at 61500: +300 - 4.8 - 4.92 = +290.28. */
-const R1 = [fill("BTC", t(3, 10), 0, 0.2, 60000, 0, 4.8), fill("BTC", t(3, 14), 0.2, -0.2, 61500, 300, 4.92)]
-/** R2, 30D: ETH short, no leverage action, the 11:02 hour saw it at 4x; 4 at 2500 bought back at 2450, +2.5 funding received: +200 - 4 - 3.92 + 2.5 = +194.58. */
-const R2 = [fill("ETH", t(15, 10), 0, -4, 2500, 0, 4), fill("ETH", t(15, 12), -4, 4, 2450, 200, 3.92)]
-/** R3, 7D: SOL long opened and closed between two certified hours with no leverage action, 20 at 150 out at 140: -200 - 1.2 - 1.12 = -202.32. */
-const R3 = [fill("SOL", t(36, 8), 0, 20, 150, 0, 1.2), fill("SOL", t(36, 9), 20, -20, 140, -200, 1.12)]
-/** R4, 24H: DOGE long, 25x by a leverage action, liquidated: 5000 at 0.30, closed by the exchange at 0.27: -150 - 0.6 - 0.54 = -151.14. */
-const R4 = [fill("DOGE", t(40, 1), 0, 5000, 0.3, 0, 0.6), fill("DOGE", t(40, 3), 5000, -5000, 0.27, -150, 0.54, true)]
-/** R5, 24H: ETH long, 10x by a leverage action, 1 at 2600 out at 2680: +80 - 1.04 - 1.07 = +77.89. */
-const R5 = [fill("ETH", t(40, 5), 0, 1, 2600, 0, 1.04), fill("ETH", t(40, 7), 1, -1, 2680, 80, 1.07)]
+/** Round 1, ALL only: BTC long, 5x by a Candle leverage action, 0.2 at 60000 out at 61500: +300 - 4.8 - 4.92 = +290.28. */
+const ROUND_1 = [fill("BTC", t(3, 10), 0, 0.2, 60000, 0, 4.8), fill("BTC", t(3, 14), 0.2, -0.2, 61500, 300, 4.92)]
+/** Round 2, 30D: ETH short, no leverage action, the 11:02 hour saw it at 4x; 4 at 2500 bought back at 2450, +2.5 funding received: +200 - 4 - 3.92 + 2.5 = +194.58. */
+const ROUND_2 = [fill("ETH", t(15, 10), 0, -4, 2500, 0, 4), fill("ETH", t(15, 12), -4, 4, 2450, 200, 3.92)]
+/** Round 3, 7D: SOL long opened and closed between two certified hours with no leverage action, 20 at 150 out at 140: -200 - 1.2 - 1.12 = -202.32. */
+const ROUND_3 = [fill("SOL", t(36, 8), 0, 20, 150, 0, 1.2), fill("SOL", t(36, 9), 20, -20, 140, -200, 1.12)]
+/** Round 4, 24H: DOGE long, 25x by a leverage action, liquidated: 5000 at 0.30, closed by the exchange at 0.27: -150 - 0.6 - 0.54 = -151.14. */
+const ROUND_4 = [fill("DOGE", t(40, 1), 0, 5000, 0.3, 0, 0.6), fill("DOGE", t(40, 3), 5000, -5000, 0.27, -150, 0.54, true)]
+/** Round 5, 24H: ETH long, 10x by a leverage action, 1 at 2600 out at 2680: +80 - 1.04 - 1.07 = +77.89. */
+const ROUND_5 = [fill("ETH", t(40, 5), 0, 1, 2600, 0, 1.04), fill("ETH", t(40, 7), 1, -1, 2680, 80, 1.07)]
 /** Open at the build: 0.1 BTC long at 62000, 3x; the 12:02 hour sees +50 unrealized. */
 const OPEN = fill("BTC", t(40, 9), 0, 0.1, 62000, 0, 2.48)
 /** A builder-dex buy: 2 xyz:GOLD at 2400. Its fee is charged in the dex's own token and is not in the record's fees. */
@@ -117,7 +117,7 @@ const LEVERAGE_ORDERS = [
 const COVERAGE_FROM = t(0, 0)
 function history(): Facts {
   const f: Facts = { wallet: WALLET, ingest: { coverageFromMs: COVERAGE_FROM, historyPartial: false, completeThroughMs: null }, hours: [], decisions: [], fills: [], funding: [], gaps: [], leverageOrders: [...LEVERAGE_ORDERS] }
-  f.fills.push(...R1, ...R2, ...R3, ...R4, ...R5, OPEN, DEX)
+  f.fills.push(...ROUND_1, ...ROUND_2, ...ROUND_3, ...ROUND_4, ...ROUND_5, OPEN, DEX)
   f.funding.push({ coin: "ETH", time: t(15, 10, 30), usdcUsdMicros: usd(2.5) })
   const certify = (hourMs: number, positions: Position[]) => {
     const cutoffMs = hourMs + 2 * M
@@ -125,7 +125,7 @@ function history(): Facts {
     f.decisions.push({ hourMs, outcome: "certified", cutoffMs, fillsThroughMs: cutoffMs, fundingThroughMs: cutoffMs })
     f.ingest.completeThroughMs = Math.max(f.ingest.completeThroughMs ?? 0, cutoffMs)
   }
-  // Certified hours: after R1, at each window's start hour, around R2 and after each later round, and the build's.
+  // Certified hours: after round 1, at each window's start hour, around round 2 and after each later round, and the build's.
   certify(t(3, 15), [])
   certify(t(10, 12), []) // the 30D start
   certify(t(15, 11), [position("ETH", "short", 4, 2500, -40, 4)])
@@ -144,7 +144,7 @@ function unpricedFacts(): Facts {
   f.fills = f.fills.map((x) => (x.coin === "xyz:GOLD" ? (({ px: _px, ...rest }) => rest)(x) : x)) as Fill[]
   return f
 }
-/** Two daily points a prior build published: day 4 (after R1) and day 8, the all-time peak. */
+/** Two daily points a prior build published: day 4 (after round 1) and day 8, the all-time peak. */
 const PRIOR_DAYS = [
   { dayMs: t(4, 0), realizedNetUsd: 290.28, unrealizedUsd: 0, netUsd: 290.28, partial: false },
   { dayMs: t(8, 0), realizedNetUsd: 520, unrealizedUsd: 0, netUsd: 520, partial: false },

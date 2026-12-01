@@ -67,7 +67,7 @@ describe("Hacc's refusals come back as codes with words", () => {
   test("a key Hacc doesn't take", async () => {
     const answer = await client().get("agent-r", "/v1/signals")
     expect(answer).toMatchObject({ kind: "refused", code: "HACC_KEY_REFUSED", status: 401 })
-    if (answer.kind === "refused") expect(answer.message).toBe("Hacc refused agent-r's key (invalid api key). Hacc takes only a live, unrevoked production key (cndl_live_).")
+    if (answer.kind === "refused") expect(answer.message).toBe("Candle Intelligence refused agent-r's key (invalid api key). Candle Intelligence takes only a live, unrevoked production key (cndl_live_).")
     expect(showsAKey(answer)).toBe(false)
   })
   test("an agent with no key", async () => {
@@ -77,13 +77,13 @@ describe("Hacc's refusals come back as codes with words", () => {
     hacc.set({ plan: "free" })
     const pro = await client().get("agent-a", "/v1/me/follows")
     expect(pro).toMatchObject({ code: "PLAN_REQUIRED", plan: "pro" })
-    if (pro.kind === "refused") expect(pro.message).toBe("This needs Candle's Pro or Max plan (Hacc: requires Pro or Max).")
+    if (pro.kind === "refused") expect(pro.message).toBe("This needs Candle's Pro or Max plan (Candle Intelligence: requires Pro or Max).")
     hacc.set({ plan: "pro" })
     expect(await client().get("agent-a", "/v1/strategy-lab/edges")).toMatchObject({ code: "PLAN_REQUIRED", plan: "max" })
   })
   test("a bad argument, in Hacc's own words, so the agent can fix it", async () => {
     const answer = await client().get("agent-a", "/v1/signals", { after: "116129029" })
-    expect(answer).toMatchObject({ code: "HACC_BAD_REQUEST", message: "Hacc refused the request: after: Invalid date" })
+    expect(answer).toMatchObject({ code: "HACC_BAD_REQUEST", message: "Candle Intelligence refused the request: after: Invalid date" })
   })
   test("a replay already running, with its job", async () => {
     const definition = { chain: "solana", entry: { source: "pattern", pattern: "confluence" }, exit: { stop_loss_pct: 40 }, sizing: { usd_per_trade: 25, max_concurrent: 4 } }
@@ -96,18 +96,18 @@ describe("Hacc's refusals come back as codes with words", () => {
   test("a cap, with what's used", async () => {
     hacc.set({ fail: { "POST /v1/me/follows": { status: 429, body: { error: "follows cap reached", quota: 25, used: 25 } } } })
     const answer = await client().send("agent-a", "POST", "/v1/me/follows", { chain: "solana", address: "HaccFake11111111111111111111111111111111119" })
-    expect(answer).toMatchObject({ code: "HACC_LIMIT", quota: 25, used: 25, message: "Hacc's limit: follows cap reached (25 of 25 used)." })
+    expect(answer).toMatchObject({ code: "HACC_LIMIT", quota: 25, used: 25, message: "Candle Intelligence's limit: follows cap reached (25 of 25 used)." })
   })
   test("a cap named by limit, with when it frees up (book legs' snapshots, as Hacc answered them)", async () => {
     hacc.set({ fail: { "GET /v1/market/wallet/book-legs": { status: 429, body: { error: "snapshot_limit_reached", limit: 6, used: 6, retry_after_s: 1737 } } } })
     const answer = await client().get("agent-a", "/v1/market/wallet/HaccFake11111111111111111111111111111111119/book-legs", {})
-    expect(answer).toMatchObject({ code: "HACC_LIMIT", quota: 6, used: 6, message: "Hacc's limit: snapshot_limit_reached (6 of 6 used); it frees up in about 29 min." })
+    expect(answer).toMatchObject({ code: "HACC_LIMIT", quota: 6, used: 6, message: "Candle Intelligence's limit: snapshot_limit_reached (6 of 6 used); it frees up in about 29 min." })
   })
   test("Hacc's own failure says it's Hacc's", async () => {
     hacc.set({ fail: { "GET /v1/strategy-lab/runners": { status: 500, body: { error: "internal error" } } } })
     expect(await client().get("agent-a", "/v1/strategy-lab/runners", { hours: 24 })).toMatchObject({
       code: "HACC_FAILED",
-      message: "Hacc failed (500: internal error). It's Hacc's error, not the request's.",
+      message: "Candle Intelligence failed (500: internal error). It's an upstream error, not the request's.",
     })
   })
   test("no answer in time", async () => {

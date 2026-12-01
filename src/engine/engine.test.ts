@@ -22,8 +22,9 @@ function fakeBin(body: string): string {
 }
 const env = { PATH: "/usr/bin:/bin" }
 
-test("the five engines have ids, and anything else isn't one", () => {
-  expect([...ENGINE_IDS]).toEqual(["claude-code", "codex", "grok", "opencode", "pi"])
+test("the engines have ids starting with quant, and anything else isn't one", () => {
+  expect([...ENGINE_IDS]).toEqual(["quant", "claude-code", "codex", "grok", "opencode", "pi"])
+  expect(isEngineId("quant")).toBe(true)
   expect(isEngineId("pi")).toBe(true)
   expect(isEngineId("crush")).toBe(false)
   expect(isEngineId(7)).toBe(false)

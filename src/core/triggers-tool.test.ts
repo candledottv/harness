@@ -40,8 +40,8 @@ async function world(o: { plan?: HaccPlan; setting?: WalletSetting; woken?: stri
   names.learn("BONK", BONK)
   const config = join(dir, "config.toml")
   writeFileSync(config, '[aliases]\nb5 = "buy $5 of"\n')
-  const now = { mode: "live" as "paper" | "live", window: "24h" }
-  const lines = new LineReader({ aliases: new AliasFile(config), names, agents: () => ["agent-a", "agent-b"], wallets: () => undefined, mode: () => now.mode })
+  const now = { window: "24h" }
+  const lines = new LineReader({ aliases: new AliasFile(config), names, agents: () => ["agent-a", "agent-b"], wallets: () => undefined })
   const setting = { value: o.setting ?? ASK }
   const book = new TriggerBook({
     file: new TriggersFileStore(join(dir, "triggers.toml")),
@@ -50,7 +50,6 @@ async function world(o: { plan?: HaccPlan; setting?: WalletSetting; woken?: stri
     lines,
     agents: () => ["agent-a", "agent-b"],
     plan: () => o.plan ?? "pro",
-    mode: () => now.mode,
     pnlWindow: () => now.window,
     now: () => T0,
     payWallet: () => ({ address: "EmbedFake11111111111111111111111111111111111", name: "embedded", setting: setting.value }),
@@ -166,7 +165,6 @@ describe("harness_triggers", () => {
       words: "When JUP's price falls below $0.40, sell 50% of JUP. Fires once, then switches off.",
       runs: "Runs on its own: the embedded wallet trades inside limits, and sells aren't limited. Each firing trades with a receipt.",
       kind: "own",
-      mode: "live",
     })
     expect(card.paysFrom).toBe("embedded")
     expect(card.warning).toBeUndefined()
@@ -305,22 +303,6 @@ describe("harness_triggers", () => {
     expect(await w.tool.call(agentA, { action: "propose", line: `when ${JUP} < $0.30 buy $5 of ${JUP} as agent-a as "stop"`, replace: true })).toMatchObject({ ok: true })
   })
 
-  test("a narrowing keeps the trigger's own mode, whatever the Candle Harness's is; a card takes the mode now", async () => {
-    const w = await world()
-    w.now.mode = "paper"
-    await save(w.book, `when ${JUP} < $0.40 buy $5 of ${JUP} as "stop"`)
-    w.now.mode = "live"
-    expect(await w.tool.call(agentA, { action: "propose", line: `when ${JUP} < $0.30 buy $5 of ${JUP} as "stop"`, replace: true })).toMatchObject({ ok: true })
-    expect(w.book.entry("stop")).toMatchObject({ mode: "paper", line: `when ${JUP} < $0.30 buy $5 of ${JUP}` })
-    expect(w.book.view().triggers[0]?.held).toBeUndefined()
-    // Wider is a card, in the mode now, and its words say it would go live.
-    expect(await w.tool.call(agentA, { action: "propose", line: `when ${JUP} < $0.50 buy $5 of ${JUP} as "stop"`, replace: true })).toEqual({ card: "op_1" })
-    expect(w.proposed[0]!.card.spec.mode).toBe("live")
-    expect(w.proposed[0]!.card.spec.runs).toEndWith('"stop" is a paper trigger now: this makes it a live one.')
-    const read = (await w.tool.call(agentA, { action: "read" })) as unknown as { body: { triggers: { mode: string }[] } }
-    expect(read.body.triggers[0]!.mode).toBe("paper")
-  })
-
   test("a P&L trigger changed with no window keeps its own; another window is a card, not a narrowing", async () => {
     const w = await world()
     w.now.window = "midnight"
@@ -365,15 +347,6 @@ describe("an approved trigger card", () => {
     expect(ran).toMatchObject({ state: "refused", error: { code: "LINE_CHANGED" } })
     expect(String((ran.error as { message: string }).message)).toContain(`buy $50 of ${JUP} rather than when ${JUP} < $0.40 buy $5 of ${JUP}`)
     expect(w.book.entries()).toEqual([])
-  })
-
-  test("saved in the mode its card was made in", async () => {
-    const w = await world()
-    w.now.mode = "paper"
-    const p = { ...params(w, `when JUP < $0.40 sell 50% of JUP as "stop"`), mode: "paper" as const }
-    await runTriggerCard(w.book, { params: p as never, cardId: "c1", opId: "o1" })
-    expect(w.book.entry("stop")!.mode).toBe("paper")
-    expect(w.journal.rows().at(-1)).toMatchObject({ type: "trigger.saved", mode: "paper" })
   })
 
   test("a replacing card replaces; a new one whose name was taken since is refused", async () => {

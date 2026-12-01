@@ -408,7 +408,7 @@ describe("the agent surfaces", () => {
 
   test("the Candle Harness passes the read through: a read by class, the answer whole, and the CLI command pointed at the tool", () => {
     expect(TOOL_CLASSES.candle_get_agent_record).toEqual({ class: "read" })
-    for (const mode of ["live", "paper"] as const) expect(classify("candle_get_agent_record", { profileId: recorded.profile }, mode)).toEqual({ class: "read" })
+    expect(classify("candle_get_agent_record", { profileId: recorded.profile })).toEqual({ class: "read" })
     for (const id of ANSWERED) {
       const { outcome } = row(`${id}-mcp`)
       // Unavailable perps are an answer, not an error: the agent reads the flag and the time.

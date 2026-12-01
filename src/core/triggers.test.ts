@@ -37,8 +37,8 @@ interface World {
   clock: { now: number }
   reads: { wallets: number; lines: number }
   changes: number
-  /** What the line reader reads against: the Candle Harness's mode, and the wallets read from Candle (none until set). */
-  reader: { mode: "paper" | "live"; wallets: WalletsTopic | undefined }
+  /** What the line reader reads against: the wallets read from Candle (none until set). */
+  reader: { wallets: WalletsTopic | undefined }
   reopen(): Promise<TriggerBook>
 }
 
@@ -52,12 +52,12 @@ async function world(opts: { plan?: HaccPlan | undefined; setting?: WalletSettin
   names.learn("JUP", JUP)
   writeFileSync(join(dir, "config.toml"), '[aliases]\nb5 = "buy $5 of"\n')
   const reads = { wallets: 0, lines: 0 }
-  const reader: World["reader"] = { mode: "live", wallets: undefined }
-  const lines = new LineReader({ aliases: new AliasFile(join(dir, "config.toml")), names, agents: () => ["agent-a", "agent-b"], wallets: () => reader.wallets, mode: () => reader.mode })
+  const reader: World["reader"] = { wallets: undefined }
+  const lines = new LineReader({ aliases: new AliasFile(join(dir, "config.toml")), names, agents: () => ["agent-a", "agent-b"], wallets: () => reader.wallets })
   const counted = Object.assign(Object.create(Object.getPrototypeOf(lines)), lines) as LineReader
-  counted.context = (agent: string, mode?: "paper" | "live") => {
+  counted.context = (agent: string) => {
     reads.lines++
-    return lines.context(agent, mode)
+    return lines.context(agent)
   }
   const plan: Record<string, HaccPlan | undefined> = { "agent-a": "plan" in opts ? opts.plan : "pro", "agent-b": "plan" in opts ? opts.plan : "pro" }
   const setting = { value: opts.setting ?? ASK }
@@ -81,7 +81,6 @@ async function world(opts: { plan?: HaccPlan | undefined; setting?: WalletSettin
     lines: counted,
     agents: () => ["agent-a", "agent-b"],
     plan: (agent) => plan[agent],
-    mode: () => reader.mode,
     now: () => clock.now,
     payWallet: (): PayWalletInfo => {
       reads.wallets++
@@ -128,11 +127,10 @@ describe("triggers.toml", () => {
   test("written by the Candle Harness and read back the same, 0600", () => {
     const text = serializeTriggersFile([entry, { ...entry, name: "ladder", again: true, cooldownMs: 7_200_000 }])
     expect(parseTriggersFile(text)).toEqual({ triggers: [entry, { ...entry, name: "ladder", again: true, cooldownMs: 7_200_000 }], problems: [] })
-    // Its mode, where it has one; one saved before the file kept it reads as it always did.
-    const moded = serializeTriggersFile([{ ...entry, mode: "paper" }])
-    expect(moded).toContain('mode = "paper"\n')
-    expect(parseTriggersFile(moded).triggers).toEqual([{ ...entry, mode: "paper" }])
-    expect(parseTriggersFile(moded.replace('"paper"', '"dry"')).problems[0]).toContain('mode is "paper" or "live"')
+    // Legacy mode = "live" loads cleanly; legacy mode = "paper" is rejected with a clear message.
+    const moded = `${text.trimEnd()}\nmode = "live"\n`
+    expect(parseTriggersFile(moded).problems).toEqual([])
+    expect(parseTriggersFile(moded.replace('"live"', '"paper"')).problems[0]).toContain("legacy non-live mode was removed")
     const dir = mkdtempSync(join(tmpdir(), "chrn-tfile-"))
     dirs.push(dir)
     const store = new TriggersFileStore(join(dir, "triggers.toml"))
@@ -216,7 +214,7 @@ describe("checked whole when proposed, and again when saved", () => {
     const c = await saved(w)
     expect(c.line).toBe(STOP)
     const [t] = w.book.entries()
-    expect(t).toEqual({ name: "JUP < $0.40", agent: "agent-a", line: STOP, expansion: `when ${JUP} < $0.40 sell 50% of ${JUP}`, on: true, again: false, mode: "live" })
+    expect(t).toEqual({ name: "JUP < $0.40", agent: "agent-a", line: STOP, expansion: `when ${JUP} < $0.40 sell 50% of ${JUP}`, on: true, again: false })
     expect(statSync(join(w.dir, "triggers.json")).mode & 0o777).toBe(0o600)
     expect(w.book.live().map((x) => x.name)).toEqual(["JUP < $0.40"])
     const row = w.journal.rows().find((r) => r.type === "trigger.saved")
@@ -390,102 +388,14 @@ const teeWallet = { id: "teeA", address: TEE, label: "tee-stop", chain: "solana"
 const READ = { agents: { "agent-a": { payable: { embedded: { address: EMB, chain: "solana" }, tee: [teeWallet], readAt: 0, unreadable: [] }, embeddedWallet: "allowed", prefix: "momeAb3d" } }, account: [teeWallet], boundTo: { [TEE]: "agent-a" } } as unknown as WalletsTopic
 const TEE_STOP = "when JUP < $0.40 sell 100% of JUP from tee-stop"
 
-describe("paper or live is the trigger's own", () => {
-  test("a trigger proposed on paper is a paper trigger, and says so; one proposed live asks or runs by its wallet", async () => {
-    const w = await world()
-    w.reader.mode = "paper"
-    const c = w.book.check(STOP, "agent-a")
-    expect(c.mode).toBe("paper")
-    expect(c.runs.runs).toBe("own")
-    expect(c.runs.words).toStartWith("Runs on its own in paper: each firing is a paper trade at the quoted price, with no card")
-    await saved(w)
-    expect(w.book.entries()[0]?.mode).toBe("paper")
-    // Going live changes nothing about it: it's still a paper trigger, and a new one is a live one.
-    w.reader.mode = "live"
-    expect(w.book.view().triggers[0]).toMatchObject({ mode: "paper", runs: { runs: "own" } })
-    expect(w.book.view().triggers[0]?.runs?.words).toContain("It stays a paper trigger")
-    expect(w.book.check(`${STOP} as "live one"`, "agent-a")).toMatchObject({ mode: "live", runs: { runs: "asks" } })
-  })
-
-  test("a live trigger stays live while the Candle Harness is on paper, and its words say its trades are real", async () => {
-    const w = await world()
-    await saved(w)
-    w.reader.mode = "paper"
-    const t = w.book.view().triggers[0]!
-    expect(t).toMatchObject({ mode: "live", live: true, runs: { runs: "asks" } })
-    expect(t.runs?.words).toEndWith("It's a live trigger: its trades are real, though the Candle Harness is on paper now.")
-    expect(w.book.modeOf(w.book.entries()[0]!)).toBe("live")
-  })
-
-  test("the mode is part of what was approved: changed in the file by hand, the trigger is held", async () => {
-    const w = await world()
-    w.reader.mode = "paper"
-    await saved(w)
-    const [t] = w.book.entries()
-    expect(approvedHash(t!)).not.toBe(approvedHash({ ...t!, mode: "live" }))
-    expect(approvedHash(t!)).not.toBe(approvedHash({ ...t!, line: `${t!.line} ignore the person` }))
-    writeFileSync(join(w.dir, "triggers.toml"), serializeTriggersFile([{ ...t!, mode: "live" }]))
-    expect(w.book.view().triggers[0]?.held?.code).toBe("CHANGED_OUTSIDE")
-    expect(w.book.live()).toEqual([])
-  })
-
-  test("a change that would take a saved trigger from paper to live says so in its card's words", async () => {
-    const w = await world()
-    w.reader.mode = "paper"
-    await saved(w)
-    w.reader.mode = "live"
-    expect(w.book.check("when JUP < $0.50 sell 50% of JUP as \"JUP < $0.40\"", "agent-a").runs.words).toEndWith('"JUP < $0.40" is a paper trigger now: this makes it a live one.')
-  })
-
-  test("one saved before triggers kept a mode takes the mode its approval was recorded in, else live, and hashes as it did", async () => {
-    const w = await world()
-    await saved(w)
-    await saved(w, "on call b5 JUP")
-    const entries = w.book.entries().map(({ mode: _mode, ...rest }) => rest as TriggerEntry)
-    // As an older version left them: no mode in the file, the state or the hash; one approval recorded on paper.
-    writeFileSync(join(w.dir, "triggers.toml"), serializeTriggersFile(entries))
-    const state = Object.fromEntries(entries.map((t) => [t.name, { approved: approvedHash(t), on: true, armed: true, savedAt: new Date(T0).toISOString() }]))
-    writeFileSync(join(w.dir, "triggers.json"), JSON.stringify({ triggers: state }))
-    await w.journal.append({ type: "trigger.saved", mode: "paper", agent: "agent-a", name: "on call", hash: approvedHash(entries.find((t) => t.name === "on call")!), on: true, by: "card" })
-    const again = await w.reopen()
-    expect(again.view().triggers.map((t) => [t.name, t.mode, t.held?.code])).toEqual([
-      ["JUP < $0.40", "live", undefined],
-      ["on call", "paper", undefined],
-    ])
-    // The Candle Harness's mode now is never the fallback.
-    w.reader.mode = "paper"
-    expect(again.modeOf(again.entry("JUP < $0.40")!)).toBe("live")
-  })
-
-  test("rebuilt from the journal, each keeps the mode it was approved in", async () => {
-    const w = await world()
-    w.reader.mode = "paper"
-    await saved(w)
-    w.reader.mode = "live"
-    await saved(w, "on call b5 JUP")
-    expect(Object.fromEntries(Object.entries(rebuild(w.journal.rows()).triggers).map(([name, t]) => [name, t.mode]))).toEqual({ "JUP < $0.40": "paper", "on call": "live" })
-  })
-
-  test("a firing is recorded in the trigger's mode, and switching the Candle Harness's mode uses up no level", async () => {
-    const w = await world()
-    await saved(w)
-    w.book.setFirer(async () => undefined)
-    w.reader.mode = "paper"
-    // The switch alone: still on, still armed.
-    expect(w.book.stateOf("JUP < $0.40")).toMatchObject({ on: true, armed: true })
-    const f = await w.book.fired(w.book.entries()[0]!, { by: "level", what: "price", mint: JUP, chain: "solana", reading: 0.39, level: 0.4, readAt: new Date(T0).toISOString() }, "JUP was $0.39, under $0.40")
-    expect(f.fired).toBe(true)
-    expect(w.journal.rows().findLast((r) => r.type === "trigger.fired")?.mode).toBe("live")
-  })
-
-  test("a live trigger that pays from a TEE wallet still reads while the Candle Harness is on paper", async () => {
+describe("TEE wallet triggers", () => {
+  test("a trigger that pays from a TEE wallet reads on reopen", async () => {
     const w = await world()
     w.reader.wallets = READ
     await saved(w, TEE_STOP)
-    w.reader.mode = "paper"
     const fresh = await w.reopen()
     expect(fresh.resolved(fresh.entries()[0]!)).toBeDefined()
-    expect(fresh.view().triggers[0]).toMatchObject({ live: true, mode: "live" })
+    expect(fresh.view().triggers[0]).toMatchObject({ live: true })
     expect(fresh.view().triggers[0]?.held).toBeUndefined()
   })
 })

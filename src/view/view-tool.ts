@@ -19,12 +19,12 @@
 //   if it has the pane, else the first tab that does, switched to. The agent never reads a Journal row here.
 //
 // It never moves focus, pops a pane out, writes config.toml, or saves a layout the person didn't keep.
-import { JOURNAL_KINDS, type JournalKind, KIND_WORDS } from "../core/journal-query"
-import type { SignalsChoice } from "../core/view-state"
+import { JOURNAL_KINDS, type JournalKind, KIND_WORDS } from "../shared/view-topics"
+import type { SignalsChoice } from "../shared/view-state"
 import { type ChainSlug, chainName, maybeChain } from "../shared/chains"
 import { type Layout, PANE_IDS, type PaneId, panesOf } from "./layout"
 import { isTokenPane, TOKEN_PANES, type TokenPane } from "../shared/panes"
-import { placeWords } from "../core/view-state"
+import { placeWords } from "../shared/view-state"
 import { closed, freeName, nameProblem, opened, type Refused, tabAdded, tabRemoved, tabRenamed, tabShownIn } from "./layout-edit"
 import { allLayouts, allTabs, type HiddenTab, isPreset, layoutNamed, layoutOf, type LayoutsFile, rootText, type Tab, treeOf } from "./layouts-file"
 import type { SignalsChange } from "./keys"
@@ -133,9 +133,9 @@ function tabsWith(ctx: ViewToolContext, pane: PaneId): string {
 /** A Signals choice in words: "Hacc's tape", "only mention signals on Solana", "your own rules' signals". */
 function pickWords(pick: SignalsPick): string {
   if (pick.mine) return "your own rules' signals"
-  if (!pick.pattern && !pick.chain) return "Hacc's whole tape"
+  if (!pick.pattern && !pick.chain) return "Candle Intelligence's whole tape"
   const pattern = pick.pattern ? `${PATTERN_WORDS[pick.pattern as keyof typeof PATTERN_WORDS]?.label ?? pick.pattern} signals (${pick.pattern})` : "signals"
-  return `only ${pattern}${pick.chain ? ` on ${CHAIN_NAMES[pick.chain]}` : ""} from Hacc's tape`
+  return `only ${pattern}${pick.chain ? ` on ${CHAIN_NAMES[pick.chain]}` : ""} from Candle Intelligence's tape`
 }
 
 /** A Journal search in words. */
@@ -359,7 +359,7 @@ function signalsPlan(args: Record<string, unknown>, ctx: ViewToolContext): ViewP
   const change: SignalsChange = {}
   if (args.mine !== undefined) {
     const mine = yesNo(args.mine)
-    if (mine === undefined) return refused("mine is true for the person's own rules' signals, false for Hacc's tape.", "MCP_VALIDATION")
+    if (mine === undefined) return refused("mine is true for the person's own rules' signals, false for Candle Intelligence's tape.", "MCP_VALIDATION")
     change.mine = mine
   }
   if (args.pattern !== undefined) {
@@ -381,14 +381,14 @@ function signalsPlan(args: Record<string, unknown>, ctx: ViewToolContext): ViewP
   if (typeof t === "string") return refused(t, "UNKNOWN_TAB")
   const was = signalsChoiceOf(ctx.signals, t.tab.name)
   const mine = change.mine ?? !!was.mine
-  if (mine && (change.pattern || change.chain)) return refused("pattern and chain filter Hacc's tape, not the person's own rules' signals: leave mine out, or false.", "MCP_VALIDATION")
+  if (mine && (change.pattern || change.chain)) return refused("pattern and chain filter Candle Intelligence's tape, not the person's own rules' signals: leave mine out, or false.", "MCP_VALIDATION")
   const pattern = change.pattern === undefined ? was.pattern : (change.pattern ?? undefined)
   const chain = change.chain === undefined ? was.chain : (change.chain ?? undefined)
   const now: SignalsPick = { ...(mine ? { mine: true } : {}), ...(pattern ? { pattern } : {}), ...(chain ? { chain } : {}) }
   const shows = pickWords(now)
   const pause = paused === true ? ", paused where it is: it counts what arrives, and they resume it with a click" : ""
   const where = t.switched ? `The screen shows the ${t.tab.name} tab: its` : `${t.tab.name}'s`
-  const back = !now.mine && (now.pattern || now.chain) ? " A filter also reads Hacc's recent tape back, so older matches show." : ""
+  const back = !now.mine && (now.pattern || now.chain) ? " A filter also reads Candle Intelligence's recent tape back, so older matches show." : ""
   const changed = Object.keys(change).length > 0
   const words = changed ? `set Signals on ${t.tab.name} to ${shows}${paused === true ? ", paused" : ""}` : paused ? `paused Signals on ${t.tab.name}` : `resumed Signals on ${t.tab.name}`
   return {
@@ -434,7 +434,7 @@ function journalPlan(args: Record<string, unknown>, ctx: ViewToolContext): ViewP
     ...(t.switched ? { at: t.at } : {}),
     search,
     // The rows are the person's to read: the agent's own past is harness_history's.
-    text: `${where} shows the rows matching ${searchWords(search)}, newest first; a row matches when it holds every word. You don't see them: say in a sentence that they're on screen. Your own turns, cards and paper trades are harness_history's to read.`,
+    text: `${where} shows the rows matching ${searchWords(search)}, newest first; a row matches when it holds every word. You don't see them: say in a sentence that they're on screen. Your own turns and cards are harness_history's to read.`,
     words: `searched the Journal for ${searchWords(search)}`,
   }
 }

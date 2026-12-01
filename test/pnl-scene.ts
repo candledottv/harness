@@ -8,7 +8,7 @@ import tradesA from "./fixtures/candle-recorded/feeds-pnl/trades-agent-a.json"
 import tradesB from "./fixtures/candle-recorded/feeds-pnl/trades-agent-b.json"
 import { bookFrom, type PnlBookView, type PnlView, sumTotals, tradesFrom, walletsAcross, windowStart } from "../src/core/pnl"
 
-export type PnlVariant = "full" | "short" | "failed" | "paper" | "fresh"
+export type PnlVariant = "full" | "short" | "failed" | "fresh"
 
 /** When the books were read, about: their newest mark. */
 const RECORDED_AT = 1_791_880_000_000
@@ -53,7 +53,6 @@ export function pnlScene(now: number, variant: PnlVariant = "full"): PnlView {
       wallets: [],
       trades: [],
       swaps: [],
-      paper: {},
       samplesFrom: null,
     }
   }
@@ -84,18 +83,6 @@ export function pnlScene(now: number, variant: PnlVariant = "full"): PnlView {
     wallets: walletsAcross(books),
     trades: [failedTrade, ...trades],
     swaps: [{ at: now - 25 * 60_000, agent: "agent-a", opId: "op-swap-1", title: "SWAP 0.05 SOL → USDC", usd: 7.5, wallet: "embedded" }],
-    paper:
-      variant === "paper"
-        ? {
-            "agent-a": {
-              realizedUsd: 0.42,
-              unrealizedUsd: -0.18,
-              totalUsd: 0.24,
-              positions: [{ mint: "TokenFake29zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz", symbol: "LUMEN", tokens: 1200, costUsd: 2.4, valueUsd: 2.22, unrealizedUsd: -0.18 }],
-              unpriced: 0,
-            },
-          }
-        : {},
     samplesFrom: from,
   }
 }

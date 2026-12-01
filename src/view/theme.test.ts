@@ -24,9 +24,8 @@ test("chips are readable: a control on its tint and on hover, approve's dark tex
   expect(contrast(C.bad, C.badBg)).toBeGreaterThanOrEqual(4.5)
 })
 
-test("the status bar's blocks: LIVE dark on green, PAUSED white on red, PAPER bright on grey", () => {
+test("the status bar's blocks: LIVE dark on green, PAUSED white on red", () => {
   expect(contrast(C.page, C.good)).toBeGreaterThanOrEqual(4.5)
-  expect(contrast(C.hi, C.paperBg)).toBeGreaterThanOrEqual(4.5)
   // White on #f2536d is 3.0:1; PAUSED is bold and short, so it's drawn dark on red instead.
   expect(contrast(C.page, C.bad)).toBeGreaterThanOrEqual(4.5)
 })

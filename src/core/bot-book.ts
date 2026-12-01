@@ -1,8 +1,8 @@
-// A rules bot's own book: its positions from its own fills, paper and live kept apart, rebuilt from the journal.
+// A bot's own book: its live positions from its own fills, rebuilt from the journal.
 //
-// - A bot's trade is found by the `bot` on its card (`card.created`) or its paper trade (`paper.call`); its fill
-//   is the `fill` on that operation's `operation.succeeded` or on the paper trade's row (fill.ts). Each fill is
-//   applied once, by the operation's id or the paper row's seq, however often the journal is read.
+// - A bot's trade is found by the `bot` on its card (`card.created`); its fill is the `fill` on that
+//   operation's `operation.succeeded` (fill.ts). Each fill is applied once, by the operation's id,
+//   however often the journal is read.
 // - A position is what its entry received, less what its exits sold. Its cost is the pair asset it spent with
 //   Candle's fee, in dollars at the pair asset's price when it filled.
 // - A bot sells only its own (`sellPlan`): never more than its book holds. Where a buy's answer never said what it
@@ -11,7 +11,7 @@
 //   restart say, can be far from the fill), and the estimate is never more than the quote's expected out plus the
 //   card's slippage bound. On a wallet the person or other bots
 //   also trade from, it sells its own amount where the route sells by amount (a TEE wallet, a token Candle
-//   launched, paper), else the whole percent of the wallet's balance its own is, rounded down, and 100% when it
+//   launched), else the whole percent of the wallet's balance its own is, rounded down, and 100% when it
 //   holds the whole balance. A wallet holding less than the bots' own shares what's left between them, and the
 //   rest is said as sold outside the bot.
 // - A removed bot's open positions end with it (`bot.removed`): what they held is the person's from then on, so a
@@ -29,7 +29,7 @@ import type { JournalRow } from "./journal"
 import { chainField, type ChainSlug } from "../shared/chains"
 
 export interface BotExit {
-  /** The exit's operation id, or `paper:<seq>`. */
+  /** The exit's operation id. */
   id: string
   at: string
   reason?: string
@@ -41,13 +41,12 @@ export interface BotExit {
 }
 
 export interface BotPosition {
-  /** Its entry's operation id, or `paper:<seq>` for a paper entry. */
+  /** Its entry's operation id. */
   id: string
   bot: string
   agent: string
-  /** "embedded", a TEE wallet's address, or "paper". */
+  /** "embedded" or a TEE wallet's address. */
   wallet: string
-  mode: "paper" | "live"
   mint: string
   /** The chain it was bought on, from its fill. */
   chain?: ChainSlug
@@ -220,19 +219,19 @@ export class BotPositions {
     }
   }
 
-  /** A journal row as it's appended: a bot's card, its fill, or its paper trade. */
+  /** A journal row as it's appended: a bot's card or its fill. */
   note(row: JournalRow): void {
     if (this.apply(row)) this.deps.onChange?.()
   }
 
   /** Every position of the bot that holds the name now, oldest first: never a removed bot's of the same name. */
-  of(bot: string, mode?: "paper" | "live"): BotPosition[] {
-    return [...this.positions.values()].filter((p) => p.bot === bot && !p.past && (mode === undefined || p.mode === mode))
+  of(bot: string): BotPosition[] {
+    return [...this.positions.values()].filter((p) => p.bot === bot && !p.past)
   }
 
   /** A bot's open positions, oldest first. */
-  open(bot: string, mode?: "paper" | "live"): BotPosition[] {
-    return this.of(bot, mode).filter((p) => !p.closedAt)
+  open(bot: string): BotPosition[] {
+    return this.of(bot).filter((p) => !p.closedAt)
   }
 
   get(id: string): BotPosition | undefined {
@@ -244,9 +243,9 @@ export class BotPositions {
     return [...this.positions.values()].filter((p) => !p.closedAt && which(p.bot))
   }
 
-  /** Whether a bot holds an open position in a token, paper or live: a second signal on it isn't entered. */
-  holds(bot: string, mint: string, mode: "paper" | "live"): boolean {
-    return this.open(bot, mode).some((p) => sameAddress(p.mint, mint))
+  /** Whether a bot holds an open position in a token: a second signal on it isn't entered. */
+  holds(bot: string, mint: string): boolean {
+    return this.open(bot).some((p) => sameAddress(p.mint, mint))
   }
 
   /** What's left of a position, raw, where its entry said what it received. */
@@ -256,9 +255,9 @@ export class BotPositions {
     return left > 0n ? left : 0n
   }
 
-  /** A bot's figures, paper and live apart: its open and closed positions, and what its exits realized. */
-  totals(bot: string, mode: "paper" | "live"): BotTotals {
-    const all = this.of(bot, mode)
+  /** A bot's figures: its open and closed positions, and what its exits realized. */
+  totals(bot: string): BotTotals {
+    const all = this.of(bot)
     const closed = all.filter((p) => p.closedAt)
     let realizedUsd = 0
     let valued = true
@@ -288,11 +287,11 @@ export class BotPositions {
    * What a bot's exits realized between two times (ms), by when each filled: its proceeds less its share of the
    * position's cost. `valued` is false where an exit, or its position's cost or share, couldn't be valued.
    */
-  realizedBetween(bot: string, from: number, to: number, mode?: "paper" | "live"): { usd: number; exits: number; valued: boolean } {
+  realizedBetween(bot: string, from: number, to: number): { usd: number; exits: number; valued: boolean } {
     let usd = 0
     let exits = 0
     let valued = true
-    for (const p of this.of(bot, mode)) {
+    for (const p of this.of(bot)) {
       for (const e of p.exits) {
         const at = Date.parse(e.at)
         if (!(at > from && at <= to)) continue
@@ -364,32 +363,24 @@ export class BotPositions {
    */
   awaitingMark(): BotPosition[] {
     const now = (this.deps.now ?? Date.now)()
-    return [...this.positions.values()].filter((p) => !p.closedAt && p.mode === "live" && p.tokensRaw === undefined && p.markUsd === undefined && this.inMarkWindow(p, now))
+    return [...this.positions.values()].filter((p) => !p.closedAt && p.tokensRaw === undefined && p.markUsd === undefined && this.inMarkWindow(p, now))
   }
 
   /**
    * How a bot's exit sells its own position, and the words when the wallet holds less than its own. `holding` is
-   * a fresh read of what the wallet holds of the token (unused for paper, whose book is the key's own); `byAmount`
-   * says whether the route sells an exact amount (a TEE wallet, a token Candle launched, paper); `decimals` turns
-   * a raw amount into the decimal amount Candle's tools take.
+   * a fresh read of what the wallet holds of the token; `byAmount` says whether the route sells an exact amount
+   * (a TEE wallet or a token Candle launched); `decimals` turns a raw amount into the decimal amount Candle's tools take.
    */
   sellPlan(p: BotPosition, input: { holding?: bigint; byAmount: boolean; decimals?: number; label?: string }): SellPlan {
     const label = input.label ?? "this token"
     const decimals = input.decimals ?? p.decimals
     const amountOf = (raw: bigint) => (decimals === undefined ? undefined : fromRaw(raw, decimals))
     const left = this.remainingRaw(p)
-    if (p.mode === "paper") {
-      if (left === undefined || left === 0n) return { by: "none", words: `This bot's paper position in ${label} holds nothing to sell.` }
-      const amount = amountOf(left)
-      // Paper's book is the key's own, shared with the agent's paper trades: only an amount keeps to the bot's.
-      if (amount === undefined) return { by: "none", words: `The token's decimals aren't known yet, so this bot's paper position in ${label} can't be sold by its own amount.` }
-      return { by: "amount", amountRaw: left, amount }
-    }
     const holding = input.holding ?? 0n
     // The other bots' own of the same token on the same wallet, where their entries said what they received.
     let othersRaw = 0n
     for (const o of this.positions.values()) {
-      if (o.id === p.id || o.closedAt || o.mode !== "live" || o.wallet !== p.wallet || o.mint !== p.mint) continue
+      if (o.id === p.id || o.closedAt || o.wallet !== p.wallet || o.mint !== p.mint) continue
       othersRaw += this.remainingRaw(o) ?? 0n
     }
     let own = left ?? 0n
@@ -482,7 +473,7 @@ export class BotPositions {
       // An exit that sold with an answer the book can't read still closed its position: it's never sold again.
       if (!fill) return trade.act === "exit" ? this.closeUnread(row.opId, row.at, trade) : false
       this.applied.add(row.opId)
-      return this.fill(row.opId, row.at, trade, fill, fill.paper ? "paper" : "live")
+      return this.fill(row.opId, row.at, trade, fill)
     }
     // An exit that found nothing of the bot's own left to sell: the position is given up, with what was sold outside it.
     if (row.type === "bot.position_left" && typeof row.position === "string") {
@@ -510,14 +501,6 @@ export class BotPositions {
       for (const [opId, trade] of this.trades) if (trade.bot === row.name && trade.act === "entry" && !this.applied.has(opId)) trade.removedAt = row.at
       return changed
     }
-    if (row.type === "paper.call") {
-      const trade = botTradeOf(row)
-      const fill = fillOfRow(row)
-      const id = `paper:${row.seq}`
-      if (!trade || !fill || row.isError === true || this.applied.has(id)) return false
-      this.applied.add(id)
-      return this.fill(id, row.at, trade, fill, "paper")
-    }
     return false
   }
 
@@ -535,7 +518,7 @@ export class BotPositions {
     return true
   }
 
-  private fill(id: string, at: string, trade: BotTrade, fill: Fill, mode: "paper" | "live"): boolean {
+  private fill(id: string, at: string, trade: BotTrade, fill: Fill): boolean {
     const net = netAssetRaw(fill)
     const usd = assetDollars(fill.asset, net, fill.assetUsd)
     if (trade.act === "entry") {
@@ -545,7 +528,6 @@ export class BotPositions {
         bot: trade.bot,
         agent: trade.agent,
         wallet: fill.wallet,
-        mode,
         mint: fill.mint,
         ...chainField(fill.chain),
         asset: fill.asset,
@@ -571,7 +553,7 @@ export class BotPositions {
     // An exit names its position; one that doesn't sells the bot's oldest open position in the token.
     const p =
       (trade.position ? this.positions.get(trade.position) : undefined) ??
-      this.open(trade.bot, mode).find((o) => sameAddress(o.mint, fill.mint) && o.wallet === fill.wallet)
+      this.open(trade.bot).find((o) => sameAddress(o.mint, fill.mint) && o.wallet === fill.wallet)
     if (!this.takesExit(p)) return false
     p.exits.push({
       id,

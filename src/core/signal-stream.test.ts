@@ -133,7 +133,7 @@ test("a gap the tape can't fill is a row saying so, and the stream carries on", 
   const gap = h.published.flatMap((p) => p.rows).find(isGap) as GapRow
   expect(gap.from).toBe(before.at)
   expect(gap.words).toContain("couldn't be read back")
-  expect(gap.words).toContain("Hacc failed (500")
+  expect(gap.words).toContain("Candle Intelligence failed (500")
   expect(h.stream.recent(undefined, 500).some(isGap)).toBe(true)
   const after = hacc.push()
   await until(() => ids(h).includes(after.id as number))
@@ -159,7 +159,7 @@ test("Hacc's cap: the stream holds with Hacc's words, and opens once a socket fr
   const view = h.stream.view()
   expect(view.words).toContain("too many subscribers for this key")
   expect(view.words).toContain("8 open at once")
-  expect(view.words).toContain("Hacc's reads still answer")
+  expect(view.words).toContain("Candle Intelligence reads still answer")
   expect((await h.client.get("agent-a", "/v1/signals", { limit: 1 })).kind).toBe("ok")
   hacc.set({ maxSockets: 8 })
   await until(() => h.stream.view().state === "open")

@@ -1,14 +1,11 @@
 // The panes a layout can hold: what each draws, whether it fills what it's given or
 // asks for the rows its lines need, and what it can do. Layouts name panes by these ids.
-import { closeEmptyOn } from "../../core/cli-table"
-import { paceWords, type ReadKind } from "../../core/key-budget"
-import { shownWallets } from "../../core/wallets-shown"
-import type { PortfolioView } from "../../core/portfolio-view"
-import { pinnedView, type TokenView } from "../../core/token-watch"
-import type { ActivityEntry } from "../../core/trade-log"
+import { closeEmptyOn } from "../../shared/cli-table"
+import { paceWords, type PortfolioView, type ReadKind, shownWallets } from "../../shared/wallets-view"
+import { type ActivityEntry, pinnedView, type TokenView } from "../../shared/view-topics"
 import type { PaneId, Rect } from "../layout"
 import { isTokenPane, type TokenPane } from "../../shared/panes"
-import { pinPane } from "../../core/view-state"
+import { pinPane } from "../../shared/view-state"
 import type { CoreView } from "../store"
 import { C, fit } from "../theme"
 import { activityLines } from "./activity"
@@ -159,18 +156,17 @@ export const activityTape = (view: CoreView, panes: readonly PaneId[]): boolean 
 /** The panes whose rows are tokens to pick: where one is on the tab, the token pane before a token says how to pick, rather than repeat a list. */
 const LIST_PANES: readonly PaneId[] = ["feed", "new", "graduated", "final-stretch", "signals", "lists"]
 
-/** One agent's share of the portfolio: the wallets it may spend from, its paper book, its read-only note. */
+/** One agent's share of the portfolio: the wallets it may spend from, its read-only note. */
 function portfolioFor(p: PortfolioView | undefined, agent: string): PortfolioView | undefined {
   if (!p) return p
   return {
     ...p,
     wallets: p.wallets.filter((w) => w.agents.includes(agent)),
     readOnly: p.readOnly.filter((r) => r.agent === agent),
-    paper: Object.fromEntries(Object.entries(p.paper).filter(([a]) => a === agent)),
   }
 }
 
-/** One agent's activity, and the account-wide lines (the kill switch, modes) that concern it too. */
+/** One agent's activity, and the account-wide lines (the kill switch) that concern it too. */
 const activityFor = (entries: readonly ActivityEntry[], agent: string) => entries.filter((e) => e.agent === undefined || e.agent === agent)
 
 export interface PaneLinesInput {
@@ -205,6 +201,8 @@ export interface PaneLinesInput {
   buildFolder?: BuildFolder
   /** The daemons a harness left behind, each with a stop chip in the bots folder's pane. */
   daemons?: readonly DaemonView[]
+  /** Top-level market switch: SOL · Hood ("spot") or Hyperliquid ("perps"). */
+  market?: "spot" | "perps"
 }
 
 export interface PaneLines {
@@ -228,18 +226,21 @@ function body(id: Exclude<PaneId, "agent">, p: PaneLinesInput): PaneLines {
   // Positions counts only hidden wallets with holdings: an empty one leaves nothing out there.
   const hiddenHolding = all.filter((w) => !shown.includes(w) && (w.tokens === null || w.tokens.length > 0)).length
   const view: CoreView = scoped.portfolio ? { ...scoped, portfolio: { ...scoped.portfolio, wallets: shown } } : scoped
-  const mode = view.status?.mode ?? "live"
   // A read the key's request budget slowed says how often it now reads, and why.
   const slowed = (kind: ReadKind) => {
     const words = paceWords(whole.status?.budget?.pace[kind])
     return words ? ` · ${words}` : ""
   }
+  const perps = p.market === "perps"
   switch (id) {
     case "token":
     case "token:2":
     case "token:3": {
       const shown = tokenShown(whole, p.at, id)
       const f = shown?.market.followed
+      if (perps && !f) {
+        return { title: "Hyperliquid · perps", lines: perpsLines(width) }
+      }
       // A pin on the linked token is read as the linked one.
       const read = shown?.how === "pinned" && f?.mint !== whole.market?.followed?.mint ? "pins" : "linked"
       const listOnTab = !f && (p.panes ?? []).some((id) => LIST_PANES.includes(id))
@@ -254,7 +255,7 @@ function body(id: Exclude<PaneId, "agent">, p: PaneLinesInput): PaneLines {
       // Candle's trending list once on a tab is enough: Feed, or the token pane before a token where no list is.
       const panes = p.panes ?? []
       const trendingShown = panes.includes("feed") || (panes.includes("token") && !tokenShown(whole, p.at) && !panes.some((id) => LIST_PANES.includes(id)))
-      return { title: `${mode === "paper" ? "Positions · paper" : "Positions"}${slowed("prices")}`, lines: positionLines(view.portfolio, { mode, now, width, market: view.market, hidden: hiddenHolding, trendingShown }) }
+      return { title: `${perps ? "Hyperliquid · " : ""}Positions${slowed("prices")}`, lines: positionLines(view.portfolio, { now, width, market: view.market, hidden: hiddenHolding, trendingShown }) }
     }
     case "wallets": {
       // Groups: the open one and the search are this view's; the groups are the core's.
@@ -264,13 +265,13 @@ function body(id: Exclude<PaneId, "agent">, p: PaneLinesInput): PaneLines {
       return {
         title: `${walletsTitle(view.portfolio, now, whole.status?.walletsShown)}${slowed("prices")}`,
         ...(count ? { head: walletsHead(g.find, count.found, count.of, width) } : {}),
-        lines: walletLines(view.portfolio, { mode, now, width, ...(shownInFull ? { shownInFull } : {}), ...(rows !== undefined ? { rows } : {}), hidden: { count: hidden, choice, activeHides }, inside: insideWallets(whole.autonomy), empty: emptyWallets(whole.wallets), closeOn: closeEmptyOn(), grouping: g, hood: hoodOffers(whole.wallets) }),
+        lines: walletLines(view.portfolio, { now, width, ...(shownInFull ? { shownInFull } : {}), ...(rows !== undefined ? { rows } : {}), hidden: { count: hidden, choice, activeHides }, inside: insideWallets(whole.autonomy), empty: emptyWallets(whole.wallets), closeOn: closeEmptyOn(), grouping: g, hood: hoodOffers(whole.wallets) }),
       }
     }
     case "activity": {
-      // Before Activity's first line, Hacc's tape where no Signals pane on the tab shows it already.
+      // Before Activity's first line, Candle Intelligence's tape where no Signals pane on the tab shows it already.
       const tape = !activityTape(whole, p.panes ?? []) ? [] : (whole.signals?.rows ?? []).slice(-ACTIVITY_TAPE).map((r) => signalLine(r, width, now))
-      return { title: tape.length && view.activity.every((e) => e.hidden) ? "Activity · Hacc's tape" : "Activity", lines: activityLines(view.activity, width, now, tape, runnableCards(whole.triggers)) }
+      return { title: tape.length && view.activity.every((e) => e.hidden) ? "Activity · Candle Intelligence" : "Activity", lines: activityLines(view.activity, width, now, tape, runnableCards(whole.triggers)) }
     }
     case "feed":
     case "new":
@@ -290,10 +291,11 @@ function body(id: Exclude<PaneId, "agent">, p: PaneLinesInput): PaneLines {
     }
     case "signals": {
       const pick = p.signals ?? {}
-      return { title: signalsTitle(pick), lines: signalsLines(pick.mine ? whole.signalsMine : whole.signals, { hacc: whole.hacc, pick, width, now }) }
+      return { title: `${perps ? "Hyperliquid · " : ""}${signalsTitle(pick)}`, lines: signalsLines(pick.mine ? whole.signalsMine : whole.signals, { hacc: whole.hacc, pick, width, now }) }
     }
-    // Research's list to pick from: its title names what it shows, its ◂ ▸ chips switch it.
+    // Research's list to pick from: its title names what it shows, its ◂ ▸ chips switch it (or Hyperliquid perps when active).
     case "lists": {
+      if (perps) return { title: "Pick from · Hyperliquid", lines: perpsLines(width) }
       const source = p.lists ?? "onfire"
       if (source === "signals") return { title: "Pick from · Signals", lines: signalsLines(whole.signals, { hacc: whole.hacc, pick: {}, width, now }) }
       const list = listOf(source, whole.feeds, whole.market)
@@ -301,7 +303,7 @@ function body(id: Exclude<PaneId, "agent">, p: PaneLinesInput): PaneLines {
     }
     // P&L: the core's `pnl` topic, and the chart's points the frame asked for.
     case "pnl":
-      return { title: `${pnlTitle(whole.pnl, now, whole.status?.mode)}${slowed("pnl")}`, lines: pnlLines(whole.pnl, { width, now, ...(whole.status?.mode ? { mode: whole.status.mode } : {}), ...(whole.wallets?.groups?.length ? { groups: whole.wallets.groups } : {}) }) }
+      return { title: `${pnlTitle(whole.pnl, now)}${slowed("pnl")}`, lines: pnlLines(whole.pnl, { width, now, ...(whole.wallets?.groups?.length ? { groups: whole.wallets.groups } : {}) }) }
     case "pnl-chart":
       return { title: "P&L over time", lines: pnlChartLines(whole.pnl, whole.pnlSeries, { width, height: rows ?? innerRows(rect), now, span: p.pnlSpan ?? "window" }) }
     case "pnl-positions":
@@ -338,11 +340,11 @@ function body(id: Exclude<PaneId, "agent">, p: PaneLinesInput): PaneLines {
       const b = botNamed(whole.bots, p.bot) ?? everyBot(whole.bots)[0]
       return { title: botTitle(b), lines: botDetailLines(b, b ? whole.bots?.books?.[b.name] : undefined, { width, now, killed: whole.status?.paused === true, ...(p.botConfirm ? { confirm: p.botConfirm } : {}), ...(whole.bots ? { topic: whole.bots } : {}) }) }
     }
-    // The Build tab's side column: the bots folder, and the paper test running.
+    // The Build tab's side column: the bots folder, and the dry test running.
     case "build-folder":
-      return { title: folderTitle(p.buildFolder), lines: folderLines({ folder: p.buildFolder, topic: whole.bots, daemons: p.daemons ?? [], width, now }) }
+      return { title: `${perps ? "Hyperliquid · " : ""}${folderTitle(p.buildFolder)}`, lines: folderLines({ folder: p.buildFolder, topic: whole.bots, daemons: p.daemons ?? [], width, now }) }
     case "build-test":
-      return { title: testTitle(whole.bots), lines: testLines({ topic: whole.bots, width, now }) }
+      return { title: `${perps ? "Hyperliquid · " : ""}${testTitle(whole.bots)}`, lines: testLines({ topic: whole.bots, width, now }) }
     // The Build pane is a terminal, drawn by the tab itself; on its own (popped, or the palette's overlay) it says so.
     case "build":
       return { title: "Build", lines: [line("Your coding harness runs in the Build tab.", C.dim)] }

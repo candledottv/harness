@@ -17,7 +17,7 @@ const view: MemoryView = {
   chars: 80,
   long: false,
 }
-const ctx = (v: MemoryView | undefined = view): UiContext => ({ cards: [], seenAt: {}, mode: "live", agents: ["momentum"], activeAgent: "momentum", commands: { agents: ["momentum"], knownTokens: new Map() }, memory: () => memoryRows(v) })
+const ctx = (v: MemoryView | undefined = view): UiContext => ({ cards: [], seenAt: {}, agents: ["momentum"], activeAgent: "momentum", commands: { agents: ["momentum"], knownTokens: new Map() }, memory: () => memoryRows(v) })
 function run(actions: UiAction[], c: UiContext = ctx(), start: UiState = INITIAL_UI): { state: UiState; effects: Effect[] } {
   let state = start
   const effects: Effect[] = []

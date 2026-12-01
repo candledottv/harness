@@ -15,12 +15,12 @@ import { PnlMenu, SignalsMenu, WalletsMenu } from "./overlays"
 import { type PnlSpan, pnlWindowWords } from "./panes/pnl"
 import { PNL_PANES, usePnlSeries } from "./pnl-series"
 import { journalContext, useJournal } from "./journal-feed"
-import type { JournalKind } from "../core/journal-query"
+import type { JournalKind } from "../shared/view-topics"
 import type { KeyEvent } from "@opentui/core"
 import { useKeyboard, useRenderer, useTerminalDimensions } from "@opentui/react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { POPPED_AT, type PaneId, type TokenPane } from "../shared/panes"
-import { pinPane } from "../core/view-state"
+import { pinPane } from "../shared/view-state"
 import type { Session } from "./app"
 import { Chip } from "./chip"
 import { copiedMessage, makeCopier } from "./clipboard"
@@ -32,7 +32,8 @@ import { activityTape, PANES } from "./panes/registry"
 import { setPanePadding } from "./panes/pane"
 import { applyEvent, type CoreView, EMPTY_VIEW, lostCore, openCards } from "./store"
 import { C, fit, type TerminalColours } from "./theme"
-import type { ThemeStore } from "./themes"
+import type { WorkspaceSnapshot } from "../shared/workspace"
+import { rpcThemeStore, type ThemeStore } from "./themes"
 import { useTheme } from "./use-theme"
 import { TabBody } from "./trade-tab"
 import { chainInForce, signalsFold } from "./chain-filter"
@@ -69,10 +70,36 @@ export interface PoppedProps {
   configText?: () => string | undefined
   terminal?: TerminalColours
   readTerminal?: () => Promise<TerminalColours | undefined>
+  workspace?: WorkspaceSnapshot
 }
 
-export function PoppedApp({ session, pane, onQuit, now = Date.now, tickMs = 250, themes, configText, terminal, readTerminal }: PoppedProps) {
-  useTheme({ store: themes, config: configText, terminal, readTerminal })
+export function PoppedApp({ session, pane, onQuit, now = Date.now, tickMs = 250, themes, configText, terminal, readTerminal, workspace }: PoppedProps) {
+  const rpcThemes = useMemo(
+    () =>
+      themes
+        ? undefined
+        : rpcThemeStore(
+            workspace?.theme ?? { dir: "themes", own: [], files: {} },
+            (params) => void session.request("workspace.save", params as Record<string, unknown>).catch(() => {}),
+            () => session.request<WorkspaceSnapshot>("workspace.get", {}).then((w) => w.theme),
+          ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [themes, session],
+  )
+  const activeThemes = themes ?? rpcThemes!
+  const effectiveConfig = configText ?? (() => workspace?.aliases.configText)
+  useTheme({ store: activeThemes, config: effectiveConfig, terminal, readTerminal })
+  useEffect(() => {
+    if (!workspace && rpcThemes) {
+      void session
+        .request<WorkspaceSnapshot>("workspace.get", {})
+        .then((w) => {
+          if (w?.theme) rpcThemes.apply(w.theme)
+        })
+        .catch(() => {})
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const { width, height } = useTerminalDimensions()
   setPanePadding(roomy(width, height) ? 1 : 0)
   const renderer = useRenderer()
@@ -144,7 +171,6 @@ export function PoppedApp({ session, pane, onQuit, now = Date.now, tickMs = 250,
       // No cards: a popped view approves nothing, so Enter's card is never here.
       cards: [],
       seenAt: {},
-      mode: v.status?.mode,
       agents: v.status?.agents.map((a) => a.name) ?? [],
       activeAgent: v.status?.activeAgent,
       commands: { agents: [], knownTokens: new Map() },

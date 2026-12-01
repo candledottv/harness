@@ -1,5 +1,5 @@
- candle  agent-a ▾  LIVE  today $12.00 / $100.00  exposure $412.50  P&L 24h +$3.40  ● 1 card waiting     ctrl-x ×2 kill 
- 1 Trade  2 Cockpit  3 Research  4 Bots  5 Build   settings ▾                                                           
+ [SOL]|HL  agent-a ▾  today $12.00 / $100.00  exposure $412.50  P&L 24h +$3.40  ● 1 card waiting  key ▾  ctrl-x ×2 kill 
+ 1 Research  2 Build  3 Live   settings ▾                                                                               
                                                                                                                         
 ╭─ Build · Claude Code · for agent-a · ~/candle-bots ──────────────── harness ▾ ──╮ ╭─ Bots folder · 0 ────────────────╮
 │ > write a bot in momentum/ that buys $2 when three or more tracked wallets buy  │ │ No bot folders in ~/candle-bots  │
@@ -10,28 +10,28 @@
 │   ⎿  Wrote 71 lines to momentum/bot.ts                                          │ │                                  │
 │                                                                                 │ ╰─ ⇱ ──────────────────────────────╯
 │ ● Bash(candle-harness build test momentum)                                      │                                     
-│   ⎿  paper test · ends with this pane or in 30 min                              │ ╭─ Test run ───────────────────────╮
+│   ⎿  7-day replay · ends with this pane or in 30 min                            │ ╭─ Test run ───────────────────────╮
 │                                                                                 │ │ No test running. Ask your        │
-│                                                                                 │ │ harness to test a bot on paper:  │
+│                                                                                 │ │ harness to dry-test a bot:       │
 │                                                                                 │ │ candle-harness build test        │
-│                                                                                 │ │ <folder> runs it for 30 minutes  │
-│                                                                                 │ │ at most.                         │
-│                                                                                 │ │                                  │
+│                                                                                 │ │ <folder> validates it for 30     │
+│                                                                                 │ │ minutes at most without placing  │
+│                                                                                 │ │ orders.                          │
 │                                                                                 │ │                                  │
 ╰─────────────────────────────────────────────────────────────────────────────────╯ ╰─ ⇱ ──────────────────────────────╯
 ╭─ cards ──────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ 1 card waiting · ctrl-] then ⏎, or click                                                                             │
 │ ▌ BUY 0.1 SOL of JUPF                                                                                             …  │
-│ ▌ agent-a · pays from embedded · live · JupF…1111                                                                    │
+│ ▌ agent-a · pays from embedded · JupF…1111                                                                           │
 │ ▌ why  volume up 3× on the hour, holders rising                                                                      │
 │ ▌  approve    ctrl-n reject    ctrl-o details                                                                        │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                                         
-› type a command or ask the agent                                   ctrl-] leaves the pane   ctrl-k palette    ? help   
+› type a command or ask Quant                           tab market  ctrl-] leaves the pane   ctrl-k palette    ? help   
 
 --- colours ---
-0: ffffff/0e0e10×1 f6f8fb/0e0e10×6 ffffff/0e0e10×1 6cb6ff/16263a×11 0a0a0a/32d583×6 ffffff/0e0e10×1 959dab/0e0e10×6 f6f8fb/0e0e10×6 959dab/0e0e10×10 ffffff/0e0e10×2 959dab/0e0e10×9 f6f8fb/0e0e10×7 ffffff/0e0e10×2 959dab/0e0e10×8 32d583/0e0e10×6 ffffff/0e0e10×2 f5a524/0e0e10×16 ffffff/0e0e10×4 f2536d/3a1619×16
-1: ffffff/0a0a0a×1 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 6cb6ff/0a0a0a×9 ffffff/0a0a0a×2 6cb6ff/0a0a0a×10 ffffff/0a0a0a×2 6cb6ff/0a0a0a×6 ffffff/0a0a0a×2 f6f8fb/0a0a0a+9×7 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×58
+0: 6cb6ff/16263a×21 ffffff/0e0e10×1 959dab/0e0e10×6 f6f8fb/0e0e10×6 959dab/0e0e10×10 ffffff/0e0e10×2 959dab/0e0e10×9 f6f8fb/0e0e10×7 ffffff/0e0e10×2 959dab/0e0e10×8 32d583/0e0e10×6 ffffff/0e0e10×2 f5a524/0e0e10×16 ffffff/0e0e10×1 6cb6ff/16263a×7 f2536d/3a1619×16
+1: ffffff/0a0a0a×1 6cb6ff/0a0a0a×10 ffffff/0a0a0a×2 f6f8fb/0a0a0a+9×7 ffffff/0a0a0a×2 6cb6ff/0a0a0a×6 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×78
 2: ffffff/0a0a0a×120
 3: 32fe9f/111113×2 f6f8fb/111113×51 32fe9f/111113×16 6cb6ff/16263a×11 32fe9f/111113×3 ffffff/0a0a0a×1 252a33/111113×2 f6f8fb/111113×17 252a33/111113×17
 4: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×79 ffffff/111113×1 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×31 ffffff/111113×2 252a33/111113×1
@@ -44,19 +44,19 @@
 11: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×79 ffffff/111113×1 32fe9f/111113×1 ffffff/0a0a0a×37
 12: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×79 ffffff/111113×1 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×2 f6f8fb/111113×10 252a33/111113×24
 13: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×79 ffffff/111113×1 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×25 ffffff/111113×8 252a33/111113×1
-14: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×79 ffffff/111113×1 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×31 ffffff/111113×2 252a33/111113×1
+14: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×79 ffffff/111113×1 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×26 ffffff/111113×7 252a33/111113×1
 15: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×79 ffffff/111113×1 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×25 ffffff/111113×8 252a33/111113×1
-16: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×79 ffffff/111113×1 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×31 ffffff/111113×2 252a33/111113×1
-17: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×79 ffffff/111113×1 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×8 ffffff/111113×25 252a33/111113×1
-18: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×79 ffffff/111113×1 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×34 252a33/111113×1
+16: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×79 ffffff/111113×1 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×28 ffffff/111113×5 252a33/111113×1
+17: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×79 ffffff/111113×1 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×31 ffffff/111113×2 252a33/111113×1
+18: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×79 ffffff/111113×1 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×7 ffffff/111113×26 252a33/111113×1
 19: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×79 ffffff/111113×1 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×34 252a33/111113×1
 20: 32fe9f/111113×83 ffffff/0a0a0a×1 252a33/111113×2 6cb6ff/16263a×3 252a33/111113×31
 21: 252a33/111113×2 f6f8fb/111113×7 252a33/111113×111
 22: 252a33/111113×1 ffffff/111113×1 959dab/111113×40 ffffff/111113×77 252a33/111113×1
 23: 252a33/111113×1 ffffff/111113×1 f5a524/111113×2 f6f8fb/111113×19 dde2ea/111113×93 f5a524/111113×1 ffffff/111113×2 252a33/111113×1
-24: 252a33/111113×1 ffffff/111113×1 f5a524/111113×2 959dab/111113×47 ffffff/111113×68 252a33/111113×1
+24: 252a33/111113×1 ffffff/111113×1 f5a524/111113×2 959dab/111113×40 ffffff/111113×75 252a33/111113×1
 25: 252a33/111113×1 ffffff/111113×1 f5a524/111113×2 959dab/111113×5 dde2ea/111113×40 ffffff/111113×70 252a33/111113×1
 26: 252a33/111113×1 ffffff/111113×1 f5a524/111113×2 0a0a0a/6cb6ff×9 dde2ea/111113×2 6cb6ff/16263a×15 dde2ea/111113×2 6cb6ff/16263a×16 ffffff/111113×71 252a33/111113×1
 27: 252a33/111113×120
 28: 959dab/0a0a0a×1 ffffff/0a0a0a×119
-29: f6f8fb/0e0e10×2 959dab/0e0e10×31 ffffff/0e0e10×35 dde2ea/0e0e10×6 959dab/0e0e10×18 6cb6ff/16263a×16 959dab/0e0e10×2 6cb6ff/16263a×8 959dab/0e0e10×2
+29: f6f8fb/0e0e10×2 959dab/0e0e10×27 ffffff/0e0e10×27 dde2ea/0e0e10×3 959dab/0e0e10×9 dde2ea/0e0e10×6 959dab/0e0e10×18 6cb6ff/16263a×16 959dab/0e0e10×2 6cb6ff/16263a×8 959dab/0e0e10×2

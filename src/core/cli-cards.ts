@@ -643,7 +643,7 @@ export class CliCards {
     const run = await this.deps.cli.runExact({ agent: p.agent, argv: p.argv, json: true })
     const clean = { ...run, ...(run.json !== undefined ? { json: this.deps.redactor.value(run.json) } : {}) }
     if (record(clean.json)?.code === "USAGE" && !isHideUnknown(record(clean.json))) {
-      await this.deps.journal.append({ type: "core.bug", mode: op.mode, agent: op.agent, opId: op.opId, what: `candle ${p.row} refused the Candle Harness's argv as USAGE`, argv: p.argv })
+      await this.deps.journal.append({ type: "core.bug", agent: op.agent, opId: op.opId, what: `candle ${p.row} refused the Candle Harness's argv as USAGE`, argv: p.argv })
     }
     return mapCliRow(p.row, clean)
   }

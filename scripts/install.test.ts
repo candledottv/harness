@@ -411,6 +411,26 @@ describe("a good install", () => {
     }
   })
 
+  test("--add-path exports the bin folder idempotently to ~/.zshrc, ~/.bashrc, or ~/.profile", () => {
+    for (const [shell, rc, line] of [
+      ["/bin/zsh", ".zshrc", "path=(~/apps $path)"],
+      ["/bin/bash", ".bashrc", "export PATH=~/apps:$PATH"],
+      ["/bin/sh", ".profile", "export PATH=~/apps:$PATH"],
+    ] as const) {
+      const s = scene()
+      release(s, "1.2.3")
+      const bin = join(s.home, "bin")
+      candleIn(bin)
+      const first = run(s, ["--from", s.release, "--bin-dir", "~/apps", "--add-path"], { path: [bin], shell })
+      expect(first.code).toBe(0)
+      expect(readFileSync(join(s.home, rc), "utf8").trim()).toBe(line)
+      const second = run(s, ["--from", s.release, "--bin-dir", "~/apps", "--add-path"], { path: [bin], shell })
+      expect(second.code).toBe(0)
+      expect(readFileSync(join(s.home, rc), "utf8").split(line).length - 1).toBe(1)
+    }
+    expect(SHIPPED).not.toContain("npm install -g @candledottv/cli")
+  })
+
   test("the shipped script never installs an unsigned file, whatever the environment says", () => {
     const s = scene()
     release(s, "1.2.3", { noBundle: true })

@@ -100,7 +100,7 @@ export function stoppedReply(why: string, did: readonly string[] | undefined, st
     } else if (steps > 0) {
       // Only answered calls are named over the reply, so the count says how many weren't.
       const open = steps - Math.min(answered, steps)
-      parts.push(`It made no trades, cards or changes on Candle or Hacc, in ${steps === 1 ? "1 tool call" : `${steps} tool calls`}${open > 0 ? ` (${open === steps ? (open === 1 ? "it hadn't" : "none had") : `${open} hadn't`} answered when it stopped)` : ""}.`)
+      parts.push(`It made no trades, cards or changes on Candle or Candle Intelligence, in ${steps === 1 ? "1 tool call" : `${steps} tool calls`}${open > 0 ? ` (${open === steps ? (open === 1 ? "it hadn't" : "none had") : `${open} hadn't`} answered when it stopped)` : ""}.`)
     }
   }
   if (spoken) parts.push(`Before it stopped, it had said:\n\n${spoken}`)
@@ -204,7 +204,6 @@ export function processesMarked(marker: string): Proc[] {
 export interface RunnerDeps {
   journal: Journal
   redactor: Redactor
-  mode: () => "paper" | "live"
   /** The agents that have a key, so a turn's tools can reach Candle as them. */
   agents: () => ReadonlySet<string>
   /** Whether an EVM address (by addressKey) is one of the account's own wallets, so its private key in a message is refused. */
@@ -242,7 +241,7 @@ export interface RunnerDeps {
    */
   context?: (agent: string) => { text: string; addresses: string[] } | undefined
   /**
-   * What the turn did, in the Journal's words, trades first: its cards and how each stands, its paper trades
+   * What the turn did, in the Journal's words, trades first: its cards and how each stands,
    * and its changes. Said under a turn the cap or a cancel stopped, so nothing it did goes unsaid.
    */
   didInTurn?: (agent: string, turnId: string) => readonly string[]
@@ -273,8 +272,6 @@ interface Running {
   done: Promise<void>
   /** The harness token minted for it, once it has one. */
   tokenId?: string
-  /** Paper or live when it began: what its prompt told the agent. */
-  mode?: "paper" | "live"
   /** Stopped (the person's Esc, the kill switch, the step cap) or over: nothing more of it may act. */
   ended?: boolean
   /** On its second run, asked only to correct its reply: what the first run already asked for isn't asked for again. */
@@ -370,11 +367,11 @@ export class EngineRunner {
         const hex = key.replace(/^0x/i, "")
         for (const h of [hex, hex.toLowerCase(), hex.toUpperCase()]) for (const shown of [`0x${h}`, `0X${h}`, h]) this.deps.redactor.add(shown)
       }
-      await this.deps.journal.append({ type: "agent.message_refused", mode: this.deps.mode(), agent, by, code: "SECRET_IN_MESSAGE" })
+      await this.deps.journal.append({ type: "agent.message_refused", agent, by, code: "SECRET_IN_MESSAGE" })
       throw refused("SECRET_IN_MESSAGE", "That message holds a wallet's private key or recovery phrase, so it wasn't sent to the agent. Never paste one into the chat: the agent can't use it, and it would reach the model's provider.")
     }
     if (KEY_SHAPE.test(text) || this.deps.redactor.text(text) !== text) {
-      await this.deps.journal.append({ type: "agent.message_refused", mode: this.deps.mode(), agent, by, code: "SECRET_IN_MESSAGE" })
+      await this.deps.journal.append({ type: "agent.message_refused", agent, by, code: "SECRET_IN_MESSAGE" })
       throw refused("SECRET_IN_MESSAGE", "That message holds something that looks like a key or secret, so it wasn't sent to the agent. Never paste a secret into the chat.")
     }
     const turnId = `t_${randomBytes(9).toString("base64url")}`
@@ -431,13 +428,13 @@ export class EngineRunner {
   }
 
   /**
-   * Where the turn a harness token was minted for stands: whether it was stopped or is over, and the mode it began
-   * in. Undefined for a token no turn was started with (a harness registered on its own), which is never "ended".
+   * Where the turn a harness token was minted for stands: whether it was stopped or is over.
+   * Undefined for a token no turn was started with (a harness registered on its own), which is never "ended".
    */
-  turnState(tokenId: string): { ended: boolean; mode?: "paper" | "live" } | undefined {
+  turnState(tokenId: string): { ended: boolean } | undefined {
     const running = this.turnsByToken.get(tokenId) ?? this.endedByToken.get(tokenId)
     if (!running) return undefined
-    return { ended: running.ended === true, ...(running.mode ? { mode: running.mode } : {}) }
+    return { ended: running.ended === true }
   }
 
   /** The turn stops here: from now on nothing its harness asks for may act, whatever is already on its way in. */
@@ -539,7 +536,7 @@ export class EngineRunner {
     }
     running.done = this.turn(agent, running, item.text, item.origin, (fn) => (cancelTurn = fn), () => cancelled)
       .catch(async (error) => {
-        await this.deps.journal.append({ type: "agent.turn_failed", mode: this.deps.mode(), agent, turnId: item.turnId, error: String(error) }).catch(() => {})
+        await this.deps.journal.append({ type: "agent.turn_failed", agent, turnId: item.turnId, error: String(error) }).catch(() => {})
       })
       .finally(() => {
         this.running.delete(agent)
@@ -551,8 +548,6 @@ export class EngineRunner {
   private async turn(agent: string, running: Running, user: string, origin: TurnOrigin, onCancel: (fn: () => Promise<void>) => void, wasCancelled: () => boolean): Promise<void> {
     const deps = this.deps
     const { turnId } = running
-    const mode = deps.mode()
-    running.mode = mode
     const env = { ...harnessEnv(deps.env), [TURN_MARKER]: turnId }
 
     const choice = deps.choice(agent)
@@ -598,7 +593,6 @@ export class EngineRunner {
       if (reached) this.ran.set(agent, what)
       await deps.journal.append({
         type: "agent.turn",
-        mode,
         agent,
         ...exchange,
         ...wokeFields,
@@ -628,7 +622,7 @@ export class EngineRunner {
     const mcpConfig = join(deps.turnsDir, `${turnId}.json`)
     const workDir = join(deps.homesDir, turnId)
     // A message from outside isn't on anyone's input line: Activity says it as its turn starts, so its words go here too.
-    await deps.journal.append({ type: "agent.turn_started", mode, agent, turnId, tokenId, ...wokeFields, ...(fromOutside(origin) ? { user: user.slice(0, 200) } : {}), ...ran() })
+    await deps.journal.append({ type: "agent.turn_started", agent, turnId, tokenId, ...wokeFields, ...(fromOutside(origin) ? { user: user.slice(0, 200) } : {}), ...ran() })
 
     try {
       running.tokenId = tokenId
@@ -661,7 +655,6 @@ export class EngineRunner {
       const base: Omit<EngineTurn, "prompt"> = {
         systemPrompt: presetPrompt(preset, {
           agent,
-          mode,
           researchDir,
           stepCap: deps.stepCap,
           can,
@@ -709,7 +702,7 @@ export class EngineRunner {
             steps += 1
             inputs.set(e.id, { name: e.name, input: e.input })
             const fetched = fetchAddress(e.name, e.input)
-            if (fetched) void deps.journal.append({ type: "agent.fetch", mode, agent, turnId, tool: toolName(e.name), url: fetched }).catch(() => {})
+            if (fetched) void deps.journal.append({ type: "agent.fetch", agent, turnId, tool: toolName(e.name), url: fetched }).catch(() => {})
             deps.publish({ agent, turnId, type: "tool_call", id: e.id, name: toolName(e.name), summary: toolSummary(e.name, e.input, undefined) })
             if (steps >= deps.stepCap && !capped) {
               capped = true
@@ -813,7 +806,7 @@ export class EngineRunner {
       if (left.length === 0) return
       const processes = left.map((p) => ({ pid: p.pid, name: p.name }))
       this.deps.activity({ kind: "engine.leftovers", agent, turnId, processes })
-      void this.deps.journal.append({ type: "agent.leftovers", mode: this.deps.mode(), agent, turnId, processes }).catch(() => {})
+      void this.deps.journal.append({ type: "agent.leftovers", agent, turnId, processes }).catch(() => {})
     }, this.deps.leftoverDelayMs ?? LEFTOVER_DELAY_MS)
     timer.unref?.()
   }

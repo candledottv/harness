@@ -14,15 +14,13 @@ export interface ChainCard {
   cardId: string
   opId?: string
   state: string
-  /** `paper`: a live sell Candle answered by closing the key's paper position, the wallet holding none. */
-  operation?: { state: string; paper?: boolean }
+  operation?: { state: string }
   replacedBy?: string
 }
 
 /** What judging a part needs of an operation. */
 export interface ChainOperation {
   state: string
-  paper?: boolean
   error?: { message?: string }
 }
 
@@ -61,13 +59,6 @@ const nth = (r: RunningChain) => `part ${r.at + 1}`
 /** The core's answer to a part: cards.propose for a trade, cli.run for a candle command. */
 export function startedFrom(r: RunningChain, answer: unknown): Started {
   const a = rec(answer) ?? {}
-  // A typed paper trade runs in the call (no card).
-  const paper = rec(a.paper)
-  if (paper) {
-    if (paper.isError !== true) return { kind: "done" }
-    const text = str(rec((paper.content as unknown[] | undefined)?.[0])?.text) ?? ""
-    return { kind: "stop", why: `${nth(r)} was refused in paper mode${text ? `: ${text.slice(0, 160)}` : ""}` }
-  }
   // A card, typed or instant, or a step in the prompt pane (its card is approved as typed).
   const card = a.kind === "pane" ? rec(a.card) : a
   const cardId = str(card?.cardId)
@@ -96,7 +87,6 @@ export function judge(r: RunningChain, view: ChainView): Verdict {
   let opId = r.wait.opId
   let cardState: string | undefined
   let cardOp: string | undefined
-  let cardPaper = false
   if (r.wait.cardId) {
     const card = following(view, r.wait.cardId)
     if (card === "missing") {
@@ -105,7 +95,6 @@ export function judge(r: RunningChain, view: ChainView): Verdict {
       opId = card.opId
       cardState = card.state
       cardOp = card.operation?.state
-      cardPaper = card.operation?.paper === true
       if (card.state === "awaiting_approval") return waiting("the card")
       if (card.state === "rejected") return { kind: "stop", why: `you rejected ${nth(r)}` }
       if (card.state === "expired") return r.approving ? waiting("the card") : { kind: "stop", why: `${nth(r)}'s card expired` }
@@ -115,8 +104,6 @@ export function judge(r: RunningChain, view: ChainView): Verdict {
   const op = opId ? view.operations[opId] : undefined
   const state = op?.state ?? cardOp
   if (state === undefined || state === "submitting" || state === "pending") return waiting(cardState === "approved" || op ? "Candle" : "the card")
-  // Candle closed the key's paper position: nothing live was sold, so what follows would act on a sell that didn't happen.
-  if (state === "succeeded" && (op?.paper || cardPaper)) return { kind: "stop", why: `${nth(r)} sold nothing live: the wallet held none, so Candle closed the key's paper position instead` }
   if (state === "succeeded") return { kind: "next" }
   const words = op?.error?.message ? `: ${op.error.message}` : ""
   if (state === "failed") return { kind: "stop", why: `${nth(r)} failed${words}` }

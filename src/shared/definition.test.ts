@@ -4,7 +4,8 @@
 import { describe, expect, test } from "bun:test"
 import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
-import { type BotRunSettings, botHash, type Definition, entryFromTape, liveMarks, readDefinition, refusedLive } from "./definition"
+import { botHash } from "../core/bot-hash"
+import { type BotRunSettings, type Definition, entryFromTape, liveMarks, readDefinition, refusedLive } from "./definition"
 import { BACKTEST_DIFFERS, definitionWords, exitWords, rulesWords } from "./definition-words"
 import { parseTriggerShape } from "./trigger-grammar"
 
@@ -146,10 +147,10 @@ describe("what runs live", () => {
       expect(r.length).toBe(1)
       return `${r[0]!.path}: ${r[0]!.why}`
     }
-    expect(one(withFilters({ min_score_1h: 1 }))).toBe("entry.filters.min_score_1h: Hacc's tape carries no score, so min_score_1h can't be checked live, so this can be backtested, not run.")
-    expect(one(withFilters({ groups: ["serial"] }))).toBe("entry.filters.groups: A confluence signal's wallets carry no groups on Hacc's tape, so groups can't be checked live, so this can be backtested, not run.")
+    expect(one(withFilters({ min_score_1h: 1 }))).toBe("entry.filters.min_score_1h: Candle Intelligence's tape carries no score, so min_score_1h can't be checked live, so this can be backtested, not run.")
+    expect(one(withFilters({ groups: ["serial"] }))).toBe("entry.filters.groups: A confluence signal's wallets carry no groups on Candle Intelligence's tape, so groups can't be checked live, so this can be backtested, not run.")
     expect(one(withFilters({ groups_all: ["serial"] }))).toContain("groups_all can't be checked live")
-    expect(one(withFilters({ min_usd: 100 }, "intra_book"))).toBe("entry.filters.min_usd: A intra_book signal carries no dollar size on Hacc's tape, so min_usd can't be checked live, so this can be backtested, not run.")
+    expect(one(withFilters({ min_usd: 100 }, "intra_book"))).toBe("entry.filters.min_usd: A intra_book signal carries no dollar size on Candle Intelligence's tape, so min_usd can't be checked live, so this can be backtested, not run.")
     expect(one(withFilters({ min_usd: 100 }, "dormancy"))).toContain("carries no dollar size")
     expect(one(withFilters({ direction: "in" }, "new_ticker"))).toContain("doesn't say which way the tokens moved")
     expect(refusals(withFilters({ groups: ["serial"], min_group_wallets: 2 }, "new_ticker"))).toEqual(["entry.filters.min_group_wallets"])
@@ -159,8 +160,8 @@ describe("what runs live", () => {
 
   test("refuses the entries a bot can't watch, and says what can do it instead", () => {
     const source = (entry: Row) => refusedLive(read({ ...withEntry(entry), ...(entry.source === "manual" ? { exit: undefined } : {}) }))[0]?.why
-    expect(source({ source: "trade_signal", min_confidence: 0.7 })).toBe("Hacc has no live read of its trade signals yet, so this can be backtested, not run.")
-    expect(source({ source: "conviction", score_window_minutes: 60 })).toBe("Hacc has no live read of its conviction scores yet, so this can be backtested, not run.")
+    expect(source({ source: "trade_signal", min_confidence: 0.7 })).toBe("Candle Intelligence has no live read of its trade signals yet, so this can be backtested, not run.")
+    expect(source({ source: "conviction", score_window_minutes: 60 })).toBe("Candle Intelligence has no live read of its conviction scores yet, so this can be backtested, not run.")
     expect(source({ source: "levels", chain: "solana" })).toContain("A trigger on a price level does this live.")
     expect(source({ source: "schedule", usd_per_asset: 5 })).toContain("A trigger on a schedule does this live.")
     expect(source({ source: "launch_fingerprint", chain: "solana" })).toContain("backtested, not run")
@@ -168,7 +169,7 @@ describe("what runs live", () => {
   })
 
   test("refuses exit on signal and a ladder, and sizing rules on anything but the market cap at entry", () => {
-    expect(refusedLive(read(withExit({ take_profit_pct: 50, exit_on_signal: true })))).toEqual([{ path: "exit.exit_on_signal", runs: false, why: "Hacc's replay hasn't shown what this exits on, so this can be backtested, not run." }])
+    expect(refusedLive(read(withExit({ take_profit_pct: 50, exit_on_signal: true })))).toEqual([{ path: "exit.exit_on_signal", runs: false, why: "Candle Intelligence's replay hasn't shown what this exits on, so this can be backtested, not run." }])
     expect(refusals(withExit({ ladder: { sell_aggregate: true } }))).toEqual(["exit.ladder"])
     const sizing = read(sent("sizing"))
     expect(refusedLive(sizing)).toEqual([{ path: "sizing.rules.2", runs: false, why: "There's no live read of tracked_buyers_at_trigger, so a rule on it can be backtested, not run." }])
@@ -198,7 +199,7 @@ describe("in words", () => {
 
   test("each filter, exit and sizing rule as Hacc's replay reads it", () => {
     const filters = definitionWords(read({ ...withFilters({ min_mcap_usd: 5e4, max_mcap_usd: 2.5e6, min_age_minutes: 10, groups: ["serial", "kol"], venues: ["pump"], hours_et: [9, 17], wallet_ids: [7] }, "new_ticker"), chain: "hood" }))
-    expect(filters).toBe("Buys $5 when a tracked wallet buys a token for the first time, between $50K and $2.5M market cap, over 10 minutes old, from a wallet in serial or kol, from Hacc's wallet #7, launched on pump, from hour 9 to hour 17, US Eastern time and on Hood. Sells at +100%. At most 2 at once.")
+    expect(filters).toBe("Buys $5 when a tracked wallet buys a token for the first time, between $50K and $2.5M market cap, over 10 minutes old, from a wallet in serial or kol, from Candle Intelligence's wallet #7, launched on pump, from hour 9 to hour 17, US Eastern time and on Hood. Sells at +100%. At most 2 at once.")
     expect(definitionWords(read(withFilters({ min_usd: 15000, direction: "in" }, "large_move")))).toContain("a large buy, sell or transfer of a token, a trade of at least $15K and tokens moving in.")
     expect(definitionWords(read({ ...base(), chain: "any" }))).toContain("the same token, on Solana or Hood.")
     expect(exitWords({ trailing: { arm_multiple: 1.3, drop_pct: 15 }, max_hold_hours: 0.5 })).toBe("Sells on a 15% fall from its peak once it's reached 1.3× what it paid or after 30 minutes.")
@@ -213,8 +214,8 @@ describe("in words", () => {
   })
 
   test("says what an entry a bot can't run waits for", () => {
-    expect(definitionWords(read(withEntry({ source: "trade_signal", min_confidence: 0.7 })))).toBe("Buys $5 when Hacc gives a trade signal. Sells at +100%. At most 2 at once.")
-    expect(definitionWords(read({ ...withEntry({ source: "manual" }), exit: undefined }))).toBe("Buys $5 when you buy by hand on Hacc's manual desk. Takes no exit: Hacc's manual desk. At most 2 at once.")
+    expect(definitionWords(read(withEntry({ source: "trade_signal", min_confidence: 0.7 })))).toBe("Buys $5 when Candle Intelligence gives a trade signal. Sells at +100%. At most 2 at once.")
+    expect(definitionWords(read({ ...withEntry({ source: "manual" }), exit: undefined }))).toBe("Buys $5 when you buy by hand on Candle Intelligence's manual desk. Takes no exit: Candle Intelligence's manual desk. At most 2 at once.")
   })
 
   test("says how Hacc's backtest differs from a live run", () => {
@@ -226,7 +227,7 @@ describe("in words", () => {
 const concurrent = (n: number) => definitionWords(read(withSizing({ max_concurrent: n }))).split(". ").at(-1)
 
 describe("the hash", () => {
-  const run: BotRunSettings = { agent: "agent-a", wallet: "embedded", mode: "paper" }
+  const run: BotRunSettings = { agent: "agent-a", wallet: "embedded" }
   const d = () => read(sent("hour-confluence"))
 
   test("is the same however the definition is written", () => {
@@ -248,7 +249,7 @@ describe("the hash", () => {
     expect(changed((x) => (x.sizing.usd_per_trade = 11))).not.toBe(h)
     expect(changed((x) => (x.exit!.stop_loss_pct = 41))).not.toBe(h)
     expect(changed((x) => (x.chain = "any"))).not.toBe(h)
-    for (const other of [{ ...run, agent: "agent-b" }, { ...run, wallet: "TeeFake1111111111111111111111111111111111111" }, { ...run, mode: "live" as const }, { ...run, maxSlippageBps: 500 }]) {
+    for (const other of [{ ...run, agent: "agent-b" }, { ...run, wallet: "TeeFake1111111111111111111111111111111111111" }, { ...run, maxSlippageBps: 500 }]) {
       expect(botHash(d(), other)).not.toBe(h)
     }
     expect(Object.keys(run)).not.toContain("name")
@@ -280,7 +281,7 @@ describe("a tape trigger, promoted", () => {
   })
 
   test("refuses a pattern Hacc's lab doesn't enter on, and anything not on the tape", () => {
-    expect(entryFromTape(when("when distribution notify"))).toEqual({ ok: false, message: "Hacc's lab doesn't enter on distribution signals, so this trigger can't become a bot. It can stay a trigger." })
-    expect(entryFromTape(when("when JUP < $0.40 notify"))).toEqual({ ok: false, message: "Only a trigger on Hacc's tape can become a bot: a bot enters on the tape's signals." })
+    expect(entryFromTape(when("when distribution notify"))).toEqual({ ok: false, message: "Candle Intelligence's lab doesn't enter on distribution signals, so this trigger can't become a bot. It can stay a trigger." })
+    expect(entryFromTape(when("when JUP < $0.40 notify"))).toEqual({ ok: false, message: "Only a trigger on Candle Intelligence's tape can become a bot: a bot enters on the tape's signals." })
   })
 })

@@ -3,7 +3,7 @@
 // records something the view hears of (its newest Activity line), and the next page when asked. Superseded
 // and stale answers are dropped. Shared by the main view and a popped Journal.
 import { useEffect, useRef } from "react"
-import type { JournalPage } from "../core/journal-query"
+import type { JournalPage } from "../shared/view-topics"
 import type { Session } from "./app"
 import type { UiContext } from "./keys"
 import { frameMaxScroll } from "./overlays"

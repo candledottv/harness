@@ -27,6 +27,7 @@ export type KeyId =
   | "picker"
   | "popOut"
   | "oneAgent"
+  | "market"
   | "panes"
   | "scroll"
   | "tabDigit"
@@ -144,11 +145,11 @@ export const KEYMAP: readonly KeyDef[] = [
     id: "palette",
     chord: "ctrl-k",
     keys: [ctrl("k")],
-    words: "the palette: every action, tab, layout, pane, agent, preset, token and Candle command",
+    words: "the palette: actions, tabs, layouts, panes, agents, presets, tokens and > Candle commands",
     hint: () => "palette",
   },
   { id: "help", chord: "?", keys: [{ sequence: "?" }], where: "with the line empty", words: "the commands you can type, and every key", palette: { label: "help" } },
-  { id: "commands", chord: "? then c", keys: [{ sequence: "c" }], where: "in help", words: "the palette at Candle's commands, each a request for the agent" },
+  { id: "commands", chord: "? then c", keys: [{ sequence: "c" }], where: "in help", words: "the palette at > Candle's commands, each a request for Quant" },
   { id: "picker", chord: "ctrl-g", keys: [ctrl("g")], words: "the agent's preset, engine and model, from its next turn" },
   {
     id: "popOut",
@@ -160,9 +161,17 @@ export const KEYMAP: readonly KeyDef[] = [
   },
   { id: "oneAgent", chord: "ctrl-f", keys: [ctrl("f")], words: "positions, wallets, activity: all agents, or the active one", palette: { label: "one agent or all" } },
   {
+    id: "market",
+    chord: "tab",
+    keys: [{ name: "tab" }],
+    words: "switch active market: SOL · Hood or Hyperliquid",
+    hint: (h) => (h.empty ? "market" : undefined),
+    palette: { label: "switch market" },
+  },
+  {
     id: "panes",
-    chord: "tab · ←/→ · ↑/↓",
-    keys: [{ name: "tab" }, { name: "left" }, { name: "right" }, { name: "up" }, { name: "down" }],
+    chord: "←/→ · ↑/↓ · shift-tab",
+    keys: [{ name: "left" }, { name: "right" }, { name: "up" }, { name: "down" }],
     words: "move between panes; ↑/↓ in a list picks a row's token",
   },
   { id: "scroll", chord: "PgUp/PgDn · wheel", keys: [{ name: "pageup" }, { name: "pagedown" }], words: "scroll the focused pane, or the one under the mouse" },
@@ -171,7 +180,7 @@ export const KEYMAP: readonly KeyDef[] = [
     chord: "1-9",
     keys: [],
     where: "on the tab bar",
-    words: "pick a tab: press tab until the tab bar has the keys, then its digit; or click it, or find it in the palette (on the line, a digit types)",
+    words: "pick a tab: move ↑ until the tab bar has the keys, then its digit; or click it, or find it in the palette (on the line, a digit types)",
     hint: (h) => (h.tabs && h.empty ? "a tab" : undefined),
   },
   {

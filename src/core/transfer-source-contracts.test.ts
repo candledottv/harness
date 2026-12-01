@@ -192,7 +192,7 @@ describe("candle_perps_transfer and the SDK's perpsTransfer()", () => {
   })
 
   test("it is classified with the perps writes, refused here, since the Candle Harness runs perps writes through candle_cli", () => {
-    expect(classify("candle_perps_transfer", {}, "live")).toMatchObject({ class: "refused", code: "NOT_YET_SUPPORTED" })
+    expect(classify("candle_perps_transfer", {})).toMatchObject({ class: "refused", code: "NOT_YET_SUPPORTED" })
   })
 
   test("to a dex, from a dex and all of it build the same request on both surfaces and check it without signing", () => {

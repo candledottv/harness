@@ -8,7 +8,7 @@
 import { chmodSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { BUN_VAR } from "../shared/bun-env"
-import { BUILD_SOCKET_ENV, BUILD_TOKEN_ENV, BUILD_TOKEN_FILE_ENV } from "../setup/build"
+import { BUILD_SOCKET_ENV, BUILD_TOKEN_ENV, BUILD_TOKEN_FILE_ENV } from "../shared/build-prefs"
 import type { PaneProcess } from "./pane-process"
 /**
  * What never reaches the harness from the view's environment: ours, 0.2's, and `candle`'s own sign-in, the key

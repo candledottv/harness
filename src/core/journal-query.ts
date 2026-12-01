@@ -22,7 +22,7 @@ import { baseAssetForMint } from "./assets"
 import { settingWords, type WalletSetting } from "./autonomy"
 import { type JournalRow, parseRow } from "./journal"
 import { usd } from "./limits"
-import { cardTitle, doneWord, notFollowedFurther, PAPER_CLOSED_WORDS, paneResult, shortAddresses, TradeLog, withdrawnWhy } from "./trade-log"
+import { cardTitle, doneWord, notFollowedFurther, paneResult, shortAddresses, TradeLog, withdrawnWhy } from "./trade-log"
 import { short } from "./wallet-names"
 import { type ChainSlug, maybeChain, storedChain } from "../shared/chains"
 
@@ -31,7 +31,7 @@ export const JOURNAL_KINDS = ["trades", "cards", "kill", "hacc", "memory", "agen
 export type JournalKind = (typeof JOURNAL_KINDS)[number]
 
 /** Each kind as its chip says it. */
-export const KIND_WORDS: Record<JournalKind, string> = { trades: "trades", cards: "cards", kill: "kill switch", hacc: "Hacc", memory: "memory", agents: "agents", bots: "bots", view: "view", core: "core" }
+export const KIND_WORDS: Record<JournalKind, string> = { trades: "trades", cards: "cards", kill: "kill switch", hacc: "Candle Intelligence", memory: "memory", agents: "agents", bots: "bots", view: "view", core: "core" }
 
 /** The kinds on by default: all but the core's own rows. */
 export const DEFAULT_KINDS: readonly JournalKind[] = JOURNAL_KINDS.filter((k) => k !== "core")
@@ -39,7 +39,7 @@ export const DEFAULT_KINDS: readonly JournalKind[] = JOURNAL_KINDS.filter((k) =>
 /**
  * Each row type the core writes, and its kind. `life`: it folds into a card's life, whose kind is trades for
  * a trade or swap and cards otherwise. `turn`: it folds into an agent's turn. `tool`: a refusal, trades for
- * a trade or swap tool and cards otherwise. A rules bot's card, paper trade or refusal is the bots kind: a busy bot
+ * a trade or swap tool and cards otherwise. A rules bot's card or refusal is the bots kind: a busy bot
  * trades dozens of times a day, which would bury your own trades.
  */
 export const ROW_KINDS: Readonly<Record<string, JournalKind | "life" | "turn" | "tool">> = {
@@ -67,8 +67,6 @@ export const ROW_KINDS: Readonly<Record<string, JournalKind | "life" | "turn" | 
   "pane.factor_added": "life",
   "card.refused": "tool",
   "tool.refused": "tool",
-  "paper.call": "trades",
-  "mode.changed": "trades",
   "cli.refused": "cards",
   "cli.typed": "cards",
   "cli.typed_result": "cards",
@@ -175,6 +173,8 @@ export const ROW_KINDS: Readonly<Record<string, JournalKind | "life" | "turn" | 
   "onboarding.harness_ended": "core",
   "onboarding.tested": "core",
   "onboarding.limits": "core",
+  "oauth.started": "core",
+  "key.added": "core",
 }
 
 export interface JournalQuery {
@@ -202,7 +202,6 @@ export interface JournalEntry {
   at: string
   last: string
   kind: JournalKind
-  mode: "paper" | "live"
   agent?: string
   /** The token it's about, where it's one the token pane follows. */
   mint?: string
@@ -462,11 +461,6 @@ function cardLife(rows: readonly JournalRow[], symbolOf: (mint: string) => strin
   } else {
     switch (end.type) {
       case "operation.succeeded":
-        if (end.paper === true) {
-          parts.push(PAPER_CLOSED_WORDS)
-          tone = "warn"
-          break
-        }
         parts.push(`${doneWord(str(created?.kind))}${took(end, "in")}`)
         tone = "good"
         break
@@ -564,14 +558,14 @@ function turnLife(rows: readonly JournalRow[]): Built {
   return { text: parts.join(" · "), tone, kind: "agents", hay, hidden }
 }
 
-const STREAM: Record<string, string> = { opened: "opened", full: "is full on Hacc", key_refused: "was refused the key", dropped: "dropped", gap: "has a gap it couldn't read back", filled: "read back what it missed", closed: "closed", read_back: "read a filter back" }
+const STREAM: Record<string, string> = { opened: "opened", full: "is full on Candle Intelligence", key_refused: "was refused the key", dropped: "dropped", gap: "has a gap it couldn't read back", filled: "read back what it missed", closed: "closed", read_back: "read a filter back" }
 
 /** Words for the rows Activity doesn't say. */
 function ownWords(row: JournalRow): string {
   const agent = row.agent ?? "the agent"
   switch (row.type) {
     case "core.started":
-      return `the core started in ${row.mode} mode${str(row.coreVersion) ? `, version ${row.coreVersion}` : ""}${Array.isArray(row.agents) ? `, with ${row.agents.join(", ") || "no agents"}` : ""}`
+      return `the core started${str(row.coreVersion) ? `, version ${row.coreVersion}` : ""}${Array.isArray(row.agents) ? `, with ${row.agents.join(", ") || "no agents"}` : ""}`
     case "core.stopped":
       return `the core stopped${str(row.reason) ? `: ${row.reason}` : ""}`
     case "core.bug":
@@ -601,17 +595,20 @@ function ownWords(row: JournalRow): string {
     case "journal.torn_tail":
       return `the journal's last line was cut off when the core started (${String(row.skipped)} skipped)`
     case "hacc.stream":
-      return `Hacc's signal stream ${STREAM[String(row.event)] ?? String(row.event)}${row.agent ? ` (${row.agent}'s key)` : ""}`
+      return `Candle Intelligence's signal stream ${STREAM[String(row.event)] ?? String(row.event)}${row.agent ? ` (${row.agent}'s key)` : ""}`
     case "pane.spawned":
       return "a prompt pane opened"
     case "vault.seen":
       return "the Candle Harness saw this machine's vault: owner steps take your factor from now on"
     case "onboarding.changed":
       if (row.change === "finished") return "setup finished: every step done or skipped"
-      if (row.paper === true) return "setup: you started on paper"
       return str(row.step) ? `setup: you went past ${row.step}` : `setup: you chose ${String(row.change)}`
     case "onboarding.limits":
       return `setup: ${String(row.agent)}'s Candle Harness limits set to $${String(row.perTradeUsd)} a trade and $${String(row.perDayUsd)} a day`
+    case "oauth.started":
+      return `started Candle OAuth sign-in for ${agent}`
+    case "key.added":
+      return `connected ${agent} (key ${str(row.keyPrefix) ?? "…"} via ${str(row.source) ?? "key"})`
     case "onboarding.profile":
       return `setup: the Candle Harness acts as the Candle profile ${String(row.profile)} from now on`
     case "onboarding.profile_host":
@@ -698,10 +695,10 @@ function ownWords(row: JournalRow): string {
       return `${row.type === "trigger.held" ? "held" : "back on"}: ${names}, since ${String(row.words ?? "the plan changed")}`
     }
     case "bot.saved":
-      return `you approved ${agent}'s ${row.kind === "code" ? "code bot" : "bot"} "${String(row.name)}"${botMode(row)}: ${clip(String(row.words ?? ""), 200)}`
+      return `you approved ${agent}'s ${row.kind === "code" ? "code bot" : "bot"} "${String(row.name)}": ${clip(String(row.words ?? ""), 200)}`
     case "bot.changed": {
       // Narrowed at once from a view, or by a code bot's Build pane; anything wider is a card the person approved.
-      if (row.by === "card") return `you approved a change to ${agent}'s ${row.kind === "code" ? "code bot" : "bot"} "${String(row.name)}"${botMode(row)}: ${clip(String(row.words ?? ""), 200)}`
+      if (row.by === "card") return `you approved a change to ${agent}'s ${row.kind === "code" ? "code bot" : "bot"} "${String(row.name)}": ${clip(String(row.words ?? ""), 200)}`
       // The agent's narrowing, and Candle's or the agent's pause, are in Activity's words.
       const who = row.how === "build" ? "the Build tab" : "you"
       return `${who} narrowed the bot "${String(row.name)}": ${Array.isArray(row.narrowed) ? clip(row.narrowed.map(String).join("; "), 200) : clip(String(row.words ?? ""), 200)}`
@@ -716,11 +713,11 @@ function ownWords(row: JournalRow): string {
       return row.what === "revoked" ? `the bot "${String(row.name)}"'s token was revoked: it no longer connects${row.why === "new_version" ? " (it ran outside the Candle Harness, and a new folder or command was approved)" : typeof row.why === "string" && row.why.startsWith("process_") ? " (its process here ended)" : ""}` : `the bot "${String(row.name)}" was given ${row.what === "renewed" ? "a new token, replacing its last" : "its token"}${row.why === "outside" ? ", to run outside the Candle Harness" : ""}`
     case "bot.resumed":
       return `you put the bot "${String(row.name)}" back on, as it was approved`
-    // A Build pane's paper test of a bot's code: never supervised, never live, over within 30 minutes.
+    // A Build pane's dry test of a bot's code: never supervised, never places orders, over within 30 minutes.
     case "bot.test": {
-      if (row.what === "started") return `the Build tab started a paper test, "${String(row.name)}", of ${clip(String(row.folder ?? "?"), 120)}`
+      if (row.what === "started") return `the Build tab started a dry test, "${String(row.name)}", of ${clip(String(row.folder ?? "?"), 120)}`
       const why = { ended: "its command ended", replaced: "a new test replaced it", pane_closed: "its Build pane closed", timed_out: "after 30 minutes", agent_gone: "its agent was removed" }[String(row.why)] ?? String(row.why ?? "")
-      return `the paper test "${String(row.name)}" ended: ${why}`
+      return `the dry test "${String(row.name)}" ended: ${why}`
     }
     // A Build pane opened or closed: its token is minted for its agent when it opens, and revoked when it closes.
     case "build.session":
@@ -777,9 +774,6 @@ function ownWords(row: JournalRow): string {
   }
 }
 
-/** A bot's mode, said where it's live: paper is a bot's usual start. */
-const botMode = (row: JournalRow) => ((row.run as { mode?: unknown } | undefined)?.mode === "live" ? " (live)" : " (paper)")
-
 /** An entry from its rows, oldest first. */
 type Searched = JournalEntry & { hay: string; shows: string; hidden: { where: string; text: string | undefined }[] }
 
@@ -794,7 +788,7 @@ function entryOf(rows: readonly JournalRow[], symbolOf: (mint: string) => string
   else {
     const said = activityWords(first, symbolOf)
     const kind: JournalKind =
-      typeof first.bot === "string" && (type === "tool" || first.type === "paper.call") ? "bots" : type === "tool" ? (isTrade(first) ? "trades" : "cards") : type === undefined || type === "life" || type === "turn" ? (type === "turn" ? "agents" : "core") : type
+      typeof first.bot === "string" && type === "tool" ? "bots" : type === "tool" ? (isTrade(first) ? "trades" : "cards") : type === undefined || type === "life" || type === "turn" ? (type === "turn" ? "agents" : "core") : type
     const named = said?.mint ?? str(first.mint) ?? str(record(first.args)?.mint)
     const mint = named && !baseAssetForMint(named) ? named : undefined
     built = { text: said?.text ?? ownWords(first), tone: said?.tone ?? (first.type.endsWith("refused") || first.type === "core.bug" ? "bad" : "info"), kind, ...(mint ? { mint } : {}), hay: [str(first.message), str(first.code), str(first.tool)].filter(Boolean).join(" "), hidden: [{ where: "the row", text: [str(first.message), str(first.code), str(first.tool)].filter(Boolean).join(" · ") }] }
@@ -811,8 +805,6 @@ function entryOf(rows: readonly JournalRow[], symbolOf: (mint: string) => string
     at: first.at,
     last: rows.at(-1)!.at,
     kind: built.kind,
-    // A bot's rows carry the Candle Harness's mode and the bot's own: a paper bot's trades are paper whatever the Candle Harness's mode.
-    mode: first.botMode === "paper" || first.botMode === "live" ? first.botMode : (record(first.run)?.mode === "paper" || record(first.run)?.mode === "live" ? (record(first.run)!.mode as "paper" | "live") : first.mode),
     ...(agent ? { agent } : {}),
     ...(built.mint ? { mint: built.mint } : {}),
     ...(chain ? { chain } : {}),

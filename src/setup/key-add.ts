@@ -8,13 +8,16 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { chmod, link, mkdir, rename, rm, writeFile } from "node:fs/promises"
 import { basename, dirname, join } from "node:path"
 import { ConfigError, MAX_AGENTS, parseConfig } from "../config"
-import { readSavedMode } from "../core/mode-state"
 import { ensureStateDir, isAgentName, paths, PathsError, type Paths, UnsafeStateDir } from "../paths"
 import { apiKeyPrefix } from "../shared/api-key"
 import { answers } from "../shared/socket-path"
 
-/** A new agent's Candle Harness limits when `key add` isn't given them: small, so a first live trade is small. */
+import { validateKeyPaste, type KeyPasteValidation } from "../shared/onboarding"
+
+/** Optional limit defaults when a person explicitly sets partial flags or opens Safety. */
 export const DEFAULT_LIMITS = { perTradeUsd: 10, perDayUsd: 50 }
+
+export { validateKeyPaste, type KeyPasteValidation }
 
 export interface KeyAddIo {
   out(text: string): void
@@ -104,7 +107,7 @@ async function writeAtomic(file: string, text: string, mode: number, opts: { exc
 }
 
 /** The agent that already holds this exact key, if any. */
-function keyHeldBy(p: Paths, key: string, except: string): string | undefined {
+export function keyHeldBy(p: Paths, key: string, except: string): string | undefined {
   if (!existsSync(p.keysDir)) return undefined
   for (const file of readdirSync(p.keysDir)) {
     if (!file.endsWith(".key")) continue
@@ -118,16 +121,14 @@ function keyHeldBy(p: Paths, key: string, except: string): string | undefined {
 }
 
 const NEW_CONFIG_HEAD = `# Candle Harness config: https://github.com/candledottv/harness
-# \`candle-harness key add\` adds each agent here with its Candle Harness limits, which the core enforces on top of
-# the key's own caps on Candle. A fresh install starts in this mode; after that, the Candle Harness keeps the
-# mode you last picked.
-mode = "live"
+# \`candle-harness key add\` adds each agent here; optional Harness limits can be added in Safety or [agents.<name>.limits].
 `
 
 /**
  * The agent's table, with its default paying wallet and its preset as commented lines to fill in.
+ * New agents start with no default spend cap unless explicitly supplied.
  */
-function agentBlock(agent: string, limits: { perTradeUsd: number; perDayUsd: number }): string {
+function agentBlock(agent: string, limits?: { perTradeUsd: number; perDayUsd: number }): string {
   return (
     `\n[agents.${agent}]\n` +
     `# The wallet ${agent} pays from when a trade names none: a TEE wallet bound to its key, by label or\n` +
@@ -137,7 +138,7 @@ function agentBlock(agent: string, limits: { perTradeUsd: number; perDayUsd: num
     `# prompt; "bare" the essentials only, to run light or with your own skills (skills/<name>/SKILL.md\n` +
     `# beside this file). Where ${agent} starts: after that, the Candle Harness keeps the preset you last picked (ctrl-g).\n` +
     `# preset = "trader"\n` +
-    `[agents.${agent}.limits]\nperTradeUsd = ${limits.perTradeUsd}\nperDayUsd = ${limits.perDayUsd}\n`
+    (limits ? `[agents.${agent}.limits]\nperTradeUsd = ${limits.perTradeUsd}\nperDayUsd = ${limits.perDayUsd}\n` : "")
   )
 }
 
@@ -188,7 +189,9 @@ export async function keyAdd(args: string[], io: KeyAddIo, env: Record<string, s
       io.err(`${p.configFile} already has ${MAX_AGENTS} agents, Candle's limit of active keys per account. Remove one first.\n`)
       return 1
     }
-    limits = { perTradeUsd: parsed.perTradeUsd ?? DEFAULT_LIMITS.perTradeUsd, perDayUsd: parsed.perDayUsd ?? DEFAULT_LIMITS.perDayUsd }
+    if (parsed.perTradeUsd !== undefined || parsed.perDayUsd !== undefined) {
+      limits = { perTradeUsd: parsed.perTradeUsd ?? DEFAULT_LIMITS.perTradeUsd, perDayUsd: parsed.perDayUsd ?? DEFAULT_LIMITS.perDayUsd }
+    }
     const base = existing === undefined ? NEW_CONFIG_HEAD : existing.endsWith("\n") || existing === "" ? existing : `${existing}\n`
     nextConfig = base + agentBlock(agent, limits)
     try {
@@ -243,12 +246,15 @@ export async function keyAdd(args: string[], io: KeyAddIo, env: Record<string, s
 
   const shown = `${key.slice(0, key.indexOf("_", 5) + 1)}${prefix}…`
   const what = replacing === undefined ? "Added" : replacing === key ? "Kept" : "Replaced the key for"
-  const mode = readSavedMode(p.modeState) ?? current?.config.mode ?? "live"
-  io.out(`${what} ${agent} (key ${shown})${replacing === undefined ? `, in ${mode} mode` : ""}.\n`)
+  io.out(`${what} ${agent} (key ${shown}).\n`)
   io.out(`  key file  ${keyFile} (0600)\n`)
-  io.out(`  limits    ${usd(limits!.perTradeUsd)} per trade, ${usd(limits!.perDayUsd)} per day, enforced by the Candle Harness on top of the key's caps on Candle (${p.configFile})\n\n`)
+  io.out(
+    limits
+      ? `  limits    ${usd(limits.perTradeUsd)} per trade, ${usd(limits.perDayUsd)} per day, enforced by the Candle Harness on top of the key's caps on Candle (${p.configFile})\n\n`
+      : `  limits    none set (optional limits can be added in Safety or ${p.configFile})\n\n`,
+  )
   if (key.startsWith("cndl_test_")) {
-    io.err("This is a test key. Reads work, but Candle refuses every trade from a test key, paper included (TEST_ENVIRONMENT_FORBIDDEN). Use a cndl_live_ key to trade.\n\n")
+    io.err("This is a test key. Reads work, but Candle refuses every trade from a test key (TEST_ENVIRONMENT_FORBIDDEN). Use a cndl_live_ key to trade.\n\n")
   }
   io.out("Keep this key's master copy in your password manager. The Candle Harness holds a working copy and never shows it again.\n")
   if (await answers(p.socket)) {
@@ -264,9 +270,15 @@ export async function keyAdd(args: string[], io: KeyAddIo, env: Record<string, s
  * key file already there, or a key another agent holds is refused, and nothing is written (the
  * Candle Harness never replaces a key). The key is never printed.
  */
-export async function storeNewAgentKey(p: Paths, agent: string, key: string): Promise<{ ok: true; prefix: string } | { ok: false; prefix?: string; why: string }> {
-  const prefix = apiKeyPrefix(key.trim())
-  if (prefix === undefined) return { ok: false, why: "the CLI's answer didn't hold a Candle agent key" }
+export async function storeNewAgentKey(
+  p: Paths,
+  agent: string,
+  key: string,
+  opts: { limits?: { perTradeUsd: number; perDayUsd: number }; replace?: boolean } = {},
+): Promise<{ ok: true; prefix: string } | { ok: false; prefix?: string; why: string }> {
+  const trimmed = key.trim()
+  const prefix = apiKeyPrefix(trimmed)
+  if (prefix === undefined) return { ok: false, why: "that key isn't a valid Candle agent key" }
   if (!isAgentName(agent)) return { ok: false, prefix, why: `"${agent}" can't be an agent name` }
   const existing = existsSync(p.configFile) ? readFileSync(p.configFile, "utf8") : undefined
   let current: ReturnType<typeof parseConfig> | undefined
@@ -275,23 +287,34 @@ export async function storeNewAgentKey(p: Paths, agent: string, key: string): Pr
   } catch (error) {
     if (!(error instanceof ConfigError) || error.code !== "no_agents") return { ok: false, prefix, why: `config.toml doesn't parse: ${(error as Error).message}` }
   }
-  if (current?.config.agents[agent] || existsSync(p.keyFile(agent))) return { ok: false, prefix, why: `${agent} is already an agent here, and the Candle Harness never replaces a key` }
-  if (current && Object.keys(current.config.agents).length >= MAX_AGENTS) return { ok: false, prefix, why: `config.toml already has ${MAX_AGENTS} agents` }
-  if (keyHeldBy(p, key.trim(), agent)) return { ok: false, prefix, why: "another agent already holds that key" }
-  const base = existing === undefined ? NEW_CONFIG_HEAD : existing.endsWith("\n") || existing === "" ? existing : `${existing}\n`
-  const nextConfig = base + agentBlock(agent, DEFAULT_LIMITS)
-  try {
-    if (!parseConfig(nextConfig, p.configFile).config.agents[agent]) return { ok: false, prefix, why: `config.toml wouldn't hold ${agent} as it's written` }
-  } catch (error) {
-    return { ok: false, prefix, why: `config.toml wouldn't hold ${agent} as it's written: ${(error as Error).message}` }
+  const hasConfig = Boolean(current?.config.agents[agent])
+  const hasKeyFile = existsSync(p.keyFile(agent))
+  if (!opts.replace && (hasConfig || hasKeyFile)) {
+    return { ok: false, prefix, why: `${agent} is already an agent here, and the Candle Harness never replaces a key` }
+  }
+  if (!hasConfig && current && Object.keys(current.config.agents).length >= MAX_AGENTS) {
+    return { ok: false, prefix, why: `config.toml already has ${MAX_AGENTS} agents` }
+  }
+  if (keyHeldBy(p, trimmed, agent)) return { ok: false, prefix, why: "another agent already holds that key" }
+  let nextConfig: string | undefined
+  if (!hasConfig) {
+    const base = existing === undefined ? NEW_CONFIG_HEAD : existing.endsWith("\n") || existing === "" ? existing : `${existing}\n`
+    nextConfig = base + agentBlock(agent, opts.limits)
+    try {
+      if (!parseConfig(nextConfig, p.configFile).config.agents[agent]) return { ok: false, prefix, why: `config.toml wouldn't hold ${agent} as it's written` }
+    } catch (error) {
+      return { ok: false, prefix, why: `config.toml wouldn't hold ${agent} as it's written: ${(error as Error).message}` }
+    }
   }
   try {
     await ensureStateDir(p)
     await mkdir(p.keysDir, { recursive: true, mode: 0o700 })
     // The key first, then the config: a config naming an agent with no key is what the doctor finds.
-    await writeAtomic(p.keyFile(agent), `${key.trim()}\n`, 0o600, { exclusive: true })
-    await mkdir(p.configDir, { recursive: true, mode: 0o700 })
-    await writeAtomic(p.configFile, nextConfig, existing === undefined ? 0o600 : statSync(p.configFile).mode & 0o777)
+    await writeAtomic(p.keyFile(agent), `${trimmed}\n`, 0o600, opts.replace ? {} : { exclusive: true })
+    if (nextConfig !== undefined) {
+      await mkdir(p.configDir, { recursive: true, mode: 0o700 })
+      await writeAtomic(p.configFile, nextConfig, existing === undefined ? 0o600 : statSync(p.configFile).mode & 0o777)
+    }
   } catch (error) {
     return { ok: false, prefix, why: `it couldn't be written: ${(error as Error).message}` }
   }
@@ -363,9 +386,35 @@ export async function recordAgentLimits(p: Paths, agent: string, limits: { perTr
     return { ok: false, why: "there's no config.toml to write to" }
   }
   const lines = existing.split("\n")
-  const header = new RegExp(`^\\s*\\[agents\\.${agent.replace(/[-]/g, "\\-")}\\.limits\\]\\s*(#.*)?$`)
+  const escaped = agent.replace(/[-]/g, "\\-")
+  const header = new RegExp(`^\\s*\\[agents\\.${escaped}\\.limits\\]\\s*(#.*)?$`)
   const at = lines.findIndex((l) => header.test(l))
-  if (at < 0) return { ok: false, why: `config.toml has no [agents.${agent}.limits] table` }
+  if (at < 0) {
+    const agentHeader = new RegExp(`^\\s*\\[agents\\.${escaped}(\\.[^\\]]+)?\\]\\s*(#.*)?$`)
+    const agentAt = lines.findIndex((l) => agentHeader.test(l))
+    if (agentAt < 0) return { ok: false, why: `config.toml has no [agents.${agent}.limits] table` }
+    let insertAt = lines.length
+    for (let i = agentAt + 1; i < lines.length; i++) {
+      const m = /^\s*\[([^\]]+)\]/.exec(lines[i]!)
+      if (m && !m[1]!.startsWith(`agents.${agent}.`)) {
+        insertAt = i
+        break
+      }
+    }
+    const inserted = `[agents.${agent}.limits]\nperTradeUsd = ${limits.perTradeUsd}\nperDayUsd = ${limits.perDayUsd}`
+    const prefixLines = lines.slice(0, insertAt)
+    while (prefixLines.length > 0 && prefixLines.at(-1) === "") prefixLines.pop()
+    const suffixLines = lines.slice(insertAt)
+    const next = `${[...prefixLines, inserted, ...suffixLines].join("\n").replace(/\n*$/, "")}\n`
+    try {
+      const parsed = parseConfig(next, p.configFile).config.agents[agent]?.limits
+      if (parsed?.perTradeUsd !== limits.perTradeUsd || parsed.perDayUsd !== limits.perDayUsd) return { ok: false, why: "config.toml wouldn't hold the limits as they're written" }
+    } catch (error) {
+      return { ok: false, why: `config.toml wouldn't hold the limits as they're written: ${(error as Error).message}` }
+    }
+    await writeAtomic(p.configFile, next, statSync(p.configFile).mode & 0o777)
+    return { ok: true, wrote: true }
+  }
   let end = lines.findIndex((l, i) => i > at && /^\s*\[/.test(l))
   if (end < 0) end = lines.length
   const set = { perTradeUsd: false, perDayUsd: false }

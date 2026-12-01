@@ -112,9 +112,9 @@ export class HaccClient {
     return key ? createHash("sha256").update(key).digest("hex").slice(0, 16) : undefined
   }
 
-  /** Hacc refused this agent's key (a 401, here or on the stream's upgrade): its agent reads nothing until one answers. */
+  /** Candle Intelligence refused this agent's key (a 401, here or on the stream's upgrade): its agent reads nothing until one answers. */
   noteKeyRefused(agent: string, words: string): string {
-    const message = `Hacc refused ${agent}'s key (${words}). Hacc takes only a live, unrevoked production key (cndl_live_).`
+    const message = `Candle Intelligence refused ${agent}'s key (${words}). Candle Intelligence takes only a live, unrevoked production key (cndl_live_).`
     this.refusedKeys.set(agent, { message, key: this.fingerprint(agent) })
     this.lastRefusal = { agent, code: "HACC_KEY_REFUSED", message, at: this.deps.now() }
     return message
@@ -164,11 +164,11 @@ export class HaccClient {
     const started = this.deps.now()
     const ms = () => this.deps.now() - started
     const key = this.deps.keyFor(agent)
-    if (!key) return this.refuse(agent, { kind: "refused", code: "HACC_NO_KEY", message: `${agent} has no key the core can send to Hacc.`, ms: 0 })
+    if (!key) return this.refuse(agent, { kind: "refused", code: "HACC_NO_KEY", message: `${agent} has no key the core can send to Candle Intelligence.`, ms: 0 })
     const redactor = new Redactor()
     redactor.add(key)
     const url = new URL(route, this.host)
-    if (url.origin !== new URL(this.host).origin) return { kind: "refused", code: "HACC_BAD_REQUEST", message: "Only Hacc's own routes can be read.", ms: 0 }
+    if (url.origin !== new URL(this.host).origin) return { kind: "refused", code: "HACC_BAD_REQUEST", message: "Only Candle Intelligence's own routes can be read.", ms: 0 }
     for (const [k, v] of query) url.searchParams.set(k, v)
     const limit = timeoutMs ?? timeoutFor(route)
     let res: Response
@@ -185,13 +185,13 @@ export class HaccClient {
       return this.refuse(agent, {
         kind: "refused",
         code: "HACC_NO_ANSWER",
-        message: timedOut ? `Hacc didn't answer in ${Math.round(limit / 1000)} s.` : `Hacc couldn't be reached: ${redactor.text(e instanceof Error ? e.message : String(e))}`,
+        message: timedOut ? `Candle Intelligence didn't answer in ${Math.round(limit / 1000)} s.` : `Candle Intelligence couldn't be reached: ${redactor.text(e instanceof Error ? e.message : String(e))}`,
         ms: ms(),
       })
     }
     // `manual` rather than `error`, so the answer can say what happened; nothing is followed either way.
     if (res.status >= 300 && res.status < 400)
-      return this.refuse(agent, { kind: "refused", code: "HACC_REDIRECT_REFUSED", status: res.status, message: "Hacc answered with a redirect, which the core doesn't follow, so nothing was read.", ms: ms() })
+      return this.refuse(agent, { kind: "refused", code: "HACC_REDIRECT_REFUSED", status: res.status, message: "Candle Intelligence answered with a redirect, which the core doesn't follow, so nothing was read.", ms: ms() })
     const text = await res.text().catch(() => "")
     this.deps.onRead?.(utf8Bytes(text))
     let parsed: unknown = text
@@ -208,7 +208,7 @@ export class HaccClient {
     if (status === 401) return this.refuse(agent, { kind: "refused", code: "HACC_KEY_REFUSED", status, message: this.noteKeyRefused(agent, words), ms: ms() })
     if (status === 403) {
       const plan = /max/i.test(words) && !/pro/i.test(words) ? "max" : "pro"
-      return this.refuse(agent, { kind: "refused", code: "PLAN_REQUIRED", status, plan, message: `This needs Candle's ${plan === "max" ? "Max" : "Pro or Max"} plan (Hacc: ${words}).`, ms: ms() })
+      return this.refuse(agent, { kind: "refused", code: "PLAN_REQUIRED", status, plan, message: `This needs Candle's ${plan === "max" ? "Max" : "Pro or Max"} plan (Candle Intelligence: ${words}).`, ms: ms() })
     }
     if (status === 429) {
       // A cap names its size `quota`, or `limit` (book legs' snapshots), and may say when it frees up.
@@ -216,15 +216,15 @@ export class HaccClient {
       const used = numberOf(parsed, "used")
       const retry = numberOf(parsed, "retry_after_s")
       const again = retry !== undefined ? `; it frees up in about ${Math.max(1, Math.ceil(retry / 60))} min` : ""
-      return this.refuse(agent, { kind: "refused", code: "HACC_LIMIT", status, message: `Hacc's limit: ${words}${quota !== undefined ? ` (${used ?? "?"} of ${quota} used)` : ""}${again}.`, ...(quota !== undefined ? { quota } : {}), ...(used !== undefined ? { used } : {}), ms: ms() })
+      return this.refuse(agent, { kind: "refused", code: "HACC_LIMIT", status, message: `Candle Intelligence's limit: ${words}${quota !== undefined ? ` (${used ?? "?"} of ${quota} used)` : ""}${again}.`, ...(quota !== undefined ? { quota } : {}), ...(used !== undefined ? { used } : {}), ms: ms() })
     }
     if (status === 409) {
       const jobId = numberOf(parsed, "job_id")
-      return this.refuse(agent, { kind: "refused", code: "HACC_BUSY", status, message: `Hacc: ${words}.`, ...(jobId !== undefined ? { jobId } : {}), ms: ms() })
+      return this.refuse(agent, { kind: "refused", code: "HACC_BUSY", status, message: `Candle Intelligence: ${words}.`, ...(jobId !== undefined ? { jobId } : {}), ms: ms() })
     }
-    if (status === 404) return this.refuse(agent, { kind: "refused", code: "HACC_NOT_FOUND", status, message: `Hacc: ${words}.`, ms: ms() })
-    if (status >= 500) return this.refuse(agent, { kind: "refused", code: "HACC_FAILED", status, message: `Hacc failed (${status}: ${words}). It's Hacc's error, not the request's.`, ms: ms() })
-    return this.refuse(agent, { kind: "refused", code: "HACC_BAD_REQUEST", status, message: `Hacc refused the request: ${words}`, ms: ms() })
+    if (status === 404) return this.refuse(agent, { kind: "refused", code: "HACC_NOT_FOUND", status, message: `Candle Intelligence: ${words}.`, ms: ms() })
+    if (status >= 500) return this.refuse(agent, { kind: "refused", code: "HACC_FAILED", status, message: `Candle Intelligence failed (${status}: ${words}). It's an upstream error, not the request's.`, ms: ms() })
+    return this.refuse(agent, { kind: "refused", code: "HACC_BAD_REQUEST", status, message: `Candle Intelligence refused the request: ${words}`, ms: ms() })
   }
 
   private refuse(agent: string, answer: Extract<HaccAnswer, { kind: "refused" }>): HaccAnswer {

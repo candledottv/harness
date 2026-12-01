@@ -50,10 +50,9 @@ test("KEY_LIMIT_REACHED reads its reset under details too, and claims no lifetim
 })
 
 describe("outcome rules", () => {
-  test("ok: an executed trade succeeded; a pending status is pending; a paper result is marked paper", () => {
+  test("ok: an executed trade succeeded; a pending status is pending", () => {
     expect(outcomeOf("trade", trade({ success: true, status: "executed", signature: "S" }))).toMatchObject({ state: "succeeded" })
     expect(outcomeOf("trade", trade({ success: true, status: "pending" }))).toMatchObject({ state: "pending" })
-    expect(outcomeOf("trade", trade({ success: true, paper: true }))).toMatchObject({ state: "succeeded", paper: true })
     expect(outcomeOf("swap", { kind: "ok", result: { clientSwapId: "s", success: true, payload: { hashes: ["H"] } } })).toMatchObject({ state: "succeeded" })
   })
 
@@ -291,7 +290,6 @@ function card(kind: "trade" | "swap", extra: Partial<Card> = {}): Card {
     origin: { clientId: "h1", role: "harness", source: "agent" },
     wallet: "W",
     account: "acct_fake",
-    mode: "live",
     side: kind === "trade" ? "buy" : "swap",
     value: { usd: 7, unvalued: false },
     display: {} as Card["display"],
@@ -333,14 +331,6 @@ describe("execute", () => {
     expect(s.calls).toEqual([])
     expect(s.ops.get("op-trade")).toBeUndefined()
     expect(s.ops.list()).toEqual([])
-  })
-
-  test("a live sell that came back as paper is recorded as paper", async () => {
-    const s = await setup({ script: { candle_trade: [trade({ success: true, paper: true })] } })
-    const op = await s.ops.execute(card("trade", { side: "sell", params: { mint: MOON, side: "sell", amount: "10", clientTradeId: "op-trade" } }))
-    expect(op).toMatchObject({ state: "succeeded", paper: true })
-    expect(s.journal.rows().at(-1)).toMatchObject({ type: "operation.succeeded", paper: true })
-    expect(String(s.journal.rows().at(-1)!.note)).toContain("live wallet had nothing to sell")
   })
 
   test("the child dying mid-call is unknown, read back at once by the same id, and settled", async () => {

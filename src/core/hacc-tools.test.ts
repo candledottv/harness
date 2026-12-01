@@ -97,9 +97,9 @@ describe("book legs page by Hacc's cursor, inside a window", () => {
     const { from, to } = first.body.data
     const second = await call(t, "hacc_wallets", { view: "book_legs", address: WALLET, from, to, cursor })
     expect(second.body.data.legs[0].id).toBe(String(1000 + BOOK_LEGS_PAGE))
-    // Sent without its window, Hacc refuses it in its own words.
+    // Sent without its window, Candle Intelligence refuses it in its own words.
     const alone = await call(t, "hacc_wallets", { view: "book_legs", address: WALLET, cursor })
-    expect(alone.body.error).toMatchObject({ code: "HACC_BAD_REQUEST", message: "Hacc refused the request: cursor_mismatch" })
+    expect(alone.body.error).toMatchObject({ code: "HACC_BAD_REQUEST", message: "Candle Intelligence refused the request: cursor_mismatch" })
   })
 
   test("a page too big to fit says how to reach the legs the cut left out", async () => {
@@ -185,8 +185,8 @@ describe("Hacc's refusals come back in words", () => {
   test("Hacc's own words for a bad request, a missing wallet and a failure", async () => {
     hacc.set({ fail: { "GET /v1/market/wallet/book-legs": { status: 404, body: recorded("wallet-book-legs") }, "GET /v1/strategy-lab/runners": { status: 500, body: { error: "internal error" } } } })
     const t = tools()
-    expect((await call(t, "hacc_wallets", { view: "book_legs", address: WALLET })).body.error).toMatchObject({ code: "HACC_NOT_FOUND", message: "Hacc: not_in_book." })
-    expect((await call(t, "hacc_lab", { view: "runners", hours: 6 })).body.error!.message).toContain("Hacc's error, not the request's")
+    expect((await call(t, "hacc_wallets", { view: "book_legs", address: WALLET })).body.error).toMatchObject({ code: "HACC_NOT_FOUND", message: "Candle Intelligence: not_in_book." })
+    expect((await call(t, "hacc_lab", { view: "runners", hours: 6 })).body.error!.message).toContain("upstream error, not the request's")
     expect((await call(t, "hacc_token", { view: "market", address: "HaccFake11111111111111" })).body.error).toMatchObject({ code: "HACC_BAD_REQUEST" })
   })
 })

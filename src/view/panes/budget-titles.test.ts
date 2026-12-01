@@ -9,7 +9,7 @@ import { paneLines } from "./registry"
 const NOW = 1_800_000_000_000
 const MOON = "MoonFake11111111111111111111111111111111111"
 const PIN = "PinFake111111111111111111111111111111111111"
-const status = (pace: Partial<Record<ReadKind, Pace>>): StatusView => ({ agents: [], activeAgent: "agent-a", mode: "live", paused: false, budget: { keys: [], pace } })
+const status = (pace: Partial<Record<ReadKind, Pace>>): StatusView => ({ agents: [], activeAgent: "agent-a", paused: false, budget: { keys: [], pace } })
 const market = (followed: boolean): TokenView => ({
   followed: followed ? { mint: MOON, chain: "solana", symbol: "MOON", since: NOW, by: "you" } : null,
   market: null,

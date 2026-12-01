@@ -22,7 +22,6 @@ const ctx = (over: Partial<TriggerContext> = {}): TriggerContext => ({
     ["MOON", MOON],
   ]),
   proposer: "agent-a",
-  mode: "live",
   aliases: new Map([["b5", "buy $5 of"]]),
   ...over,
 })
@@ -51,7 +50,7 @@ describe("the three leads", () => {
     const wake = ok("when confluence mcap < 500k wake agent-a")
     expect(wake).toMatchObject({ class: "tape", cooldownMs: DEFAULT_COOLDOWN_MS, action: { kind: "wake", agent: "agent-a" } })
     expect(wake.when).toEqual({ kind: "tape", pattern: "confluence", filters: { maxMcapUsd: 500_000 } })
-    expect(wake.words).toBe("When Hacc's tape shows a confluence signal (market cap under $500K), wake agent-a. Fires each time, once per token every 30 minutes.")
+    expect(wake.words).toBe("When Candle Intelligence's tape shows a confluence signal (market cap under $500K), wake agent-a. Fires each time, once per token every 30 minutes.")
   })
 
   test("every condition", () => {
@@ -132,8 +131,7 @@ describe("the three leads", () => {
     expect(chain.action.kind === "command" && chain.action.command.kind).toBe("chain")
     expect(chain.expansion).toBe(`on call sell 50% of ${JUP}; buy $5 of ${MOON}`)
     expect(ok("every 4h swap 0.1 SOL USDC").expansion).toBe("every 4h swap 0.1 SOL USDC")
-    // In paper, `embedded` needs no wallet read; live, the core's wallets topic answers it.
-    expect(ok("every 4h buy 0.1 sol of JUP from embedded", { mode: "paper" }).expansion).toBe(`every 4h buy 0.1 sol of ${JUP} from embedded`)
+    expect(ok("every 4h buy 0.1 sol of JUP from embedded", { wallets: { agents: { "agent-a": { payable: { embedded: { address: "Emb1", chain: "solana" }, tee: [], readAt: 0, unreadable: [] }, embeddedWallet: "allowed" } }, account: [], boundTo: {} } }).expansion).toBe(`every 4h buy 0.1 sol of ${JUP} from embedded`)
   })
 
   test("again, a cooldown and a name, in any order", () => {
@@ -157,7 +155,7 @@ describe("the three leads", () => {
     const t = ok("when new_ticker mcap < 200k buy $2 of it")
     expect(t.expansion).toBe("when new_ticker mcap < 200k buy $2 of it")
     expect(t.action.kind === "command" && t.action.command.kind === "trade" && t.action.command.args.mint).toBe(IT_MINT)
-    expect(t.words).toBe("When Hacc's tape shows a new_ticker signal (market cap under $200K), buy $2 of the token that fired. Fires each time, once per token every 30 minutes.")
+    expect(t.words).toBe("When Candle Intelligence's tape shows a new_ticker signal (market cap under $200K), buy $2 of the token that fired. Fires each time, once per token every 30 minutes.")
     expect(why("when JUP < $0.40 buy $1 of it")).toContain("only for a tape trigger or one on your personal signals")
     expect(why("when it < $0.40 sell 50% of JUP")).toContain("it means the token that fired")
   })
@@ -179,11 +177,13 @@ describe("the expansion means at firing what it meant when saved", () => {
     "every 30m swap 0.1 SOL USDC",
   ]
 
+  const EMBEDDED_WALLETS = { agents: { "agent-a": { payable: { embedded: { address: "Emb1", chain: "solana" as const }, tee: [], readAt: 0, unreadable: [] }, embeddedWallet: "allowed" as const } }, account: [], boundTo: {} }
+
   test("each expansion reads back the same, with no names and no aliases", () => {
     for (const line of LINES) {
-      const mode = line.includes(" from ") ? "paper" : "live"
-      const t = ok(line, { mode })
-      const again = resolveTrigger(t.expansion, ctx({ knownTokens: new Map(), aliases: new Map(), mode }))
+      const wallets = line.includes(" from ") ? EMBEDDED_WALLETS : undefined
+      const t = ok(line, { ...(wallets ? { wallets } : {}) })
+      const again = resolveTrigger(t.expansion, ctx({ knownTokens: new Map(), aliases: new Map(), ...(wallets ? { wallets } : {}) }))
       expect([line, again.ok && again.value.expansion]).toEqual([line, t.expansion])
       expect([line, again.ok && again.value.agent]).toEqual([line, t.agent])
     }
@@ -191,10 +191,10 @@ describe("the expansion means at firing what it meant when saved", () => {
 
   test("a trade renders to a line the input line reads to the same trade", () => {
     for (const line of ["buy $5 of JUP", "buy 0.1 sol JUP", "buy 0.5 usdc of MOON as agent-b", "sell 50% of JUP", "sell 1000 MOON from embedded", "swap 25 USDC SOL"]) {
-      const mode = line.includes(" from ") ? "paper" : "live"
-      const c = parseCommand(line, ctx({ mode }))
+      const wallets = line.includes(" from ") ? EMBEDDED_WALLETS : undefined
+      const c = parseCommand(line, { ...ctx({ ...(wallets ? { wallets } : {}) }), activeAgent: "agent-a" })
       if (c?.kind !== "trade") throw new Error(line)
-      const back = parseCommand(renderCommand(c), ctx({ knownTokens: new Map(), mode }))
+      const back = parseCommand(renderCommand(c), { ...ctx({ knownTokens: new Map(), ...(wallets ? { wallets } : {}) }), activeAgent: "agent-a" })
       expect([line, back?.kind === "trade" && back.args, back?.kind === "trade" && back.agent]).toEqual([line, c.args, c.agent])
     }
   })

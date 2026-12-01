@@ -47,7 +47,6 @@ const bridge: ViewCard = {
     wallet: TEE,
     walletLabel: "bot-1",
     paysFrom: "pays from bot-1 (TEE · TeeF…1111)",
-    mode: "live",
     expiresAt: new Date(CLOCK + 50_000).toISOString(),
     why: "bot-1-h is nearly out of ETH for gas",
     bridge: { route: "bot-1 · TEE (Solana) → bot-1-h · TEE (Hood)", via: "via Relay · no Candle fee · same key, not funds out", arriving: "sent on Solana · arriving on Hood…" },

@@ -63,16 +63,16 @@ test("a gap between points holds the last price, as a market with no trades does
   expect(c.rows[0]).toBe(`${"▁".repeat(5)}${"█".repeat(5)}`)
 })
 
-test("with Hacc's history, says so and over what span", () => {
+test("with Candle Intelligence history, says so and over what span", () => {
   const c = priceChart(withHistory, { width: 40, height: 6, symbol: "MOON", now: NOW, history: { source: "hacc" } })
   expect(c.kind).toBe("braille")
-  expect(c.caption).toBe("MOON price in USD, last 60m: Hacc's history, then samples every 5s")
+  expect(c.caption).toBe("MOON price in USD, last 60m: Candle Intelligence history, then samples every 5s")
 })
 
 test("history that didn't load falls back to the samples, saying so", () => {
-  const c = priceChart(series([0.6, 0.61, 0.62]), { width: 30, height: 6, symbol: "MOON", now: at(3), history: { source: "samples", words: "Hacc didn't answer in 5 s." } })
+  const c = priceChart(series([0.6, 0.61, 0.62]), { width: 30, height: 6, symbol: "MOON", now: at(3), history: { source: "samples", words: "Candle Intelligence didn't answer in 5 s." } })
   expect(c.caption).toBe(`MOON price in USD, samples since ${hhmm(at(0))}`)
-  expect(c.note).toBe("No history from Hacc: Hacc didn't answer in 5 s.")
+  expect(c.note).toBe("No history from Candle Intelligence: Candle Intelligence didn't answer in 5 s.")
 })
 
 test("too few samples, or too little room, is a sparkline; none at all says so", () => {

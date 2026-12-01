@@ -42,7 +42,7 @@ async function live(engine: EngineId) {
     writeFileSync(join(dir, "auth.json"), JSON.stringify({ openrouter: { type: "api_key", key: readFileSync(KEY_FILE, "utf8").trim() } }), { mode: 0o600 })
     env = { ...process.env, PI_CODING_AGENT_DIR: dir }
   }
-  const c = await startTestCore({ env }, { prefix: join(homedir(), ".cache/chrn-h-"), config: { mode: "live", engine: { ...testEngine, claude: { path: "claude" }, pi: { path: "pi" }, default: engine }, hacc: { enabled: false } } })
+  const c = await startTestCore({ env }, { prefix: join(homedir(), ".cache/chrn-h-"), config: { engine: { ...testEngine, claude: { path: "claude" }, pi: { path: "pi" }, default: engine }, hacc: { enabled: false } } })
   cores.push(c)
   const view = await c.view()
   await view.request("subscribe", { topics: ["agent", "autonomy", "cards"] })

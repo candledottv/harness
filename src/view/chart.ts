@@ -255,14 +255,14 @@ export function priceChart(
   opts: { width: number; height: number; symbol: string; now: number; sampleMs?: number; history?: { source: "hacc" } | { source: "samples"; words: string }; candles?: readonly Ohlc[]; samples?: readonly { at: number; usd: number }[] },
 ): PriceChart {
   const every = Math.round((opts.sampleMs ?? 5_000) / 1000)
-  const note = opts.history?.source === "samples" ? { note: `No history from Hacc: ${opts.history.words}` } : {}
+  const note = opts.history?.source === "samples" ? { note: `No history from Candle Intelligence: ${opts.history.words}` } : {}
   if (points.length === 0) return { kind: "none", rows: [], top: "", bottom: "", caption: `${opts.symbol}: no price samples yet`, ...note }
   // One sample has no range: its axis label read as a second price beside the pane's.
   if (points.length === 1) return { kind: "none", rows: [], top: "", bottom: "", caption: `${opts.symbol}: one price sample so far; the chart starts with the next, in ${every}s`, ...note }
   const range = niceRange(points.map((p) => p.usd))
   const end = Math.max(opts.now, points.at(-1)!.at)
   const minutes = Math.max(0, Math.round((end - points[0]!.at) / 60_000))
-  const caption = opts.history?.source === "hacc" ? `${opts.symbol} price in USD, last ${minutes}m: Hacc's history, then samples every ${every}s` : `${opts.symbol} price in USD, samples since ${hhmm(points[0]!.at)}`
+  const caption = opts.history?.source === "hacc" ? `${opts.symbol} price in USD, last ${minutes}m: Candle Intelligence history, then samples every ${every}s` : `${opts.symbol} price in USD, samples since ${hhmm(points[0]!.at)}`
   // From 2 rows, a framed chart: candles where Hacc's history gives them, else the line over its area. The time
   // axis takes a row from 5 (the Trade tab's default token pane has 2 rows, and would draw no candles at all).
   if (opts.height >= FRAMED_MIN_ROWS && opts.candles !== undefined) {
@@ -291,7 +291,7 @@ export function priceChart(
       const axis = cells.map((_, i) => (i === at ? marker : i === 0 ? label(r.hi, figures) : i === height - 1 ? label(r.lo, figures) : i === Math.floor((height - 1) / 2) ? label((r.hi + r.lo) / 2, figures) : ""))
       const back = fitted ? Math.round((fitted.length * CANDLE_MS) / MINUTE) : minutes
       const time = timed ? { time: timeAxis(width, `−${back}m`, `−${Math.round(back / 2)}m`) } : {}
-      const candleCaption = `${opts.symbol} in USD · 2m candles, last ${back}m: Hacc's history, then samples every ${every}s`
+      const candleCaption = `${opts.symbol} in USD · 2m candles, last ${back}m: Candle Intelligence history, then samples every ${every}s`
       return { kind: fitted ? "candles" : "braille", rows: cells.map((row) => row.map((c) => c.text).join("")), cells, axis, ...time, top: label(r.hi, figures), bottom: label(r.lo, figures), caption: fitted ? candleCaption : caption, ...note }
     }
   }

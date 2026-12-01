@@ -12,7 +12,7 @@
 //   - is bound to the card's hash, which the core checks again at redeem.
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
 import { refused } from "../shared/rpc"
-import type { EngineId } from "../engine/engine"
+import type { CodingEngineId } from "../engine/engine"
 import type { PaneStep } from "./pane-plan"
 
 export const TICKET_PREFIX = "chp_"
@@ -38,7 +38,7 @@ export interface PaneGrant {
   /** `keys create`: the agent the launcher stores the new key as. */
   newAgent?: string
   /** Onboarding's harness sign-in: no card; the fixed command for this engine, as the person. */
-  harness?: EngineId
+  harness?: CodingEngineId
 }
 
 export interface TicketEntry {

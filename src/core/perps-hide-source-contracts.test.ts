@@ -128,7 +128,7 @@ test("an unknown flag is still refused on a perps row, and a value isn't taken a
 })
 
 test("MCP perps writes are still refused by the Candle Harness, hide or not", () => {
-  for (const tool of ["candle_perps_open", "candle_perps_close", "candle_perps_modify", "candle_perps_tpsl"]) for (const mode of ["live", "paper"] as const) for (const args of [{}, { hide: true }]) expect(classify(tool, args, mode)).toMatchObject({ class: "refused" })
+  for (const tool of ["candle_perps_open", "candle_perps_close", "candle_perps_modify", "candle_perps_tpsl"]) for (const args of [{}, { hide: true }]) expect(classify(tool, args)).toMatchObject({ class: "refused" })
 })
 
 test("a hidden perps card says the order is hidden, and a TP/SL card says only its attached legs are", () => {

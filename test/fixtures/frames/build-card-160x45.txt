@@ -1,5 +1,5 @@
- candle  agent-a ▾  LIVE  today $12.00 / $100.00  exposure $412.50  P&L 24h +$3.40  ● 1 card waiting                                             ctrl-x ×2 kill 
- 1 Trade  2 Cockpit  3 Research  4 Bots  5 Build   settings ▾                                                                                                   
+ candle  [SOL · Hood] | Hyperliquid  agent-a ▾  today $12.00 / $100.00  exposure $412.50  P&L 24h +$3.40  ● 1 card waiting       key & safety ▾  ctrl-x ×2 kill 
+ 1 Research  2 Build  3 Live   settings ▾                                                                                                                       
                                                                                                                                                                 
 ╭─ Build · Claude Code · for agent-a · ~/candle-bots ──────────────────────────────────────────── harness ▾ ──╮ ╭─ Bots folder · 0 ────────────────────────────╮
 │ > write a bot in momentum/ that buys $2 when three or more tracked wallets buy                              │ │ No bot folders in ~/candle-bots yet. Ask     │
@@ -10,18 +10,18 @@
 │   ⎿  Wrote 71 lines to momentum/bot.ts                                                                      │ │                                              │
 │                                                                                                             │ │                                              │
 │ ● Bash(candle-harness build test momentum)                                                                  │ │                                              │
-│   ⎿  paper test · ends with this pane or in 30 min                                                          │ │                                              │
+│   ⎿  7-day replay · ends with this pane or in 30 min                                                        │ │                                              │
 │                                                                                                             │ ╰─ ⇱ ──────────────────────────────────────────╯
 │                                                                                                             │                                                 
 │                                     ╭─ your harness proposed a bot ────────────────────────────────────────────────────╮n ───────────────────────────────────╮
-│                                     │ ▌ NEW CODE BOT "momentum"                                                     9m │running. Ask your harness to test a  │
-│                                     │ ▌ agent-a · pays from embedded · paper bot                                       │aper: candle-harness build test      │
-│                                     │ ▌ Runs bun run bot.ts in ~/candle-bots/momentum.                                 │ runs it for 30 minutes at most.     │
-│                                     │ ▌ ╭─ runs on its own ──────────────────────────────────────────────────────────╮ │                                     │
-│                                     │ ▌ │ buys   on paper, inside its figures                                        │ │                                     │
-│                                     │ ▌ │ sells  of what it bought, on paper                                         │ │                                     │
+│                                     │ ▌ NEW CODE BOT "momentum"                                                     9m │running. Ask your harness to         │
+│                                     │ ▌ agent-a · pays from embedded                                                   │ a bot: candle-harness build test    │
+│                                     │ ▌ Runs bun run bot.ts in ~/candle-bots/momentum.                                 │ validates it for 30 minutes at      │
+│                                     │ ▌ ╭─ its buys ask you each time ───────────────────────────────────────────────╮ │hout placing orders.                 │
+│                                     │ ▌ │ buys   ask you each time, inside its figures                               │ │                                     │
+│                                     │ ▌ │ sells  of what it bought, on their own                                     │ │                                     │
 │                                     │ ▌ │ limits $2.00 a trade · $10.00 a day · 3 open at most                       │ │                                     │
-│                                     │ ▌ │ worst  paper: nothing real at risk                                         │ │                                     │
+│                                     │ ▌ │ worst  3 open at $2.00: $6.00 at risk                                      │ │                                     │
 │                                     │ ▌ ╰────────────────────────────────────────────────────────────────────────────╯ │                                     │
 │                                     │ ▌ The core holds this bot to these figures. What it trades inside them is its    │                                     │
 │                                     │ ▌ code's.                                                                        │                                     │
@@ -30,23 +30,23 @@
 ╭─ cards ─────────────────────────────╰──────────────────────────────────────────────────────────────────────────────────╯─────────────────────────────────────╮
 │ 1 card waiting · ⏎ approves the highlighted one                                                                                                              │
 │ ▌ NEW CODE BOT "momentum"                                                                                                                                    │
-│ ▌ agent-a · pays from embedded · paper bot                                                                                                                   │
+│ ▌ agent-a · pays from embedded                                                                                                                               │
 │ ▌ Runs bun run bot.ts in ~/candle-bots/momentum.                                                                                                             │
-│ ▌ ╭─ runs on its own ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────…  │
-│ ▌ │ buys   on paper, inside its figures                                                                                                                      │
-│ ▌ │ sells  of what it bought, on paper                                                                                                                       │
+│ ▌ ╭─ its buys ask you each time ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────…  │
+│ ▌ │ buys   ask you each time, inside its figures                                                                                                             │
+│ ▌ │ sells  of what it bought, on their own                                                                                                                   │
 │ ▌ │ limits $2.00 a trade · $10.00 a day · 3 open at most                                                                                                     │
-│ ▌ │ worst  paper: nothing real at risk                                                                                                                       │
+│ ▌ │ worst  3 open at $2.00: $6.00 at risk                                                                                                                    │
 │ ▌ ╰───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────…  │
 │ ▌ The core holds this bot to these figures. What it trades inside them is its code's.                                                                        │
 │ ▌  ⏎ approve    ctrl-n reject    ctrl-o details                                                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
                                                                                                                                                                 
-› type a command or ask the agent                                                                                        ⏎ approve   ctrl-k palette    ? help   
+› type a command or ask Quant                                                                                ⏎ approve  tab market   ctrl-k palette    ? help   
 
 --- colours ---
-0: ffffff/0e0e10×1 f6f8fb/0e0e10×6 ffffff/0e0e10×1 6cb6ff/16263a×11 0a0a0a/32d583×6 ffffff/0e0e10×1 959dab/0e0e10×6 f6f8fb/0e0e10×6 959dab/0e0e10×10 ffffff/0e0e10×2 959dab/0e0e10×9 f6f8fb/0e0e10×7 ffffff/0e0e10×2 959dab/0e0e10×8 32d583/0e0e10×6 ffffff/0e0e10×2 f5a524/0e0e10×16 ffffff/0e0e10×44 f2536d/3a1619×16
-1: ffffff/0a0a0a×1 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 6cb6ff/0a0a0a×9 ffffff/0a0a0a×2 6cb6ff/0a0a0a×10 ffffff/0a0a0a×2 6cb6ff/0a0a0a×6 ffffff/0a0a0a×2 f6f8fb/0a0a0a+9×7 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×98
+0: ffffff/0e0e10×1 32fe9f/0e0e10×6 ffffff/0e0e10×1 6cb6ff/16263a×39 ffffff/0e0e10×1 959dab/0e0e10×6 f6f8fb/0e0e10×6 959dab/0e0e10×10 ffffff/0e0e10×2 959dab/0e0e10×9 f6f8fb/0e0e10×7 ffffff/0e0e10×2 959dab/0e0e10×8 32d583/0e0e10×6 ffffff/0e0e10×2 f5a524/0e0e10×16 ffffff/0e0e10×6 6cb6ff/16263a×16 f2536d/3a1619×16
+1: ffffff/0a0a0a×1 6cb6ff/0a0a0a×10 ffffff/0a0a0a×2 f6f8fb/0a0a0a+9×7 ffffff/0a0a0a×2 6cb6ff/0a0a0a×6 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×118
 2: ffffff/0a0a0a×160
 3: 32fe9f/111113×2 f6f8fb/111113×51 32fe9f/111113×44 6cb6ff/16263a×11 32fe9f/111113×3 ffffff/0a0a0a×1 252a33/111113×2 f6f8fb/111113×17 252a33/111113×29
 4: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×107 ffffff/111113×1 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×40 ffffff/111113×5 252a33/111113×1
@@ -61,15 +61,15 @@
 13: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×107 ffffff/111113×1 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×2 6cb6ff/16263a×3 252a33/111113×43
 14: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×107 ffffff/111113×1 32fe9f/111113×1 ffffff/0a0a0a×49
 15: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×36 32fe9f/111113×2 f6f8fb/111113×29 32fe9f/111113×53 f6f8fb/111113×2 252a33/111113×36
-16: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×36 32fe9f/111113×1 ffffff/111113×1 f5a524/1d2430×2 f6f8fb/1d2430×23 dde2ea/1d2430×53 f5a524/1d2430×2 ffffff/111113×1 32fe9f/111113×1 959dab/111113×35 ffffff/111113×2 252a33/111113×1
-17: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×36 32fe9f/111113×1 ffffff/111113×1 f5a524/1d2430×2 959dab/1d2430×40 ffffff/1d2430×38 ffffff/111113×1 32fe9f/111113×1 959dab/111113×31 ffffff/111113×6 252a33/111113×1
-18: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×36 32fe9f/111113×1 ffffff/111113×1 f5a524/1d2430×2 f6f8fb/1d2430×46 ffffff/1d2430×32 ffffff/111113×1 32fe9f/111113×1 959dab/111113×32 ffffff/111113×5 252a33/111113×1
-19: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×36 32fe9f/111113×1 ffffff/111113×1 f5a524/1d2430×2 252a33/1d2430×3 f6f8fb/1d2430×15 252a33/1d2430×60 ffffff/111113×1 32fe9f/111113×1 ffffff/111113×37 252a33/111113×1
-20: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×36 32fe9f/111113×1 ffffff/111113×1 f5a524/1d2430×2 252a33/1d2430×2 959dab/1d2430×7 dde2ea/1d2430×67 252a33/1d2430×2 ffffff/111113×1 32fe9f/111113×1 ffffff/111113×37 252a33/111113×1
-21: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×36 32fe9f/111113×1 ffffff/111113×1 f5a524/1d2430×2 252a33/1d2430×2 959dab/1d2430×7 dde2ea/1d2430×67 252a33/1d2430×2 ffffff/111113×1 32fe9f/111113×1 ffffff/111113×37 252a33/111113×1
-22: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×36 32fe9f/111113×1 ffffff/111113×1 f5a524/1d2430×2 252a33/1d2430×2 959dab/1d2430×7 dde2ea/1d2430×67 252a33/1d2430×2 ffffff/111113×1 32fe9f/111113×1 ffffff/111113×37 252a33/111113×1
-23: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×36 32fe9f/111113×1 ffffff/111113×1 f5a524/1d2430×2 252a33/1d2430×2 959dab/1d2430×7 dde2ea/1d2430×67 252a33/1d2430×2 ffffff/111113×1 32fe9f/111113×1 ffffff/111113×37 252a33/111113×1
-24: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×36 32fe9f/111113×1 ffffff/111113×1 f5a524/1d2430×2 252a33/1d2430×78 ffffff/111113×1 32fe9f/111113×1 ffffff/111113×37 252a33/111113×1
+16: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×36 32fe9f/111113×1 ffffff/111113×1 f5a524/1d2430×2 f6f8fb/1d2430×23 dde2ea/1d2430×53 f5a524/1d2430×2 ffffff/111113×1 32fe9f/111113×1 959dab/111113×28 ffffff/111113×9 252a33/111113×1
+17: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×36 32fe9f/111113×1 ffffff/111113×1 f5a524/1d2430×2 959dab/1d2430×28 ffffff/1d2430×50 ffffff/111113×1 32fe9f/111113×1 959dab/111113×33 ffffff/111113×4 252a33/111113×1
+18: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×36 32fe9f/111113×1 ffffff/111113×1 f5a524/1d2430×2 f6f8fb/1d2430×46 ffffff/1d2430×32 ffffff/111113×1 32fe9f/111113×1 959dab/111113×31 ffffff/111113×6 252a33/111113×1
+19: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×36 32fe9f/111113×1 ffffff/111113×1 f5a524/1d2430×80 ffffff/111113×1 32fe9f/111113×1 959dab/111113×20 ffffff/111113×17 252a33/111113×1
+20: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×36 32fe9f/111113×1 ffffff/111113×1 f5a524/1d2430×4 959dab/1d2430×7 dde2ea/1d2430×67 f5a524/1d2430×2 ffffff/111113×1 32fe9f/111113×1 ffffff/111113×37 252a33/111113×1
+21: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×36 32fe9f/111113×1 ffffff/111113×1 f5a524/1d2430×4 959dab/1d2430×7 dde2ea/1d2430×67 f5a524/1d2430×2 ffffff/111113×1 32fe9f/111113×1 ffffff/111113×37 252a33/111113×1
+22: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×36 32fe9f/111113×1 ffffff/111113×1 f5a524/1d2430×4 959dab/1d2430×7 dde2ea/1d2430×67 f5a524/1d2430×2 ffffff/111113×1 32fe9f/111113×1 ffffff/111113×37 252a33/111113×1
+23: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×36 32fe9f/111113×1 ffffff/111113×1 f5a524/1d2430×4 959dab/1d2430×7 dde2ea/1d2430×67 f5a524/1d2430×2 ffffff/111113×1 32fe9f/111113×1 ffffff/111113×37 252a33/111113×1
+24: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×36 32fe9f/111113×1 ffffff/111113×1 f5a524/1d2430×80 ffffff/111113×1 32fe9f/111113×1 ffffff/111113×37 252a33/111113×1
 25: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×36 32fe9f/111113×1 ffffff/111113×1 f5a524/1d2430×2 959dab/1d2430×75 ffffff/1d2430×3 ffffff/111113×1 32fe9f/111113×1 ffffff/111113×37 252a33/111113×1
 26: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×36 32fe9f/111113×1 ffffff/111113×1 f5a524/1d2430×2 959dab/1d2430×7 ffffff/1d2430×71 ffffff/111113×1 32fe9f/111113×1 ffffff/111113×37 252a33/111113×1
 27: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×36 32fe9f/111113×1 ffffff/111113×1 f5a524/1d2430×2 0a0a0a/6cb6ff×11 dde2ea/1d2430×2 6cb6ff/16263a×15 dde2ea/1d2430×2 6cb6ff/16263a×16 ffffff/1d2430×32 ffffff/111113×1 32fe9f/111113×1 ffffff/111113×37 252a33/111113×1
@@ -77,16 +77,16 @@
 29: 252a33/111113×2 f6f8fb/111113×7 252a33/111113×29 32fe9f/111113×84 252a33/111113×38
 30: 252a33/111113×1 ffffff/111113×1 959dab/111113×47 ffffff/111113×110 252a33/111113×1
 31: 252a33/111113×1 ffffff/111113×1 f5a524/111113×2 f6f8fb/111113×23 dde2ea/111113×130 ffffff/111113×2 252a33/111113×1
-32: 252a33/111113×1 ffffff/111113×1 f5a524/111113×2 959dab/111113×40 ffffff/111113×115 252a33/111113×1
+32: 252a33/111113×1 ffffff/111113×1 f5a524/111113×2 959dab/111113×28 ffffff/111113×127 252a33/111113×1
 33: 252a33/111113×1 ffffff/111113×1 f5a524/111113×2 f6f8fb/111113×46 ffffff/111113×109 252a33/111113×1
-34: 252a33/111113×1 ffffff/111113×1 f5a524/111113×2 252a33/111113×3 f6f8fb/111113×15 252a33/111113×135 ffffff/111113×2 252a33/111113×1
-35: 252a33/111113×1 ffffff/111113×1 f5a524/111113×2 252a33/111113×2 959dab/111113×7 dde2ea/111113×144 ffffff/111113×2 252a33/111113×1
-36: 252a33/111113×1 ffffff/111113×1 f5a524/111113×2 252a33/111113×2 959dab/111113×7 dde2ea/111113×144 ffffff/111113×2 252a33/111113×1
-37: 252a33/111113×1 ffffff/111113×1 f5a524/111113×2 252a33/111113×2 959dab/111113×7 dde2ea/111113×144 ffffff/111113×2 252a33/111113×1
-38: 252a33/111113×1 ffffff/111113×1 f5a524/111113×2 252a33/111113×2 959dab/111113×7 dde2ea/111113×144 ffffff/111113×2 252a33/111113×1
-39: 252a33/111113×1 ffffff/111113×1 f5a524/111113×2 252a33/111113×153 ffffff/111113×2 252a33/111113×1
+34: 252a33/111113×1 ffffff/111113×1 f5a524/111113×155 ffffff/111113×2 252a33/111113×1
+35: 252a33/111113×1 ffffff/111113×1 f5a524/111113×4 959dab/111113×7 dde2ea/111113×144 ffffff/111113×2 252a33/111113×1
+36: 252a33/111113×1 ffffff/111113×1 f5a524/111113×4 959dab/111113×7 dde2ea/111113×144 ffffff/111113×2 252a33/111113×1
+37: 252a33/111113×1 ffffff/111113×1 f5a524/111113×4 959dab/111113×7 dde2ea/111113×144 ffffff/111113×2 252a33/111113×1
+38: 252a33/111113×1 ffffff/111113×1 f5a524/111113×4 959dab/111113×7 dde2ea/111113×144 ffffff/111113×2 252a33/111113×1
+39: 252a33/111113×1 ffffff/111113×1 f5a524/111113×155 ffffff/111113×2 252a33/111113×1
 40: 252a33/111113×1 ffffff/111113×1 f5a524/111113×2 959dab/111113×83 ffffff/111113×72 252a33/111113×1
 41: 252a33/111113×1 ffffff/111113×1 f5a524/111113×2 0a0a0a/6cb6ff×11 dde2ea/111113×2 6cb6ff/16263a×15 dde2ea/111113×2 6cb6ff/16263a×16 ffffff/111113×109 252a33/111113×1
 42: 252a33/111113×160
 43: 959dab/0a0a0a×1 ffffff/0a0a0a×159
-44: f6f8fb/0e0e10×2 959dab/0e0e10×31 ffffff/0e0e10×88 dde2ea/0e0e10×1 959dab/0e0e10×10 6cb6ff/16263a×16 959dab/0e0e10×2 6cb6ff/16263a×8 959dab/0e0e10×2
+44: f6f8fb/0e0e10×2 959dab/0e0e10×27 ffffff/0e0e10×80 dde2ea/0e0e10×1 959dab/0e0e10×10 dde2ea/0e0e10×3 959dab/0e0e10×9 6cb6ff/16263a×16 959dab/0e0e10×2 6cb6ff/16263a×8 959dab/0e0e10×2

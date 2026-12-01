@@ -19,17 +19,16 @@
 // that can't run as typed, refuses the whole line with its number and why, and the line stays to fix. The
 // frame runs the parts one after another (chain.ts).
 import { expandPart, MAX_PARTS, partsOf } from "./aliases"
-import { payerContextFrom, resolvePayer, type WalletsTopic } from "../core/agent-wallets"
-import type { GroupOp } from "../core/wallet-groups"
-import { isAddressShaped, lookupWallet } from "../core/wallet-names"
-import { extractAddresses } from "../engine/gate"
-import { parseWindow, type PnlWindow } from "../core/pnl"
+import { payerContextFrom, resolvePayer, type WalletsTopic } from "./wallets-view"
+import type { GroupOp } from "./wallet-groups"
+import { isAddressShaped, lookupWallet } from "./wallet-names"
+import { extractAddresses } from "./engines"
+import { parseWindow, type PnlWindow } from "./pnl"
 import { type ChainEntry, type ChainSlug, chainName, enabledChains, requestChain, shortAddress } from "./chains"
-import { BASE_ASSETS, isBaseAsset } from "../core/assets"
+import { BASE_ASSETS, isBaseAsset } from "./assets"
 
 export type Command =
   | { kind: "trade"; tool: "candle_trade" | "candle_swap" | "candle_bridge"; args: Record<string, unknown>; agent?: string; echo: string }
-  | { kind: "mode"; mode: "paper" | "live" }
   | { kind: "kill" }
   | { kind: "resume" }
   /** Re-send or abandon the operation Candle didn't answer. */
@@ -70,7 +69,6 @@ export interface CommandContext {
   onTwoChains?: ReadonlyMap<string, readonly { chain: string; mint: string }[]>
   /** The agent a line without `as` runs as. */
   activeAgent?: string
-  mode?: "paper" | "live"
   /** What each agent can pay from, for `from <wallet>`; absent before the core sends it. */
   wallets?: WalletsTopic
   /** config.toml's [aliases], checked (aliases.ts): by name, lower-cased, to what each becomes. */
@@ -163,17 +161,10 @@ function tradeTail(words: string[], ctx: CommandContext): { words: string[]; age
   return { words: rest, ...(agent ? { agent } : {}), ...(from !== undefined ? { from } : {}) }
 }
 
-/** TEE-wallet answers: in paper mode they all mean the same thing, that a TEE wallet has no paper form. */
-const TEE_CODES = new Set(["TEE_TIER_REQUIRED", "TEE_WALLET_INACTIVE"])
-
 /** `from <wallet>` on a parsed trade: the wallet it pays from (`embedded`, or the address the core hashes), or why not. */
 function payFrom(command: Command, word: string, agent: string | undefined, ctx: CommandContext): Command {
   if (command.kind !== "trade") return command
   const pays = (wallet: string): Command => ({ ...command, args: { ...command.args, wallet } })
-  const paper = ctx.mode === "paper"
-  const noPaper = (name: string) => notTrade(`${name} is a TEE wallet, and TEE wallets have no paper form. Switch to live to pay from it, or leave out "from ${word}".`)
-  // A paper trade is the key's own paper book: `embedded` is the only wallet word it takes, and needs no read.
-  if (paper && word.toLowerCase() === "embedded") return pays("embedded")
   if (!agent) return notTrade("the core hasn't said which agent is active yet. Try again in a moment.")
   const mint = typeof command.args.mint === "string" ? command.args.mint : undefined
   // A token's chain is its address's; a swap's is its assets', both on one chain (across chains it's a bridge).
@@ -181,16 +172,9 @@ function payFrom(command: Command, word: string, agent: string | undefined, ctx:
   const chain = mint ? requestChain(mint) : swapped
   const payer = ctx.wallets && payerContextFrom(ctx.wallets, agent, chain)
   if (!payer) return notTrade(`${agent}'s wallets haven't been read from Candle yet. Try again in a moment.`)
-  // On paper either embedded address is the embedded wallet, whichever chain the token is on: the core takes it the same way.
-  if (paper && (["solana", "hood"] as const).some((chain) => {
-    const other = payerContextFrom(ctx.wallets!, agent, chain === "hood" ? "hood" : undefined)
-    const e = other && resolvePayer(other, word)
-    return e && e.ok && e.kind === "embedded"
-  })) return pays("embedded")
   const r = resolvePayer(payer, word)
-  if (!r.ok) return paper && TEE_CODES.has(r.code) ? noPaper(word) : notTrade(r.message)
-  if (r.kind === "embedded") return pays("embedded")
-  return paper ? noPaper(r.label ?? word) : pays(r.address)
+  if (!r.ok) return notTrade(r.message)
+  return r.kind === "embedded" ? pays("embedded") : pays(r.address)
 }
 
 /** Takes a trailing `as <agent>` off the words. */
@@ -241,7 +225,6 @@ function parseOne(line: string, ctx: CommandContext): Command {
   const verb = all[0]!.toLowerCase()
 
   if (all.length === 1) {
-    if (verb === "paper" || verb === "live") return { kind: "mode", mode: verb }
     if (verb === "kill") return { kind: "kill" }
     if (verb === "resume") return { kind: "resume" }
     if (verb === "resend" || verb === "abandon") return { kind: "resolve", action: verb }
@@ -514,13 +497,6 @@ export const TYPED_ROWS: readonly TypedRow[] = [
     example: "buy $25 MOON from embedded",
     words: "Pays from a wallet by its name or address, or `embedded` for the account's embedded wallet. A wallet the agent can't pay from is refused, saying why, before anything is sent.",
     kinds: ["trade"],
-  },
-  {
-    form: "paper · live",
-    help: "switch modes (live asks first)",
-    example: "live",
-    words: "Switches between paper trades, which are recorded at the quoted price and never sent, and live trades, which move real funds. Switching to live asks first.",
-    kinds: ["mode"],
   },
   {
     form: "kill · resume",

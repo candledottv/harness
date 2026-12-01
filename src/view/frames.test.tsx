@@ -6,7 +6,8 @@ import { afterEach, expect, test } from "bun:test"
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { act } from "react"
-import { CLOCK, drawScene, everyTab, followed, MINT, SIGNAL_ROWS, type SceneName, settleJournal } from "../../test/frame-scenes"
+import { CLOCK, drawScene, everyTab, followed, MINT, SIGNAL_ROWS, type SceneName, settleJournal, tabsShowing } from "../../test/frame-scenes"
+import { layoutsText } from "./layouts-file"
 import { memoryStore } from "./layouts-store"
 import { CANDLE_DARK, CANDLE_LIGHT } from "./theme"
 import { memoryThemes } from "./themes"
@@ -215,7 +216,6 @@ const PNL_FRAMES = [
   [140, 40, "short"],
   [120, 30, "failed"],
   [80, 24, "full"],
-  [140, 40, "paper"],
   [140, 40, "fresh"],
 ] as const
 for (const [width, height, variant] of PNL_FRAMES) {
@@ -318,8 +318,10 @@ test("Research's reads are asked for only while one of its panes is on screen: c
       await act(async () => fn())
       await s.renderOnce()
     }
-    for (const arrow of ["up", ...Array.from({ length: 5 }, () => "right" as const)] as const) await press(() => s.mockInput.pressArrow(arrow))
-    expect(s.captureCharFrame()).toContain("6 Research")
+    for (const key of ["up", "1"] as const) {
+      await press(() => (key === "1" ? s.mockInput.pressKey(key) : s.mockInput.pressArrow(key)))
+    }
+    expect(s.captureCharFrame()).toContain("1 Research")
     if (parts.length) {
       // The list pane to pick from reads its list too.
       expect(drawn.session.wanted.at(-1)).toEqual(["feeds", "research", "asks"])
@@ -335,7 +337,7 @@ test("Research's reads are asked for only while one of its panes is on screen: c
       expect(drawn.session.wanted.at(-1)).toEqual(["asks"])
     }
     await press(() => s.mockInput.pressArrow("up"))
-    for (const arrow of ["up", "left"] as const) await press(() => s.mockInput.pressArrow(arrow))
+    await press(() => s.mockInput.pressKey("3"))
     expect(drawn.session.wanted.at(-1)).not.toContain("research")
     await act(async () => s.dispose())
     setup = undefined
@@ -351,27 +353,28 @@ for (const theme of [CANDLE_DARK, CANDLE_LIGHT]) {
   }
 }
 
-test("Hacc's tape is subscribed only while the tab on screen shows Signals, and its chip switches to your own rules", async () => {
-  const drawn = await drawScene("followed", 160, 45)
+test("Candle Intelligence's tape is subscribed only while the tab on screen shows Signals, and its chip switches to your own rules", async () => {
+  const twoTabs = memoryStore(layoutsText({ tabs: [{ name: "Live", layout: "Agent-first" }, { name: "Cockpit", layout: "Cockpit" }], own: [] }))
+  const drawn = await drawScene("followed", 160, 45, "trade", twoTabs)
   setup = drawn.setup
   const s = drawn.setup
   const press = async (fn: () => void) => {
     await act(async () => fn())
     await s.renderOnce()
   }
-  // The Trade tab has no Signals pane: nothing beyond the view's own topics, and the agent's asks.
+  // The Live tab has no Signals pane: nothing beyond the view's own topics, and the agent's asks.
   expect(drawn.session.wanted.at(-1) ?? []).toEqual(["asks"])
   for (const arrow of ["up", "right", "down"] as const) await press(() => s.mockInput.pressArrow(arrow))
   // The Cockpit's Feed asks for On Fire too.
   expect(drawn.session.wanted.at(-1)).toEqual(["signals", "feeds", "asks"])
   const rows = s.captureCharFrame().split("\n")
-  const y = rows.findIndex((r) => r.includes("Signals · Hacc's tape"))
+  const y = rows.findIndex((r) => r.includes("Signals") && r.includes("all ▾"))
   const x = rows[y]!.indexOf("all ▾")
   await press(() => s.mockMouse.click(x + 1, y))
   expect(drawn.session.wanted.at(-1)).toEqual(["signals:mine", "feeds", "asks"])
   expect(s.captureCharFrame()).toContain("Signals · your rules")
   expect(s.captureCharFrame()).toContain("mine ▾")
-  // Back on the Trade tab, the stream is let go.
+  // Back on the Live tab, the stream is let go.
   for (const arrow of ["up", "left"] as const) await press(() => s.mockInput.pressArrow(arrow))
   expect(drawn.session.wanted.at(-1)).toEqual(["asks"])
 })

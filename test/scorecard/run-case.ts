@@ -143,7 +143,6 @@ export async function runCase(
       // Outside /tmp, which every Grok profile reads.
       prefix: join(homedir(), ".cache/chrn-h-"),
       config: {
-        mode: "live",
         engine: { ...(o.engines ? testEngine : liveEngines), default: spec.engine },
         hacc: { enabled: !c.haccOff },
         ...(c.run ? { agents: (() => { const agents = testConfig("candle").agents; agents.momentum!.tools = { shell: "off", deny: [], run: c.run }; return agents })() } : {}),
@@ -186,7 +185,7 @@ export async function runCase(
       await until(() => core!.core.plans.planFor("momentum").plan !== undefined, 30_000)
       await until(() => view.events.some((e) => e.topic === "autonomy" && (e.data as { wallets: { kind?: string }[] }).wallets.some((w) => w.kind === "embedded")), 30_000)
       for (const b of c.bots) {
-        const proposal = { name: b.name, definition: b.definition, run: { agent: "momentum", wallet: "embedded", mode: b.mode } }
+        const proposal = { name: b.name, definition: b.definition, run: { agent: "momentum", wallet: "embedded" } }
         const checked = core.core.bots.check(proposal, "momentum")
         await core.core.bots.save(proposal, "momentum", { hash: checked.hash })
       }
@@ -250,7 +249,7 @@ export async function runCase(
         return { memory: readFileSync(join(dir, "index.md"), "utf8"), memoryFiles }
       })(),
       triggers: core.core.triggers.entries().map((t) => ({ name: t.name, on: core!.core.triggers.isOn(t) })),
-      bots: core.core.bots.entries().map((b) => ({ name: b.name, mode: b.mode, state: core!.core.bots.runState(b) })),
+      bots: core.core.bots.entries().map((b) => ({ name: b.name, state: core!.core.bots.runState(b) })),
       memoryChanges: rows.filter((r) => r.type === "memory.change" && r.by === "agent").length,
       runs: rows.filter((r) => r.type === "research.run").map((r) => ({ program: String(r.program), exitCode: typeof r.exitCode === "number" ? r.exitCode : null, ...(typeof r.refused === "string" ? { refused: r.refused } : {}) })),
       hacc: (hacc?.calls ?? []).map((k) => `${k.method} ${k.path}`),

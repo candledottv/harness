@@ -49,10 +49,10 @@ test("a view reads the journal in words; a harness is refused; nothing is writte
   expect((await view.request("journal.query", { kinds: ["nope"] })).error?.message).toContain("kinds")
 })
 
-test("a mint the core can't name now is named by the journal's own pick of it (a restart left paper rows as a short mint)", async () => {
+test("a mint the core can't name now is named by the journal's own pick of it (a restart left card rows as a short mint)", async () => {
   const account = "acct_journalcoretest02"
   const mint = "PickFake111111111111111111111111111111111111".slice(0, 43)
-  const row = (seq: number, at: string, fields: Record<string, unknown>) => JSON.stringify({ seq, at, account, mode: "paper", ...fields })
+  const row = (seq: number, at: string, fields: Record<string, unknown>) => JSON.stringify({ seq, at, account, mode: "live", ...fields })
   const c = await startTestCore(
     {},
     {
@@ -62,7 +62,7 @@ test("a mint the core can't name now is named by the journal's own pick of it (a
         writeFileSync(
           p.journal,
           `${row(1, "2026-10-30T19:53:36.000Z", { type: "view.picked", mint, chain: "solana", symbol: "PICK", from: "graduated, by the arrows", by: "c_x" })}\n` +
-            `${row(2, "2026-10-30T19:57:09.000Z", { type: "paper.call", agent: "momentum", clientId: "c_x", role: "view", tool: "candle_trade", args: { mint, side: "buy", amount: "0.01", paper: true }, isError: false, answer: JSON.stringify({ api: { success: true, paper: true, side: "buy", mint, quoteAsset: "sol", amountRaw: "10000000", tokenAmount: 12.1 } }) })}\n`,
+            `${row(2, "2026-10-30T19:57:09.000Z", { type: "card.created", agent: "momentum", cardId: "c_pick", opId: "o_pick", role: "view", kind: "trade", tool: "candle_trade", side: "buy", mint, title: "buy PICK" })}\n`,
           { mode: 0o600 },
         )
       },
@@ -71,7 +71,7 @@ test("a mint the core can't name now is named by the journal's own pick of it (a
   cores.push(c)
   const view = await c.view()
   const page = (await view.request("journal.query", { kinds: ["trades"], limit: 100 })).result as JournalPage
-  const paper = page.entries.find((e) => e.text.includes("paper buy"))!
-  expect(paper.text).toContain("paper buy PICK")
-  expect(paper.text).not.toContain("Pick…")
+  const entry = page.entries.find((e) => e.text.includes("PICK"))!
+  expect(entry.text).toContain("PICK")
+  expect(entry.text).not.toContain("Pick…")
 })

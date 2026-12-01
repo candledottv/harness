@@ -46,7 +46,7 @@ test.skipIf(!existsSync(KEY_FILE))(
     writeFileSync(join(ocData, "opencode/auth.json"), JSON.stringify({ openrouter: { type: "api", key: readFileSync(KEY_FILE, "utf8").trim() } }), { mode: 0o600 })
     const c = await startTestCore(
       { env: { ...process.env, PI_CODING_AGENT_DIR: piDir, XDG_DATA_HOME: ocData }, haccHost: hacc.url },
-      { prefix: join(homedir(), ".cache/chrn-h-"), config: { mode: "paper", engine: { ...testEngine, codex: { path: "codex" }, pi: { path: "pi" }, grok: { path: "grok" }, opencode: { path: "opencode" } }, hacc: { enabled: true } }, candle: { momentum: { tier: "max" } } },
+      { prefix: join(homedir(), ".cache/chrn-h-"), config: { engine: { ...testEngine, codex: { path: "codex" }, pi: { path: "pi" }, grok: { path: "grok" }, opencode: { path: "opencode" } }, hacc: { enabled: true } }, candle: { momentum: { tier: "max" } } },
     )
     cores.push(c)
     const view = await c.view()

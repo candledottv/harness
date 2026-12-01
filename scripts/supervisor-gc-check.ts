@@ -32,7 +32,6 @@ const sup = new Supervisor({
   logsDir: join(state, "bot-logs"),
   socketPath: join(state, "core.sock"),
   journal,
-  mode: () => "live",
   now: Date.now,
   parentEnv: { PATH: process.env.PATH, HOME: process.env.HOME },
   redact: (t) => t,

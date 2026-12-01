@@ -218,7 +218,6 @@ export interface BotEventSeen {
   mint?: string
   /** An exit's why, or a pause's: "stop_loss", "Candle stopped its key". */
   reason?: string
-  paper?: true
   /** A code bot's own word and line (`bot.event`): the line is its own, cleaned, and fenced as data where an agent reads it. */
   word?: string
   text?: string
@@ -573,7 +572,7 @@ export class TriggerWatch {
       if (mc === null) {
         const name = this.nameOf(mint)
         const why = notListed ? `Candle doesn't list ${name}` : `Candle doesn't know ${name}'s market cap`
-        const words = trades ? `${why}, and a trigger that trades goes by Candle's market cap only, so its market-cap filter can't pass` : `${why} and Hacc gave none for it, so its market-cap filter can't pass`
+        const words = trades ? `${why}, and a trigger that trades goes by Candle's market cap only, so its market-cap filter can't pass` : `${why} and Candle Intelligence gave none for it, so its market-cap filter can't pass`
         this.skip(t, row, mint, notListed ? "not_on_candle" : "no_market_cap", words)
         return
       }
@@ -593,7 +592,7 @@ export class TriggerWatch {
       if (!Array.isArray(signals) || !signals.some((s) => record(s)?.id === row.id)) return
     }
     if (this.cooling(t, r, mint, Date.parse(row.created_at))) return
-    const said = fromHacc ? ` (market cap ${dollarWords(Math.round(fromHacc.usd))} from Hacc: ${fromHacc.why})` : ""
+    const said = fromHacc ? ` (market cap ${dollarWords(Math.round(fromHacc.usd))} from Candle Intelligence: ${fromHacc.why})` : ""
     await this.fire(
       t,
       { by: "tape", mint, chain, signalId: row.id, pattern: w.pattern, signalAt: row.created_at, ...(fromHacc ? { marketCap: { usd: fromHacc.usd, from: "hacc" as const } } : {}) },
@@ -665,7 +664,7 @@ export class TriggerWatch {
     const usesIt = r.action.kind === "command" && partsOfAction(r.action.command).some((p) => p.args.mint === IT_MINT)
     const asset = assetId !== undefined ? await this.asset(t.agent, assetId, usesIt) : undefined
     if (usesIt && !asset) {
-      await this.deps.book.missed(t, `Hacc's asset read didn't say which token personal signal ${row.id} was about, so it didn't run.`, { class: "mine", signalId: row.id })
+      await this.deps.book.missed(t, `Candle Intelligence's asset read didn't say which token personal signal ${row.id} was about, so it didn't run.`, { class: "mine", signalId: row.id })
       return
     }
     const key = asset?.mint ?? (assetId !== undefined ? `asset:${assetId}` : undefined)
@@ -767,7 +766,6 @@ export class TriggerWatch {
         ...(seen.agent ? { agent: seen.agent } : {}),
         ...(typeof row.opId === "string" ? { opId: row.opId } : {}),
         ...(seen.mint ? { mint: seen.mint } : {}),
-        ...(seen.paper ? { paper: true as const } : {}),
         ...(seen.word ? { word: seen.word } : {}),
       }
       const token = seen.mint ? ` ${this.nameOf(seen.mint)}` : ""
@@ -775,9 +773,9 @@ export class TriggerWatch {
         seen.what === "says"
           ? `the code bot "${seen.bot}" said "${seen.word ?? ""}"${seen.text ? `, in its own words: «${seen.text}»` : ""}`
           : seen.what === "entered"
-          ? `the bot "${seen.bot}" bought${token}${seen.paper ? " on paper" : ""}`
+          ? `the bot "${seen.bot}" bought${token}`
           : seen.what === "exited"
-            ? `the bot "${seen.bot}" sold${token}${seen.reason ? ` (${seen.reason})` : ""}${seen.paper ? " on paper" : ""}`
+            ? `the bot "${seen.bot}" sold${token}${seen.reason ? ` (${seen.reason})` : ""}`
             : `the bot "${seen.bot}" was paused${seen.reason ? `: ${seen.reason}` : ""}`
       await this.fire(t, cause, words)
     }
@@ -855,7 +853,7 @@ export class TriggerWatch {
       // One saved before its line kept a window follows the one showing: said, since changing it can fire the trigger.
       return { watching: `checked after each P&L read · now ${usd === null ? "—" : dollarWords(usd)}${w.window === undefined ? " · it follows the P&L window showing, so changing the window can fire it: ask the agent to propose it again to fix its window" : ""}` }
     }
-    if (w.kind === "tape") return { watching: `watches Hacc's tape for ${w.pattern}` }
+    if (w.kind === "tape") return { watching: `watches Candle Intelligence's tape for ${w.pattern}` }
     if (w.kind === "mine") return { watching: w.rule !== undefined ? `watches your personal signals for "${w.rule}"` : "watches your personal signals" }
     if (w.kind === "schedule") {
       const next = this.deps.book.stateOf(name)?.nextRun

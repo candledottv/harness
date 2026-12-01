@@ -31,20 +31,20 @@ const answer = (set: Record<string, unknown> = {}) => ({ chain: "hood", market: 
 test("a fresh token's all-null answer is no check yet, never clean", () => {
   const check = haccSafety(answer(), 1)!
   expect(check).toMatchObject({ said: [], amber: [], none: true })
-  expect(haccCheckWords(check)).toBe("Hacc has no check for this token yet: not checked, not clean")
+  expect(haccCheckWords(check)).toBe("Candle Intelligence has no check for this token yet: not checked, not clean")
 })
 
-test("one field said and the rest unsaid: the word, and how many Hacc didn't say", () => {
+test("one field said and the rest unsaid: the word, and how many Candle Intelligence didn't say", () => {
   const check = haccSafety(answer({ cannot_buy: false }), 1)!
   expect(check.none).toBe(false)
   expect(check.said).toEqual([])
-  expect(haccCheckWords(check)).toBe("Hacc: nothing flagged in the 1 it checked (16 more not said by Hacc)")
+  expect(haccCheckWords(check)).toBe("Candle Intelligence: nothing flagged in the 1 it checked (16 more not said by Candle Intelligence)")
 })
 
-test("a checked token in words, as Hacc's, with no amber when nothing warrants it", () => {
+test("a checked token in words, as Candle Intelligence's, with no amber when nothing warrants it", () => {
   const check = haccSafety(answer({ honeypot: false, cannot_sell_all: false, cannot_buy: false, buy_tax_pct: 0, sell_tax_pct: 0, transfer_tax_pct: 0, mintable: false, transfer_pausable: false, hidden_owner: false, can_take_back_ownership: false, blacklisted: false, is_proxy: false, open_source: true, owner_pct: 0, creator_pct: 0, lp_locked_pct: 92, honeypot_with_same_creator: false }), 1)!
   expect(check.amber).toEqual([])
-  expect(haccCheckWords(check)).toBe("Hacc: no honeypot, 0% buy and sell tax, LP locked 92%, owner holds none")
+  expect(haccCheckWords(check)).toBe("Candle Intelligence: no honeypot, 0% buy and sell tax, LP locked 92%, owner holds none")
 })
 
 test("amber only for a honeypot, a token that can't all be sold, a sell tax over 10%, and trading its owner can pause", () => {
@@ -57,7 +57,7 @@ test("amber only for a honeypot, a token that can't all be sold, a sell tax over
   const plain = haccSafety(answer({ mintable: true, hidden_owner: true, is_proxy: true, open_source: false, honeypot_with_same_creator: true }), 1)!
   expect(plain.amber).toEqual([])
   expect(plain.said).toEqual(["mintable", "a hidden owner", "upgradeable (a proxy)", "source not verified", "its creator made a honeypot before"])
-  expect(haccCheckWords(haccSafety(answer({ honeypot: true, lp_locked_pct: 50 }), 1)!)).toBe("Hacc: a honeypot: it can be bought and not sold, LP locked 50% (15 more not said by Hacc)")
+  expect(haccCheckWords(haccSafety(answer({ honeypot: true, lp_locked_pct: 50 }), 1)!)).toBe("Candle Intelligence: a honeypot: it can be bought and not sold, LP locked 50% (15 more not said by Candle Intelligence)")
 })
 
 test("an answer with no safety block is no check", () => {

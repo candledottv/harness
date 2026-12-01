@@ -98,7 +98,7 @@ for (const setup of SETUPS) describe(setup.label, () => {
       expect(ended()[0]).toMatchObject({ reply: "The tape is quiet." })
     })
 
-    test("runs as the agent asked for, in that agent's research folder, with its mode in the prompt", async () => {
+    test("runs as the agent asked for, in that agent's research folder, live in the prompt", async () => {
       const engine = scripted([reply("ok")])
       const { c, view, ended } = await core(engine)
       await view.request("agent.send", { text: "hi", agent: "swing" })
@@ -107,35 +107,24 @@ for (const setup of SETUPS) describe(setup.label, () => {
       expect(engine.runs[0]!.researchDir).toBe(c.p.researchDir("swing"))
       expect(statSync(c.p.researchDir("swing")).mode & 0o777).toBe(0o700)
       expect(engine.runs[0]!.systemPrompt).toContain("You are swing")
-      expect(engine.runs[0]!.systemPrompt).toContain("The Candle Harness is live")
+      expect(engine.runs[0]!.systemPrompt).toContain("The Candle Harness executes live")
       // The machine's clock first, then the message.
       expect(engine.runs[0]!.prompt).toMatch(/^It's \d\d:\d\d on .+ on this machine \(.+\)\. .+\n\nhi$/)
     })
 
-    test("each turn is told what went through the Candle Harness, a typed paper trade included", async () => {
+    test("each turn is told what went through the Candle Harness, a live trade included", async () => {
       const engine = scripted([reply("ok")])
       const { c, view, ended } = await core(engine)
-      await c.core.journal.append({
-        type: "paper.call",
-        mode: "paper",
-        agent: "momentum",
-        clientId: "v",
-        role: "view",
-        tool: "candle_trade",
-        args: { mint: "MoonFake11111111111111111111111111111111111", side: "buy", amount: "0.01", paper: true },
-        isError: false,
-        answer: JSON.stringify({ api: { tokenAmount: 2 } }),
-      })
-      await view.request("agent.send", { text: "what's my paper position?" })
+      await c.core.journal.append({ type: "card.created", mode: "live", agent: "momentum", clientId: "v", role: "view", cardId: "c_hist_1", opId: "op_hist_1", kind: "trade", tool: "candle_trade", title: "BUY 0.01 SOL of MOON", args: { mint: MOON, side: "buy", amount: "0.01" } })
+      await c.core.journal.append({ type: "card.approved", mode: "live", agent: "momentum", clientId: "v", role: "view", cardId: "c_hist_1", opId: "op_hist_1", how: "typed" })
+      await c.core.journal.append({ type: "operation.succeeded", mode: "live", agent: "momentum", clientId: "v", role: "view", cardId: "c_hist_1", opId: "op_hist_1", tool: "candle_trade", fill: { mint: MOON, decimals: 6, tokensRaw: "2000000" } })
+      await view.request("agent.send", { text: "what's my position?" })
       await until(() => ended().length === 1)
       const prompt = engine.runs[0]!.prompt
       expect(prompt).toMatch(/^It's .+\n\nWhat has gone through the Candle Harness lately/)
-      expect(prompt).toContain("· paper · typed by the person, as momentum · paper buy")
-      // The token is named once the core's one market read for it lands, which
-      // races the turn: either name is right, and the full mint never is.
-      expect(prompt).toMatch(/Open paper positions, at the quoted price:\n- momentum: (MOON|Moon…1111) 2/)
-      expect(prompt).not.toContain("MoonFake11111111111111111111111111111111111")
-      expect(prompt).toEndWith("what's my paper position?")
+      expect(prompt).toMatch(/BUY 0\.01 SOL of MOON/)
+      expect(prompt).not.toContain(MOON)
+      expect(prompt).toEndWith("what's my position?")
     })
 
     test("its token and MCP config are 0600 while it runs and gone after, and the token stops working", async () => {
@@ -263,42 +252,6 @@ for (const setup of SETUPS) describe(setup.label, () => {
       if (refused) expect(rows.find((r) => r.type === "tool.refused")).toMatchObject({ code: "TURN_ENDED", tool: "candle_trade", agent: "momentum" })
     })
 
-    test("a turn that began on paper doesn't trade for real when the person goes live under it; the next turn does", async () => {
-      const answers: string[] = []
-      let ready = false
-      let live = () => {}
-      const wentLive = new Promise<void>((resolve) => (live = resolve))
-      const trade = { name: "candle_trade", args: { mint: MOON, side: "buy", amount: "0.01" } }
-      const engine = scripted([
-        async (t, push) => {
-          const client = await harness(c, t)
-          ready = true
-          await wentLive
-          answers.push(JSON.stringify((await client.request("tools.call", trade)).result))
-          push({ type: "done", text: "The mode changed, so I didn't buy." })
-        },
-        async (t, push) => {
-          const client = await harness(c, t)
-          answers.push(JSON.stringify((await client.request("tools.call", trade)).result))
-          push({ type: "done", text: "Proposed." })
-        },
-      ])
-      const { c, view, ended } = await core(engine)
-      await view.request("mode.set", { mode: "paper" })
-      await view.request("agent.send", { text: "buy a little MOON" })
-      await until(() => ready)
-      expect(engine.runs[0]!.systemPrompt).toContain("paper mode")
-      await view.request("mode.set", { mode: "live" })
-      live()
-      await until(() => ended().length === 1)
-      expect(answers[0]).toContain("MODE_CHANGED")
-      expect(c.core.cards.list()).toEqual([])
-      expect(c.core.journal.rows().some((r) => r.type === "paper.call" || r.type === "card.created")).toBe(false)
-      await view.request("agent.send", { text: "yes, buy it for real" })
-      await until(() => ended().length === 2)
-      expect(answers[1]).toContain("APPROVAL_REQUIRED")
-      expect(answers[1]).toContain('\\"mode\\":\\"live\\"')
-    })
   })
 
   describe("the step cap", () => {
@@ -356,7 +309,7 @@ for (const setup of SETUPS) describe(setup.label, () => {
       const { view, ended } = await core(engine)
       await view.request("agent.send", { text: "research everything" })
       await until(() => ended().length === 1)
-      expect(String(ended()[0]!.reply)).toBe("Stopped after 30 steps: tell the agent to carry on.\n\nIt made no trades, cards or changes on Candle or Hacc, in 30 tool calls (none had answered when it stopped).")
+      expect(String(ended()[0]!.reply)).toBe("Stopped after 30 steps: tell the agent to carry on.\n\nIt made no trades, cards or changes on Candle or Candle Intelligence, in 30 tool calls (none had answered when it stopped).")
     })
   })
 
@@ -996,7 +949,7 @@ describe("engines behind the seam", () => {
   test("the engine topic: each agent's choice and each engine's check, without models; engine.models lists one engine's", async () => {
     const pi = scriptedEngine("pi", [], { models: [{ id: "openrouter/a", label: "A", isDefault: true }, { id: "openrouter/b", label: "B" }] })
     const { view } = await seamCore([scriptedEngine("claude-code", []), pi])
-    await until(() => view.events.some((e) => e.topic === "engine" && Object.keys((e.data as { engines: object }).engines).length === 5 && JSON.stringify(e.data).includes('"ok":true')))
+    await until(() => view.events.some((e) => e.topic === "engine" && Object.keys((e.data as { engines: object }).engines).length === 6 && JSON.stringify(e.data).includes('"ok":true')))
     const snap = view.events.filter((e) => e.topic === "engine").at(-1)!.data as { agents: Record<string, unknown>; engines: Record<string, Record<string, unknown>> }
     expect(snap.agents.momentum).toEqual({ engine: "claude-code", from: "config", preset: "quant", presetFrom: "config" })
     expect(snap.engines.pi).toMatchObject({ label: "Pi", minVersion: "1.0.0", check: { ok: true, version: "1.2.3" }, capabilities: { files: "own" } })
@@ -1198,9 +1151,9 @@ describe("the person's pick, told to the agent", () => {
 })
 
 test("a stopped turn's count says how many tool calls hadn't answered, since only answered ones are named over the reply", () => {
-  expect(stoppedReply("Turn cancelled.", [], 5, "", 2)).toBe("Turn cancelled.\n\nIt made no trades, cards or changes on Candle or Hacc, in 5 tool calls (3 hadn't answered when it stopped).")
-  expect(stoppedReply("Turn cancelled.", [], 1, "", 0)).toBe("Turn cancelled.\n\nIt made no trades, cards or changes on Candle or Hacc, in 1 tool call (it hadn't answered when it stopped).")
-  expect(stoppedReply("Turn cancelled.", [], 2, "", 2)).toBe("Turn cancelled.\n\nIt made no trades, cards or changes on Candle or Hacc, in 2 tool calls.")
+  expect(stoppedReply("Turn cancelled.", [], 5, "", 2)).toBe("Turn cancelled.\n\nIt made no trades, cards or changes on Candle or Candle Intelligence, in 5 tool calls (3 hadn't answered when it stopped).")
+  expect(stoppedReply("Turn cancelled.", [], 1, "", 0)).toBe("Turn cancelled.\n\nIt made no trades, cards or changes on Candle or Candle Intelligence, in 1 tool call (it hadn't answered when it stopped).")
+  expect(stoppedReply("Turn cancelled.", [], 2, "", 2)).toBe("Turn cancelled.\n\nIt made no trades, cards or changes on Candle or Candle Intelligence, in 2 tool calls.")
 })
 
 test("a fetch's address is read from any engine's own fetch tool, cleaned, and only when it's a web address", () => {

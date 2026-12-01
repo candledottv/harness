@@ -1,5 +1,5 @@
-// harness_history: the asking agent's own past turns, cards, paper trades and Hacc replays, read from the journal. The
-// prompt carries the last 30 exchanges; this reaches the rest, and paper trades, which Candle doesn't keep.
+// harness_history: the asking agent's own past turns, cards and replays, read from the journal. The
+// prompt carries the last 30 exchanges; this reaches the rest.
 // A memory's `history:<date, token or words>` pointer opens with it. Only the asking agent's rows, never
 // another's (a new agent is for something brand new). Newest first, cut to the 16 KB every core tool's
 // answer fits, saying what was left out. `since: "last session"` reads from the main view's last close,
@@ -21,7 +21,7 @@ const DEFINITION_CHARS = 3000
 export const HISTORY_TOOL = {
   name: HISTORY_TOOL_NAME,
   description:
-    "Reads your own past turns, cards, paper trades and Hacc replays in this Candle Harness, newest first: further back than the conversation your prompt carries, paper trades, which Candle doesn't keep, and each replay's definition and window, which Hacc doesn't keep. Each card and replay says how it ended, a trade that ran without a card says so, and your bots' trades, rules and code, are marked with the bot. Narrow it by date, token or words; a memory's history: pointer names them. For \"what happened while I was away?\", pass since: \"last session\". Only your own, never another agent's.",
+    "Reads your own past turns, cards and replays in this Candle Harness, newest first: further back than the conversation your prompt carries, and each replay's definition and window. Each card and replay says how it ended, a trade that ran without a card says so, and your bots' trades, rules and code, are marked with the bot. Narrow it by date, token or words; a memory's history: pointer names them. For \"what happened while I was away?\", pass since: \"last session\". Only your own, never another agent's.",
   inputSchema: {
     type: "object" as const,
     properties: {
@@ -61,7 +61,7 @@ const OP_ENDS: Record<string, string> = {
   "operation.abandoned": "abandoned",
 }
 
-/** Who proposed a card or a paper trade: a trigger, a bot (rules or code), the person, or the agent itself. */
+/** Who proposed a card: a trigger, a bot (rules or code), the person, or the agent itself. */
 const byOf = (r: Record<string, unknown>): string =>
   typeof r.trigger === "string"
     ? `the trigger "${r.trigger}", fired`
@@ -84,7 +84,7 @@ const botOf = (r: Record<string, unknown>): Record<string, unknown> => {
   return { bot: r.bot, botTrade: r.botAct === "exit" ? `${r.botKind === "code" && typeof r.botRequest === "string" ? "its own sell" : `exit${why}`}` : "entry", ...code }
 }
 
-/** The agent's items from the journal, oldest first: each turn, each card with how it ended, each paper trade. */
+/** The agent's items from the journal, oldest first: each turn and each card with how it ended. */
 export function historyItems(rows: readonly JournalRow[], agent: string): Item[] {
   const items: Item[] = []
   const cards = new Map<string, Item>()
@@ -104,7 +104,6 @@ export function historyItems(rows: readonly JournalRow[], agent: string): Item[]
         seq: row.seq,
         at: row.at,
         kind: "turn",
-        mode: r.mode,
         // A turn a trigger woke has no words of the person's: what woke it, under its own name.
         ...(Array.isArray(r.woken) && r.woken.length ? { wokenBy: r.woken.map(String), woke: clip(r.user, USER_CHARS) } : { person: clip(r.user, USER_CHARS), ...(r.outside === true ? { fromOutside: true } : {}) }),
         you: clip(r.reply, REPLY_CHARS),
@@ -118,7 +117,6 @@ export function historyItems(rows: readonly JournalRow[], agent: string): Item[]
         seq: row.seq,
         at: row.at,
         kind: "card",
-        mode: r.mode,
         by: byOf(r),
         ...botOf(r),
         title: clip(r.title, 200),
@@ -166,19 +164,6 @@ export function historyItems(rows: readonly JournalRow[], agent: string): Item[]
       const item = replays.get(r.jobId)!
       item.state = r.status
       for (const k of ["verdict", "trades", "pnlUsd", "drawdownPct", "error"]) if (r[k] !== undefined) item[k] = r[k]
-    } else if (row.type === "paper.call") {
-      const args = (r.args && typeof r.args === "object" ? r.args : {}) as Record<string, unknown>
-      items.push({
-        seq: row.seq,
-        at: row.at,
-        kind: "paper",
-        by: byOf(r),
-        ...botOf(r),
-        tool: r.tool,
-        ...Object.fromEntries(["mint", "side", "amount", "percent", "inputMint", "outputMint"].filter((k) => args[k] !== undefined).map((k) => [k, args[k]])),
-        state: r.isError === true ? "refused" : "filled on paper",
-        ...(typeof r.answer === "string" ? { answer: clip(r.answer, 300) } : {}),
-      })
     }
   }
   return items

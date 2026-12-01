@@ -312,7 +312,7 @@ export class CliTrades {
     const run = await this.deps.cli.runExact({ agent: p.agent, argv: p.argv, json: true })
     const clean = { ...run, ...(run.json !== undefined ? { json: this.deps.redactor.value(run.json) } : {}) }
     if (record(clean.json)?.code === "USAGE" && !isHideUnknown(record(clean.json))) {
-      await this.deps.journal.append({ type: "core.bug", mode: op.mode, agent: op.agent, opId: op.opId, what: "candle swap refused the Candle Harness's argv as USAGE", argv: p.argv })
+      await this.deps.journal.append({ type: "core.bug", agent: op.agent, opId: op.opId, what: "candle swap refused the Candle Harness's argv as USAGE", argv: p.argv })
     }
     const read = needsReadBack(clean) ? await this.read(op) : undefined
     return mapCliTrade(op.kind, clean, read)
@@ -324,7 +324,7 @@ export class CliTrades {
     const run = await this.deps.cli.runExact({ agent: p.agent, argv: p.argv, json: true })
     const clean = { ...run, ...(run.json !== undefined ? { json: this.deps.redactor.value(run.json) } : {}) }
     const code = record(clean.json)?.code
-    if (code === "USAGE") await this.deps.journal.append({ type: "core.bug", mode: op.mode, agent: op.agent, opId: op.opId, what: "candle swap refused the Candle Harness's bridge argv as USAGE", argv: p.argv })
+    if (code === "USAGE") await this.deps.journal.append({ type: "core.bug", agent: op.agent, opId: op.opId, what: "candle swap refused the Candle Harness's bridge argv as USAGE", argv: p.argv })
     const read = !clean.timedOut && (clean.exitCode === 1 || clean.exitCode === 2) && typeof code === "string" ? await this.readBridge(op) : undefined
     return mapCliBridge(clean, bridgeFactsOf(op.params), read)
   }

@@ -14,53 +14,13 @@
 // OpenCode's and Pi's lists offer Claude, ChatGPT and Grok subscriptions, which the Candle Harness holds back, so their
 // step says so before the pane opens, and names the harness to use for each.
 import type { Config } from "../config"
-import type { EngineId } from "../engine/engine"
+import type { CodingEngineId } from "../shared/engines"
+import { HARNESS_SIGN_INS, type HarnessSignIn, harnessSignInArgv, HELD_BACK, INSTALL_LINES } from "../shared/onboarding"
 
-export interface HarnessSignIn {
-  /** The words after the harness's binary. */
-  args: readonly string[]
-  /** Said before the pane opens: what to pick in the harness's own screens. */
-  before?: string
-  /** Said as the pane runs: what to type there. */
-  typeThis?: string
-}
-
-/** What a Claude, ChatGPT or Grok subscription signed in through OpenCode or Pi does here. */
-export const HELD_BACK =
-  "A ChatGPT, Claude or Grok subscription signed in here won't be used: for those, use Codex, Claude Code or Grok, each with its own sign-in."
-
-export const HARNESS_SIGN_INS: Readonly<Record<EngineId, HarnessSignIn>> = {
-  "claude-code": { args: ["auth", "login"] },
-  codex: { args: ["login", "--device-auth"] },
-  grok: { args: ["login"] },
-  opencode: {
-    args: ["auth", "login"],
-    before: `OpenCode's own sign-in opens next, as you. Pick OpenRouter, or a provider you have an API key for. ${HELD_BACK}`,
-  },
-  pi: {
-    args: ["--no-tools", "--no-extensions"],
-    before: `Pi opens next, as you, with its tools off. Type /login, then pick "Sign in with an API key" and a provider such as OpenRouter. ${HELD_BACK}`,
-    typeThis: "type /login, then pick an API key; ctrl-c twice leaves Pi",
-  },
-}
-
-/** The exact argv a harness's sign-in runs: its configured binary, then the fixed words. */
-export function harnessSignInArgv(engine: EngineId, bin: string): string[] {
-  return [bin, ...HARNESS_SIGN_INS[engine].args]
-}
-
-/** How to install a harness that isn't on this machine, in each engine's own words: copied by the person, never run by the Candle Harness. */
-export const INSTALL_LINES: Readonly<Record<EngineId, string>> = {
-  // Anthropic's own installer, which needs no Node: a fresh Mac has none.
-  "claude-code": "curl -fsSL https://claude.ai/install.sh | bash",
-  codex: "npm install -g @openai/codex",
-  grok: "x.ai/cli",
-  opencode: "npm install -g opencode-ai",
-  pi: "npm install -g @earendil-works/pi-coding-agent",
-}
+export { HARNESS_SIGN_INS, type HarnessSignIn, harnessSignInArgv, HELD_BACK, INSTALL_LINES }
 
 /** The binary config.toml names for an engine (engine.<name>.path). */
-export function enginePathOf(config: Pick<Config, "engine">, id: EngineId): string {
+export function enginePathOf(config: Pick<Config, "engine">, id: CodingEngineId): string {
   const key = ({ "claude-code": "claude", codex: "codex", grok: "grok", opencode: "opencode", pi: "pi" } as const)[id]
   return config.engine[key].path
 }

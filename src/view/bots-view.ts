@@ -1,14 +1,12 @@
-// The Bots tab, pane and overlay, as lines: each rules bot and code bot on the left (on, paused or stopped, paper
-// or live, its P&L and what's open), the picked one on the right in full. A rules bot: its words, how it stands, each
+// The Bots tab, pane and overlay, as lines: each rules bot and code bot on the left (on, paused or stopped,
+// its P&L and what's open), the picked one on the right in full. A rules bot: its words, how it stands, each
 // open position on a line from its stop to its target, its book, backtest and skips, its newest fills, and its
 // chips. A code bot: what it runs, its process, its figures and today's use, its positions (on that line where the
 // core holds its exits), what the bot says about itself, labelled as its own words, and below, the core's count. Its
 // log is an overlay. Pure, so a test reads what's drawn; the keys are keys.ts's, the drawing panes/bots.tsx's and the
 // registry's.
 import { sharedWithWords } from "../shared/bot-name"
-import type { BotBookView, BotPositionView } from "../core/bot-books"
-import type { BotsTopic, BotView } from "../core/bots"
-import type { CodeBotView, CodeHeldExitView } from "../core/code-bots"
+import type { BotBookView, BotPositionView, BotsTopic, BotView, CodeBotView, CodeHeldExitView } from "../shared/view-topics"
 import { askAbout } from "./ask"
 import { usd, wrap } from "./format"
 import { blank, chip, type Line, line, type Seg } from "./panes/lines"
@@ -32,8 +30,8 @@ export const BOTS_LIST_W = 41
  * adds its log, starting its process again, a control its own report offers, and removing the exits the core holds on
  * one of its positions: the last two name what after a `/` (a bot's name never holds one).
  */
-export type BotAction = "pause" | "resume" | "stop" | "flatten" | "flattenYes" | "pauseFlatten" | "remove" | "removeFlatten" | "removeLeave" | "removeYes" | "keep" | "retry" | "ask" | "goLive" | "replay" | "planBuy" | "log" | "start" | "control" | "dropExits" | "dropExitsYes"
-const ACTIONS: readonly BotAction[] = ["pause", "resume", "stop", "flatten", "flattenYes", "pauseFlatten", "remove", "removeFlatten", "removeLeave", "removeYes", "keep", "retry", "ask", "goLive", "replay", "planBuy", "log", "start", "control", "dropExits", "dropExitsYes"]
+export type BotAction = "pause" | "resume" | "stop" | "flatten" | "flattenYes" | "pauseFlatten" | "remove" | "removeFlatten" | "removeLeave" | "removeYes" | "keep" | "retry" | "ask" | "replay" | "planBuy" | "log" | "start" | "control" | "dropExits" | "dropExitsYes"
+const ACTIONS: readonly BotAction[] = ["pause", "resume", "stop", "flatten", "flattenYes", "pauseFlatten", "remove", "removeFlatten", "removeLeave", "removeYes", "keep", "retry", "ask", "replay", "planBuy", "log", "start", "control", "dropExits", "dropExitsYes"]
 
 /** A rules bot or a code bot: the Bots tab lists both, rules bots first. */
 export type AnyBot = BotView | CodeBotView
@@ -64,7 +62,6 @@ export interface BotConfirm {
 
 /** The words each fill chip puts on the input line, for the agent: nothing is sent before Enter. */
 export const askToChangeBot = (name: string): string => `change the bot "${name}": `
-export const goLiveWords = (name: string): string => `take the bot "${name}" live`
 export const replayWords = (name: string, since: string | undefined): string =>
   `replay the bot "${name}"'s definition over its live days${since ? `, since ${dayWords(since)},` : ""} and show it beside its live run`
 
@@ -80,19 +77,18 @@ export const gaveUp = (b: AnyBot): boolean => b.kind === "code" && b.state === "
 /** A code bot that's on, but whose process ended on its own or was stopped: it trades nothing until it's started again. */
 export const notRunning = (b: AnyBot): boolean => b.kind === "code" && b.state === "on" && (b.process?.state === "ended" || b.process?.state === "down")
 
-/** "3 on · 1 crashed · 1 live": how many enter on signals now (a code bot whose process ended isn't), how many crashed and wait to be started, and how many trade live. */
+/** "3 on · 1 crashed": how many enter on signals now (a code bot whose process ended isn't), and how many crashed and wait to be started. */
 export function botsCountWords(topic: BotsTopic | undefined, killed = false): string {
   const all = everyBot(topic)
   const on = all.filter((b) => b.state === "on" && !gaveUp(b) && !notRunning(b)).length
   const crashed = all.filter(gaveUp).length
-  const live = all.filter((b) => b.mode === "live" && b.state !== "stopped").length
   // With none on, the count says what they are instead: "0 on" over a paused bot whose process runs read as a contradiction.
   const paused = all.filter((b) => b.state === "paused").length
   const stopped = all.filter((b) => b.state === "stopped").length
   const idle = on === 0 ? [...(paused ? [`${paused} paused`] : []), ...(stopped ? [`${stopped} stopped`] : [])] : []
   // Under the kill switch a bot that's on takes no entries: it's held, not on.
   const count = idle.length ? idle : on || !crashed ? [killed && on ? `${on} held` : `${on} on`] : []
-  return [...count, ...(crashed ? [`${crashed} crashed`] : []), ...(live ? [`${live} live`] : [])].join(" · ")
+  return [...count, ...(crashed ? [`${crashed} crashed`] : [])].join(" · ")
 }
 
 const dayWords = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" })
@@ -105,11 +101,11 @@ const pctOf = (now: number, entry: number) => (now / entry - 1) * 100
 const signedPct = (p: number) => `${p >= 0 ? "+" : ""}${p.toFixed(1)}%`
 const tone = (n: number | undefined) => (n === undefined ? C.dim : n > 0 ? C.good : n < 0 ? C.bad : C.ink)
 
-/** A bot's P&L, its realized and its open together; "—" before it has traded. Paper's is ≈. */
-export function botPnl(b: Pick<AnyBot, "mode">, book: BotBookView | undefined): { text: string; fg: string } {
+/** A bot's P&L, its realized and its open together; "—" before it has traded. */
+export function botPnl(book: BotBookView | undefined): { text: string; fg: string } {
   if (!book || (book.closed === 0 && book.open.length === 0)) return { text: "—", fg: C.dim }
   const n = book.realizedUsd + (book.unrealizedUsd ?? 0)
-  return { text: `${b.mode === "paper" ? "≈" : ""}${signedMoney(n)}`, fg: tone(n) }
+  return { text: signedMoney(n), fg: tone(n) }
 }
 
 /** How a bot stands, short, and the colour it's said in: on is plain, paused amber, stopped dim. */
@@ -134,20 +130,19 @@ function stateNote(b: AnyBot, killed = false): { text: string; fg: string } {
   return { text: `${b.agent} · ${b.paysFrom ?? (b.wallet === "embedded" ? "embedded" : b.wallet)}${b.kind === "code" ? " · code" : ""}`, fg: C.dim }
 }
 
-/** One bot in the list: two lines, the dot, name, mode, P&L and open count, then its agent and wallet or how it stands. */
+/** One bot in the list: two lines, the dot, name, P&L and open count, then its agent and wallet or how it stands. */
 /** The list's name column: as wide as its longest name, at most 24. */
 export const botNameWidth = (bots: readonly { name: string }[]) => Math.min(24, Math.max(4, ...bots.map((b) => b.name.length)))
 
 export function botListLines(b: AnyBot, book: BotBookView | undefined, width: number, nameWidth = 16, killed = false): Line[] {
   const pick = { id: botRowId(b.name), mint: "", ask: askToChangeBot(b.name) }
   const dot: Seg = gaveUp(b) ? { text: "● ", fg: C.bad } : notRunning(b) ? { text: "○ ", fg: C.dim } : b.state === "on" ? { text: "● ", fg: killed ? C.look : C.good } : b.state === "paused" ? { text: "● ", fg: C.look } : { text: "○ ", fg: C.dim }
-  const pnl = botPnl(b, book)
+  const pnl = botPnl(book)
   const open = book?.open.length ? `${book.open.length} open` : ""
-  // A space after the name, so a name as long as its column never runs into the mode.
-  const nameW = Math.max(4, Math.min(nameWidth, width - 2 - 1 - 7 - 9 - 8))
+  const nameW = Math.max(4, Math.min(nameWidth, width - 2 - 1 - 9 - 8))
   const note = stateNote(b, killed)
   return [
-    { segs: [dot, { text: `${fit(b.name, nameW).padEnd(nameW)} `, fg: b.state === "stopped" ? C.dim : C.hi }, { text: b.mode.padEnd(7), fg: b.mode === "live" ? C.good : C.dim }, { text: pnl.text.padStart(9), fg: pnl.fg }, { text: open ? `  ${open.padStart(6)}` : "        ", fg: C.dim }], pick },
+    { segs: [dot, { text: `${fit(b.name, nameW).padEnd(nameW)} `, fg: b.state === "stopped" ? C.dim : C.hi }, { text: pnl.text.padStart(9), fg: pnl.fg }, { text: open ? `  ${open.padStart(6)}` : "        ", fg: C.dim }], pick },
     { segs: [{ text: `  ${fit(note.text, Math.max(4, width - 2))}`, fg: note.fg }], pick },
   ]
 }
@@ -172,13 +167,13 @@ export function botsListLines(topic: BotsTopic | undefined, width: number, kille
 export function emptyBotLines(topic: BotsTopic | undefined, width: number): Line[] {
   const w = Math.max(10, width)
   if (topic?.gate) {
-    const out = [line(`${topic.gate.words}.`, C.hi), ...wrap("A rules bot runs a Hacc strategy for you: it buys on Hacc's tape when its pattern fires, and sells at its own exits. A code bot runs code of your own, written in the Build tab.", w).map((l) => line(l, C.ink))]
+    const out = [line(`${topic.gate.words}.`, C.hi), ...wrap("A rules bot runs a Candle Intelligence strategy for you: it buys on Candle Intelligence's tape when its pattern fires, and sells at its own exits. A code bot runs code of your own, written in the Build tab.", w).map((l) => line(l, C.ink))]
     if (topic.gate.fix) out.push(blank(), { segs: [{ ...chip(topic.gate.fix, "fill"), ref: topic.gate.fix }, { text: "  goes on the input line", fg: C.dim }] })
     return out
   }
   if (!topic) return [line("Reading the bots…", C.dim)]
   return [
-    ...wrap('No bots yet. Ask the agent: "run a confluence bot under $500K, $2 a trade, on paper", or "make my tape trigger a bot".', w).map((l) => line(l, C.dim)),
+    ...wrap('No bots yet. Ask the agent: "run a confluence bot under $500K, $2 a trade", or "make my tape trigger a bot".', w).map((l) => line(l, C.dim)),
     blank(),
     ...wrap("Or write one in code: the Build tab opens your own coding harness in your bots folder, and a bot it proposes is a card for you.", w).map((l) => line(l, C.dim)),
   ]
@@ -277,8 +272,7 @@ export function botChips(b: AnyBot, book: BotBookView | undefined, width: number
     ...(b.state === "on" ? (["pause", "stop"] as const) : b.state === "paused" ? (["resume", "stop"] as const) : (["resume"] as const)),
     ...(open ? (["flatten"] as const) : []),
     ...(b.sellsHeld?.some((h) => h.why === "failed_sells") ? (["retry"] as const) : []),
-    ...(b.mode === "paper" ? (["goLive"] as const) : []),
-    ...(b.mode === "live" && book?.lab && b.onSince ? (["replay"] as const) : []),
+    ...(book?.lab && b.onSince ? (["replay"] as const) : []),
     "ask" as const,
     "remove" as const,
   ].filter((a) => a !== "replay" || width >= 40)
@@ -298,7 +292,6 @@ const CHIP_WORDS: Readonly<Record<BotAction, string>> = {
   keep: "keep it",
   retry: "retry its sells",
   ask: "ask the agent to change it",
-  goLive: "go live",
   replay: "replay its live days",
   planBuy: "candle plan buy",
   log: "log",
@@ -350,7 +343,7 @@ export function botDetailLines(b: AnyBot | undefined, book: BotBookView | undefi
   for (const l of wrap(b.words, width)) out.push(line(l, C.ink))
   const pays = b.paysFrom ?? (b.wallet === "embedded" ? "embedded" : b.wallet)
   const state = b.state === "on" ? `on${b.onSince ? ` since ${dayWords(b.onSince)}` : ""}` : (b.stateWords ?? b.state)
-  out.push({ segs: [{ text: b.mode, fg: b.mode === "live" ? C.good : C.dim }, { text: fit(` · ${state} · pays from ${pays}`, width - b.mode.length), fg: b.state === "paused" ? C.look : C.dim }] })
+  out.push(line(fit(`${state} · pays from ${pays}`, width), b.state === "paused" ? C.look : C.dim))
   if (b.held) for (const l of wrap(b.held.words, width)) out.push(line(l, C.look))
   else if (input.killed && b.state === "on") for (const l of wrap(KILL_HELD_WORDS, width)) out.push(line(l, C.look))
   for (const h of b.sellsHeld ?? []) for (const l of wrap(h.words, width)) out.push(line(l, C.look))
@@ -385,17 +378,16 @@ export function botDetailLines(b: AnyBot | undefined, book: BotBookView | undefi
   out.push(blank())
   const labelled = (label: string, segs: Seg[]) => out.push({ segs: [{ text: label.padEnd(LABEL), fg: C.head }, ...segs] })
   if (book) {
-    const approx = b.mode === "paper" ? "≈" : ""
     // Realized in all, then the part of it since midnight here, then what's open: each says which it is, since today's
     // can be more than the whole when it lost before midnight.
     labelled("book", [
       { text: "realized ", fg: C.dim },
-      { text: `${approx}${signedMoney(book.realizedUsd)}`, fg: tone(book.realizedUsd) },
+      { text: `${signedMoney(book.realizedUsd)}`, fg: tone(book.realizedUsd) },
       { text: " in all · ", fg: C.dim },
-      { text: `${approx}${signedMoney(book.todayUsd)}`, fg: tone(book.todayUsd) },
+      { text: `${signedMoney(book.todayUsd)}`, fg: tone(book.todayUsd) },
       { text: " since midnight", fg: C.dim },
     ])
-    if (book.unrealizedUsd !== undefined) labelled("", [{ text: "open ", fg: C.dim }, { text: `${approx}${signedMoney(book.unrealizedUsd)}`, fg: tone(book.unrealizedUsd) }, { text: " on what it holds now", fg: C.dim }])
+    if (book.unrealizedUsd !== undefined) labelled("", [{ text: "open ", fg: C.dim }, { text: `${signedMoney(book.unrealizedUsd)}`, fg: tone(book.unrealizedUsd) }, { text: " on what it holds now", fg: C.dim }])
     if (book.closed) {
       const by = book.exitsBy.map((e) => `${e.count} ${EXIT_SHORT[e.reason] ?? e.reason}`).join(", ")
       for (const [i, l] of wrap(`${book.closed} closed${by ? `: ${by}` : ""}${book.valued ? "" : "; some not valued"}`, width - LABEL).entries()) out.push({ segs: [{ text: "".padEnd(LABEL), fg: C.dim }, { text: l, fg: i === 0 ? C.dim : C.dim }] })
@@ -411,7 +403,6 @@ export function botDetailLines(b: AnyBot | undefined, book: BotBookView | undefi
     out.push({ segs: [{ text: (i === 0 ? "last" : "").padEnd(LABEL), fg: C.head }, { text: fit(`${clock(f.at)}  ${words}`, width - LABEL - (f.realizedUsd !== undefined ? 9 : 0)), fg: C.ink }, ...(f.realizedUsd !== undefined ? [{ text: `  ${signedMoney(f.realizedUsd)}`, fg: tone(f.realizedUsd) }] : [])] })
   }
   if ((book?.recent ?? []).slice(0, 3).some(againstItsExit)) out.push(...wrap(AGAINST_NOTE, width).map((l) => line(l, C.dim)))
-  if (b.mode === "paper") out.push(blank(), line(fit("On paper: its figures are at quoted prices, ≈.", width), C.dim))
   return out
 }
 
@@ -543,7 +534,7 @@ function saysLines(b: CodeBotView, width: number, now: number): Line[] {
 }
 
 /**
- * A code bot in full: what it runs and where, its process, its mode, wallet and today's use of its
+ * A code bot in full: what it runs and where, its process, wallet and today's use of its
  * figures, its chips (or the question flatten or remove asks), then its open positions (each on its gauge where the
  * core holds its exits, else "its code sells"), what the bot says about itself, and below, the core's count.
  */
@@ -557,9 +548,8 @@ function codeBotDetailLines(b: CodeBotView, book: BotBookView | undefined, input
   const open = book?.open.length ?? 0
   const today = b.usedTodayUsd !== undefined ? `${usd(b.usedTodayUsd)} of ${usd(b.perDayUsd)} today` : `${usd(b.perDayUsd)} a day`
   const state = b.state === "on" ? "" : ` · ${b.stateWords ?? b.state}`
-  for (const [i, l] of wrap(`${b.mode} · pays from ${pays}${state} · ${usd(b.perTradeUsd)} a trade · ${today}`, width).entries()) {
-    if (i === 0 && l.startsWith(b.mode)) out.push({ segs: [{ text: b.mode, fg: b.mode === "live" ? C.good : C.dim }, { text: l.slice(b.mode.length), fg: b.state === "paused" ? C.look : C.dim }] })
-    else out.push(line(l, b.state === "paused" ? C.look : C.dim))
+  for (const l of wrap(`pays from ${pays}${state} · ${usd(b.perTradeUsd)} a trade · ${today}`, width)) {
+    out.push(line(l, b.state === "paused" ? C.look : C.dim))
   }
   if (b.held) for (const l of wrap(b.held.words, width)) out.push(line(l, C.look))
   else if (input.killed && b.state === "on") for (const l of wrap("held by the kill switch: its buys wait; its sells of its own and the exits the core holds still sell", width)) out.push(line(l, C.look))
@@ -581,25 +571,23 @@ function codeBotDetailLines(b: CodeBotView, book: BotBookView | undefined, input
   out.push(blank(), ...saysLines(b, width, now), blank())
   // Below: the core's count from its fills, never what the bot says.
   out.push(line(fit("the core's count · from its fills", width), C.head))
-  const approx = b.mode === "paper" ? "≈" : ""
   const labelled = (label: string, segs: Seg[]) => out.push({ segs: [{ text: label.padEnd(LABEL), fg: C.head }, ...segs] })
   if (!book || (book.closed === 0 && book.open.length === 0 && book.recent.length === 0)) out.push(line("No fills yet.", C.dim))
   else {
     labelled("today", [
       { text: "realized ", fg: C.dim },
-      { text: `${approx}${signedMoney(book.todayUsd)}`, fg: tone(book.todayUsd) },
-      ...(book.unrealizedUsd !== undefined ? [{ text: " · open ", fg: C.dim }, { text: `${approx}${signedMoney(book.unrealizedUsd)}`, fg: tone(book.unrealizedUsd) }] : []),
+      { text: `${signedMoney(book.todayUsd)}`, fg: tone(book.todayUsd) },
+      ...(book.unrealizedUsd !== undefined ? [{ text: " · open ", fg: C.dim }, { text: `${signedMoney(book.unrealizedUsd)}`, fg: tone(book.unrealizedUsd) }] : []),
     ])
     const by = book.exitsBy.map((e) => `${e.count} ${EXIT_SHORT[e.reason] ?? e.reason}`).join(", ")
     const all = `${book.closed} closed${by ? `: ${by}` : ""}${book.valued ? "" : "; some not valued"}`
-    labelled("in all", [{ text: "realized ", fg: C.dim }, { text: `${approx}${signedMoney(book.realizedUsd)}`, fg: tone(book.realizedUsd) }, { text: fit(` · ${all}`, Math.max(0, width - LABEL - 18)), fg: C.dim }])
+    labelled("in all", [{ text: "realized ", fg: C.dim }, { text: `${signedMoney(book.realizedUsd)}`, fg: tone(book.realizedUsd) }, { text: fit(` · ${all}`, Math.max(0, width - LABEL - 18)), fg: C.dim }])
     for (const [i, f] of book.recent.slice(0, 3).entries()) {
       const words = fillWords(f)
       out.push({ segs: [{ text: (i === 0 ? "last" : "").padEnd(LABEL), fg: C.head }, { text: fit(`${clock(f.at)}  ${words}`, width - LABEL - (f.realizedUsd !== undefined ? 9 : 0)), fg: C.ink }, ...(f.realizedUsd !== undefined ? [{ text: `  ${signedMoney(f.realizedUsd)}`, fg: tone(f.realizedUsd) }] : [])] })
     }
   }
   if ((book?.recent ?? []).slice(0, 3).some(againstItsExit)) out.push(...wrap(AGAINST_NOTE, width).map((l) => line(l, C.dim)))
-  if (b.mode === "paper") out.push(blank(), line(fit("On paper: its figures are at quoted prices, ≈.", width), C.dim))
   return out
 }
 

@@ -16,7 +16,6 @@
 import type { SeenValue } from "../engine/gate"
 import type { Wake } from "../engine/runner"
 import type { ResolvedTrigger } from "../shared/trigger-grammar"
-import type { Mode } from "./classify"
 import type { Journal, JournalRow } from "./journal"
 import type { TriggerNotice } from "./trigger-fire"
 import type { FireCause } from "./triggers"
@@ -37,7 +36,6 @@ export type WakeEnd = { kind: "woke"; turnId: string; joined: boolean } | { kind
 
 export interface WakerDeps {
   journal: Journal
-  mode(): Mode
   now(): number
   runner: {
     wake(agent: string, wake: Wake): { turnId: string; queued: boolean; joined: boolean }
@@ -92,7 +90,7 @@ export class Waker {
   async wake(t: TriggerEntry, r: ResolvedTrigger, cause: FireCause, fireId: string): Promise<WakeEnd> {
     if (r.action.kind !== "wake") throw new Error("not a wake")
     const agent = r.action.agent
-    const base = { mode: this.deps.mode(), agent: t.agent, name: t.name, fireId }
+    const base = { agent: t.agent, name: t.name, fireId }
     if (this.deps.paused()) {
       const words = `the kill switch holds its wake of ${agent}, so ${agent} wasn't woken`
       await this.deps.journal.append({ type: "trigger.held", ...base, reason: "paused", words })

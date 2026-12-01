@@ -18,22 +18,22 @@ root = ["row",
 `
 
 describe("reading", () => {
-  test("no file, or an empty one: five tabs shown, each on its preset, and the other five a tick away", () => {
+  test("no file, or an empty one: three tabs shown, each on its preset, and the other seven a tick away", () => {
     const f = parseLayouts("")
     expect(f).toEqual(EMPTY_FILE)
-    expect(f.tabs.map((t) => t.name)).toEqual(["Trade", "Cockpit", "Research", "Bots", "Build"])
-    expect(allTabs(f).map((t) => `${t.shown ? "+" : "-"}${t.tab.name}`)).toEqual(["+Trade", "+Cockpit", "-Trending", "-Signals", "-P&L", "+Research", "-Journal", "-Perps", "+Bots", "+Build"])
+    expect(f.tabs.map((t) => t.name)).toEqual(["Research", "Build", "Live"])
+    expect(allTabs(f).map((t) => `${t.shown ? "+" : "-"}${t.tab.name}`)).toEqual(["+Research", "+Build", "+Live", "-Cockpit", "-Trending", "-Signals", "-P&L", "-Journal", "-Perps", "-Bots"])
     expect(DEFAULT_TABS).toEqual([
-      { name: "Trade", layout: "Agent-first" },
+      { name: "Research", layout: "Research" },
+      { name: "Build", layout: "Build" },
+      { name: "Live", layout: "Agent-first" },
       { name: "Cockpit", layout: "Cockpit" },
       { name: "Trending", layout: "Trending" },
       { name: "Signals", layout: "Signals" },
       { name: "P&L", layout: "P&L" },
-      { name: "Research", layout: "Research" },
       { name: "Journal", layout: "Journal" },
       { name: "Perps", layout: "Perps" },
       { name: "Bots", layout: "Bots" },
-      { name: "Build", layout: "Build" },
     ])
     // Written, a fresh install's file reads back as it was, nothing added.
     const again = parseLayouts(layoutsText(f))
@@ -131,13 +131,13 @@ root = ["row", ["column", "token"]]
     // Tape keeps its place, after Trade. Cockpit's layout is Tape's, and Signals' is Watch's, so neither is added.
     expect(f.hidden).toEqual([
       { tab: { name: "Tape", layout: "Cockpit" }, at: 1 },
-      ...["Trending", "P&L", "Research", "Journal", "Perps", "Bots", "Build"].map((name) => ({ tab: DEFAULT_TABS.find((d) => d.name === name)!, at: 2 })),
+      ...["Research", "Build", "Trending", "P&L", "Journal", "Perps", "Bots"].map((name) => ({ tab: DEFAULT_TABS.find((d) => d.name === name)!, at: 2 })),
     ])
-    expect(f.added).toEqual(["Trending", "P&L", "Research", "Journal", "Perps", "Bots", "Build"])
-    expect(allTabs(f).map((t) => `${t.shown ? "+" : "-"}${t.tab.name}`)).toEqual(["+Trade", "-Tape", "+Watch", "-Trending", "-P&L", "-Research", "-Journal", "-Perps", "-Bots", "-Build"])
+    expect(f.added).toEqual(["Research", "Build", "Trending", "P&L", "Journal", "Perps", "Bots"])
+    expect(allTabs(f).map((t) => `${t.shown ? "+" : "-"}${t.tab.name}`)).toEqual(["+Trade", "-Tape", "+Watch", "-Research", "-Build", "-Trending", "-P&L", "-Journal", "-Perps", "-Bots"])
     // Written, every tab is listed, the ticked off with shown = false, so nothing is added the next time.
     const text = layoutsText(f)
-    expect(text).toContain(`{ name = "Tape", layout = "Cockpit", shown = false },\n  { name = "Watch", layout = "Signals" },\n  { name = "Trending", layout = "Trending", shown = false },`)
+    expect(text).toContain(`{ name = "Tape", layout = "Cockpit", shown = false },\n  { name = "Watch", layout = "Signals" },\n  { name = "Research", layout = "Research", shown = false },`)
     const again = parseLayouts(text)
     expect(again.added).toEqual([])
     expect(allTabs(again)).toEqual(allTabs(f))

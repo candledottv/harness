@@ -9,7 +9,7 @@ const BASE = {
   exit: { take_profit_pct: 100, stop_loss_pct: 40, max_hold_hours: 24 },
   sizing: { usd_per_trade: 2, max_concurrent: 4 },
 }
-const RUN: BotRunSettings = { agent: "agent-a", wallet: "embedded", mode: "paper" }
+const RUN: BotRunSettings = { agent: "agent-a", wallet: "embedded" }
 
 const def = (patch: (d: typeof BASE & Record<string, unknown>) => void = () => {}): Definition => {
   const d = structuredClone(BASE) as typeof BASE & Record<string, unknown>
@@ -120,8 +120,7 @@ describe("wider, a new card", () => {
     expect(to(def((d) => void (d.exit.stop_loss_pct = 1))).ok).toBe(true)
   })
 
-  test("its run settings: going live, another wallet, a looser bound", () => {
-    expect(to(def(), { mode: "live" })).toEqual({ ok: false, wider: "taking a bot live is a new card" })
+  test("its run settings: another wallet, a looser bound", () => {
     expect(to(def(), { wallet: "TeeFake1111111111111111111111111111111111111" }).ok).toBe(false)
     expect(to(def(), { maxSlippageBps: 300 })).toEqual({ ok: false, wider: "a slippage bound of 3% is looser than its 1%" })
   })
@@ -131,6 +130,5 @@ test("what a change changes, either way, field by field, for its card's face", (
   const shape = (d: Definition, run: BotRunSettings = RUN) => ({ definition: d, run })
   expect(changes(shape(def()), shape(def((d) => { d.sizing.usd_per_trade = 3; d.exit.stop_loss_pct = 20 })), 100)).toEqual(["a stop at -20%, from -40%", "a stake of $3, from $2"])
   expect(changes(shape(def()), shape(def((d) => { d.entry.filters = { max_age_minutes: 60, min_mcap_usd: 30_000 } as unknown as typeof d.entry.filters })), 100)).toEqual(["a market cap floor of $30K, added", "a market cap ceiling of $500K, dropped"])
-  expect(changes(shape(def()), shape(def(), { ...RUN, mode: "live" }), 100)).toEqual(["live, from paper"])
   expect(changes(shape(def()), shape(def()), 100)).toEqual([])
 })

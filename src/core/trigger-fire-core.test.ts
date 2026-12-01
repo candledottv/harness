@@ -196,40 +196,6 @@ describe("a trigger's command, through the wallet's figures", () => {
     expect(rows(c, "trigger.notify").at(-1)).toMatchObject({ name: "ping", words: "look at the tape" })
     expect(trades(c)).toHaveLength(0)
   })
-
-  test("paper mode: the trigger's trade runs as its agent's paper trade, marked as the trigger's", async () => {
-    const { c, view } = await core()
-    await view.request("mode.set", { mode: "paper" })
-    await until(() => c.core.journal.rows().some((r) => r.type === "mode.changed" && r.mode === "paper"))
-    const name = await save(c, `on call buy 0.01 sol of ${MOON} as "dip"`)
-    expect(await fire(c, name)).toMatchObject({ kind: "ran", end: { kind: "done" } })
-    expect(rows(c, "paper.call").at(-1)).toMatchObject({ trigger: "dip", role: "core", agent: "momentum" })
-    expect(rows(c, "card.created").filter((r) => r.trigger === "dip")).toHaveLength(0)
-  })
-
-  test("a trigger approved live trades live after the person switches to paper: nothing of it goes on paper, and the switch says so", async () => {
-    const { c, view } = await core()
-    const name = await save(c, `on call buy 0.01 sol of ${MOON} as "dip"`)
-    const switched = (await view.request("mode.set", { mode: "paper" })).result
-    expect(switched).toEqual({ mode: "paper", said: "1 live trigger stays as approved: its trades are still real." })
-    expect(c.core.triggers.view().triggers[0]).toMatchObject({ mode: "live", live: true })
-    expect(await fire(c, name)).toMatchObject({ kind: "ran", end: { kind: "done", sent: 1 } })
-    expect(rows(c, "paper.call")).toHaveLength(0)
-    expect(rows(c, "card.approved").find((r) => r.trigger === "dip")).toMatchObject({ how: "inside-limits", mode: "live" })
-    expect(trades(c)).toHaveLength(1)
-    expect(trades(c)[0]!.args.paper).not.toBe(true)
-  })
-
-  test("a trigger approved on paper stays on paper after the person goes live: no card, nothing sent for real", async () => {
-    const { c, view } = await core()
-    await view.request("mode.set", { mode: "paper" })
-    const name = await save(c, `on call buy 0.01 sol of ${MOON} as "dip"`)
-    expect((await view.request("mode.set", { mode: "live" })).result).toEqual({ mode: "live", said: "1 paper trigger stays as approved: its trades are still on paper." })
-    expect(await fire(c, name)).toMatchObject({ kind: "ran", end: { kind: "done" } })
-    expect(rows(c, "paper.call").at(-1)).toMatchObject({ trigger: "dip", role: "core", agent: "momentum", mode: "paper" })
-    expect(rows(c, "card.created").filter((r) => r.trigger === "dip")).toHaveLength(0)
-    expect(trades(c).every((t) => t.args.paper === true)).toBe(true)
-  })
 })
 
 describe("nothing fires twice", () => {

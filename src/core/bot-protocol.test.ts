@@ -32,12 +32,15 @@ function desk(now: number, endedKept: number, codeBots: Record<string, unknown> 
   return new CodeBotDesk(deps)
 }
 
-/** A paper buy recorded and filled, as the journal keeps it. */
+/** A live buy recorded and filled, as the journal keeps it. */
 function filledBuy(request: string, at: number, seq: number): JournalRow[] {
   const iso = new Date(at).toISOString()
+  const cardId = `c_${request}`
+  const opId = `o_${request}`
   return [
-    { type: "bot.request", mode: "paper", kind: "code", agent: "momentum", name: "grid", request, side: "buy", mint: MOON, usd: 1, botMode: "paper", words: "buys $1.00 of MOON, on paper", seq, at: iso },
-    { type: "paper.call", mode: "paper", agent: "momentum", bot: "grid", botKind: "code", botAct: "entry", botRequest: request, tool: "candle_trade", isError: false, seq: seq + 1, at: iso },
+    { type: "bot.request", kind: "code", agent: "momentum", name: "grid", request, side: "buy", mint: MOON, usd: 1, cardId, opId, words: "buys $1.00 of MOON", seq, at: iso },
+    { type: "card.created", agent: "momentum", bot: "grid", botKind: "code", botAct: "entry", botRequest: request, cardId, opId, kind: "trade", tool: "candle_trade", side: "buy", mint: MOON, seq: seq + 1, at: iso },
+    { type: "operation.succeeded", agent: "momentum", opId, seq: seq + 2, at: iso },
   ] as unknown as JournalRow[]
 }
 

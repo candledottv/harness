@@ -7,12 +7,10 @@
 //   asks every time, it's a card that waits for the person, says why and is notified. The agent's limits,
 //   the kill switch's pause and a key Candle holds refuse a part at proposal as they refuse any card. A chain's
 //   next part goes only once the one before has filled, as a typed chain's does, judged by the same rule.
-// - Paper or live is the trigger's own, as its card was approved, whatever mode the Candle Harness is in when it
-//   fires: a paper trigger's part runs as its agent's paper trade, a live one's as a card or a trade with a receipt.
 // - `it` is the token that fired it: the tape's or a personal signal's token, put into the line's parts here.
 // - `notify` is journalled and handed to the notifier; a wake is handed to the waker (trigger-wake.ts), which
 //   holds it while paused and skips it past the woken agent's caps.
-// - Every card, row and paper trade a firing causes carries its origin (the trigger's name, the firing, the
+// - Every card and row a firing causes carries its origin (the trigger's name, the firing, the
 //   part), so nothing a trigger did is worded as the person's, and an `on fill` or `on card expired`
 //   trigger never fires on its own trigger's rows.
 //
@@ -25,7 +23,6 @@ import type { ChainPart, Command } from "../shared/commands"
 import { IT_MINT, partsOfAction, type ResolvedTrigger, renderCommand } from "../shared/trigger-grammar"
 import type { ChainCard, ChainOperation } from "../shared/chain"
 import { type ChainEnd, ChainRunner } from "./chain-runner"
-import type { Mode } from "./classify"
 import type { Journal, JournalRow } from "./journal"
 import type { FaceClient, TriggerOrigin } from "./tool-face"
 import type { FireCause, Gate } from "./triggers"
@@ -58,12 +55,10 @@ export interface TriggerFireDeps {
     resolved(t: TriggerEntry): ResolvedTrigger | undefined
     entry(name: string): TriggerEntry | undefined
     gate(agent?: string): Gate
-    /** Paper or live, as the trigger was approved. */
-    modeOf(t: TriggerEntry): Mode
   }
   journal: Journal
   /**
-   * Sends one part as the trigger's own, in the trigger's mode (on the client): on paper its agent's paper trade; live, proposed as a card and
+   * Sends one part as the trigger's own: proposed as a card and
    * run without one where its wallet's figures allow. Answers as `cards.propose` does; a throw is a refusal
    * at proposal (the agent's limits, the pause, a held key), and nothing of that part ran.
    */
@@ -151,7 +146,7 @@ export class TriggerFirer {
       // The person's words say what to look at; the token that fired it says which one, or every notice reads alike.
       const token = "mint" in cause && cause.mint ? (this.deps.nameOf(cause.mint) ?? short(cause.mint)) : undefined
       const words = r.action.words !== undefined ? `${r.action.words}${token ? ` · ${token}` : ""}` : this.whenSaid(t, cause)
-      await this.deps.journal.append({ type: "trigger.notify", mode: this.deps.book.modeOf(t), agent: t.agent, name: t.name, fireId, words })
+      await this.deps.journal.append({ type: "trigger.notify", agent: t.agent, name: t.name, fireId, words })
       this.deps.notify?.({ kind: "notify", name: t.name, agent: t.agent, words })
       return { kind: "notified" }
     }
@@ -181,7 +176,7 @@ export class TriggerFirer {
     const cause = fired?.cause as { mint?: unknown } | undefined
     const mint = typeof cause?.mint === "string" ? cause.mint : undefined
     const runId = `fire_${randomBytes(9).toString("base64url")}`
-    await this.deps.journal.append({ type: "trigger.run_now", mode: this.deps.book.modeOf(t), agent: t.agent, name: t.name, fireId: runId, from: card.trigger.fireId, cardId: card.cardId, part: card.trigger.part, by })
+    await this.deps.journal.append({ type: "trigger.run_now", agent: t.agent, name: t.name, fireId: runId, from: card.trigger.fireId, cardId: card.cardId, part: card.trigger.part, by })
     const parts = partsOfAction(r.action.command).length
     const ended = this.run(t, r, runId, card.trigger.part, mint)
     ended.catch(() => {})
@@ -216,14 +211,14 @@ export class TriggerFirer {
     // A single trade that reached the core is said by its card's and operation's rows (a lost answer among them,
     // read back on its own); a chain says how it ended, and a part refused before anything ran says why.
     if (chain.length > 1 || (end.kind === "stopped" && end.sent === 0)) {
-      await this.deps.journal.append({ type: "trigger.ran", mode: this.deps.book.modeOf(t), agent: t.agent, name: t.name, fireId, outcome: end.kind, words: end.words, sent: end.sent, parts: chain.length })
+      await this.deps.journal.append({ type: "trigger.ran", agent: t.agent, name: t.name, fireId, outcome: end.kind, words: end.words, sent: end.sent, parts: chain.length })
       if (end.kind === "stopped") this.deps.notify?.({ kind: "stopped", name: t.name, agent: t.agent, words: end.words })
     }
     return { kind: "ran", end }
   }
 
   private async sendPart(t: TriggerEntry, fireId: string, part: number, trade: Trade): Promise<unknown> {
-    const client: FaceClient = { clientId: TRIGGERS_CLIENT, role: "core", agent: t.agent, trigger: { name: t.name, fireId, part, mode: this.deps.book.modeOf(t) } }
+    const client: FaceClient = { clientId: TRIGGERS_CLIENT, role: "core", agent: t.agent, trigger: { name: t.name, fireId, part } }
     let answer: unknown
     try {
       answer = await this.deps.send(trade, client)
@@ -231,7 +226,7 @@ export class TriggerFirer {
       // The kill switch holds a trigger's buys and swaps; its sells still go.
       if (errorCode(error) === "PAUSED") {
         const words = `the kill switch holds its ${trade.tool === "candle_swap" ? "swap" : "buy"}, so it wasn't sent`
-        await this.deps.journal.append({ type: "trigger.held", mode: this.deps.book.modeOf(t), agent: t.agent, name: t.name, fireId, part, reason: "paused", words })
+        await this.deps.journal.append({ type: "trigger.held", agent: t.agent, name: t.name, fireId, part, reason: "paused", words })
         this.deps.notify?.({ kind: "held", name: t.name, agent: t.agent, words })
       }
       // Candle's breaker, kept clear of: a failing route, two failed sells of the token, or the key's pace full.
@@ -239,7 +234,7 @@ export class TriggerFirer {
       if (breaker) {
         const said = (error as { message?: unknown }).message
         const words = typeof said === "string" ? said : breaker
-        await this.deps.journal.append({ type: "trigger.held", mode: this.deps.book.modeOf(t), agent: t.agent, name: t.name, fireId, part, reason: errorCode(error)!, words })
+        await this.deps.journal.append({ type: "trigger.held", agent: t.agent, name: t.name, fireId, part, reason: errorCode(error)!, words })
         this.deps.notify?.({ kind: "held", name: t.name, agent: t.agent, words })
       }
       throw error
@@ -250,14 +245,14 @@ export class TriggerFirer {
       const card = this.deps.card(a.cardId)
       const because = card?.display.cardBecause ?? `${card?.display.walletLabel && card.display.walletLabel !== "embedded" ? card.display.walletLabel : "the embedded wallet"} asks every time`
       const words = `${card?.display.headline ?? card?.display.title ?? "its trade"} waits for you: ${because}`
-      await this.deps.journal.append({ type: "trigger.waiting", mode: this.deps.book.modeOf(t), agent: t.agent, name: t.name, fireId, part, cardId: a.cardId, because, words })
+      await this.deps.journal.append({ type: "trigger.waiting", agent: t.agent, name: t.name, fireId, part, cardId: a.cardId, because, words })
       this.deps.notify?.({ kind: "waiting", name: t.name, agent: t.agent, words, cardId: a.cardId })
     }
     return answer
   }
 
   private async stopped(t: TriggerEntry, fireId: string, words: string): Promise<FireEnd> {
-    await this.deps.journal.append({ type: "trigger.ran", mode: this.deps.book.modeOf(t), agent: t.agent, name: t.name, fireId, outcome: "stopped", words, sent: 0 })
+    await this.deps.journal.append({ type: "trigger.ran", agent: t.agent, name: t.name, fireId, outcome: "stopped", words, sent: 0 })
     this.deps.notify?.({ kind: "stopped", name: t.name, agent: t.agent, words })
     return { kind: "stopped", words }
   }

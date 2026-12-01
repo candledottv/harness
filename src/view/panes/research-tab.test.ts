@@ -56,7 +56,7 @@ describe("Check", () => {
     expect(lines.find((l) => l.startsWith("holders"))).toBe("holders          129 · top 10 hold 86%")
     expect(lines.find((l) => l.startsWith("sell probe"))).toBe("sell probe       not run")
     expect(lines).toContain("Not checked: deploy window, disclosed wallets.")
-    expect(lines.at(-1)).toMatch(/^Unknown, not clean\.$|^read: Candle \d\d:\d\d · Hacc \d\d:\d\d$/)
+    expect(lines.at(-1)).toMatch(/^Unknown, not clean\.$|^read: Candle \d\d:\d\d · Intelligence \d\d:\d\d$/)
   })
 
   test("amber only for a flag: a flagged check's headline and its line, and an authority that can still mint", () => {
@@ -91,11 +91,11 @@ describe("Check", () => {
   })
 
   test("Candle's check failed or still reading, and Hacc off: each said, unchecked never read as clean", () => {
-    expect(texts(checkLines(researchScene(NOW, "reading", JUPF), { width: 52, now: NOW }))).toEqual(["Reading Candle's check…", "Reading Hacc's holders and age…"])
+    expect(texts(checkLines(researchScene(NOW, "reading", JUPF), { width: 52, now: NOW }))).toEqual(["Reading Candle's check…", "Reading Candle Intelligence holders and age…"])
     const failed: ResearchView = { ...jup, check: { candle: { at: NOW, data: null, failed: { at: NOW, words: "CANDLE_MCP_DOWN" } }, hacc: jup.check!.hacc } }
     expect(textOf(checkLines(failed, { width: 80, now: NOW })[0]!)).toBe("Candle's check didn't load (CANDLE_MCP_DOWN): unchecked, not clean.")
-    const off = texts(checkLines(researchScene(NOW, "hacc-off", JUPF), { width: 80, now: NOW }))
-    expect(off).toContain("Hacc's data is off in this Candle Harness's config ([hacc] enabled = false).")
+    const off = texts(checkLines(researchScene(NOW, "hacc-off", JUPF), { width: 80, now: NOW })).join(" ")
+    expect(off).toContain("Candle Intelligence is off in this Candle Harness's config ([hacc] enabled = false).")
   })
 
   test("flag names in words, an unknown one from its own name", () => {
@@ -128,13 +128,13 @@ describe("Traders", () => {
   })
 
   test("no traders, reading, failed with the last rows kept", () => {
-    expect(texts(traderLines({ ...jup, traders: { at: NOW, data: [] } }, { width: 60, now: NOW }))).toEqual(["Hacc has no traders on JUPF in the last 24 hours."])
-    expect(texts(traderLines({ ...jup, traders: { at: null, data: null } }, { width: 60, now: NOW }))).toEqual(["Reading Hacc's top traders…"])
-    const failed = texts(traderLines({ ...jup, traders: { ...jup.traders!, failed: { at: NOW, words: "Hacc failed (503: busy)." } } }, { width: 200, now: NOW }))
-    expect(failed.at(-1)).toMatch(/^The last read failed \(Hacc failed \(503: busy\)\.\); these are from \d\d:\d\d\.$/)
-    expect(texts(traderLines({ ...jup, traders: { at: NOW, data: null, failed: { at: NOW, words: "Hacc didn't answer in 5 s." } } }, { width: 200, now: NOW }))).toEqual(["Hacc didn't answer in 5 s. It's read again within a minute."])
+    expect(texts(traderLines({ ...jup, traders: { at: NOW, data: [] } }, { width: 60, now: NOW }))).toEqual(["Candle Intelligence has no traders on JUPF in the last 24", "hours."])
+    expect(texts(traderLines({ ...jup, traders: { at: null, data: null } }, { width: 60, now: NOW }))).toEqual(["Reading Candle Intelligence top traders…"])
+    const failed = texts(traderLines({ ...jup, traders: { ...jup.traders!, failed: { at: NOW, words: "Candle Intelligence failed (503: busy)." } } }, { width: 200, now: NOW }))
+    expect(failed.at(-1)).toMatch(/^The last read failed \(Candle Intelligence failed \(503: busy\)\.\); these are from \d\d:\d\d\.$/)
+    expect(texts(traderLines({ ...jup, traders: { at: NOW, data: null, failed: { at: NOW, words: "Candle Intelligence didn't answer in 5 s." } } }, { width: 200, now: NOW }))).toEqual(["Candle Intelligence didn't answer in 5 s. It's read again within a minute."])
     // Words without their full stop get one.
-    expect(texts(traderLines({ ...jup, traders: { at: NOW, data: null, failed: { at: NOW, words: "Hacc's answer had nothing to show" } } }, { width: 200, now: NOW }))).toEqual(["Hacc's answer had nothing to show. It's read again within a minute."])
+    expect(texts(traderLines({ ...jup, traders: { at: NOW, data: null, failed: { at: NOW, words: "Candle Intelligence had nothing to show" } } }, { width: 200, now: NOW }))).toEqual(["Candle Intelligence had nothing to show. It's read again within a minute."])
   })
 })
 
@@ -155,7 +155,7 @@ describe("Its signals", () => {
   })
 
   test("none: said, in words", () => {
-    expect(texts(tokenSignalLines({ ...jup, signals: { at: NOW, data: [] } }, { width: 200, now: NOW }))).toEqual(["No signals on Hacc's tape for JUPF: none of Hacc's tracked wallets has done anything with it that Hacc flags."])
+    expect(texts(tokenSignalLines({ ...jup, signals: { at: NOW, data: [] } }, { width: 200, now: NOW }))).toEqual(["No signals on Candle Intelligence's tape for JUPF: none of its tracked wallets has done anything with it that Candle Intelligence flags."])
   })
 
   test("one wallet saying the same thing in a row is one line with how many (30 rows of one wallet's book moves said one thing 30 times)", () => {
@@ -174,13 +174,14 @@ describe("Its signals", () => {
 describe("Mentions", () => {
   test("each post's author, following and age, its text under it as data; the question names no handle and no text", () => {
     const lines = mentionLines(jup, { width: 60, now: NOW })
-    expect(textOf(lines[0]!)).toMatch(/^2 posts by 2 accounts Hacc follows since \d{4}-\d\d-\d\d:$/)
-    expect(textOf(lines[1]!)).toMatch(/^@fake-handle-1 · \d+d · 541K$/)
-    expect(textOf(lines[2]!)).toBe("  fake-text-1")
-    expect(lines[2]!.segs[0]!.fg).toBe(C.dim)
-    expect(lines[3]!.segs.map((s) => s.text).join("")).toContain("repost")
-    const ask = lines[1]!.pick!.ask!
-    expect(ask).toMatch(/^What do you make of the posts about JUPF on X\? From Research: 2 accounts Hacc follows posted, the latest \d+d ago\.$/)
+    expect(textOf(lines[0]!)).toBe("2 posts by 2 accounts Candle Intelligence follows since")
+    expect(textOf(lines[1]!)).toMatch(/^\d{4}-\d{2}-\d{2}:$/)
+    expect(textOf(lines[2]!)).toMatch(/^@fake-handle-1 · \d+d · 541K$/)
+    expect(textOf(lines[3]!)).toBe("  fake-text-1")
+    expect(lines[3]!.segs[0]!.fg).toBe(C.dim)
+    expect(lines[4]!.segs.map((s) => s.text).join("")).toContain("repost")
+    const ask = lines[2]!.pick!.ask!
+    expect(ask).toMatch(/^What do you make of the posts about JUPF on X\? From Research: 2 accounts Candle Intelligence follows posted, the latest \d+d ago\.$/)
     expect(ask).not.toContain("fake-handle")
     expect(ask).not.toContain("fake-text")
   })
@@ -193,7 +194,7 @@ describe("Mentions", () => {
   })
 
   test("none, over the overview's span: a date a day back, else the last minutes", () => {
-    expect(texts(mentionLines(young, { width: 200, now: NOW }))).toEqual([expect.stringMatching(/^No posts about SPARK by the accounts Hacc follows on X in the last \d+m\.$/)])
+    expect(texts(mentionLines(young, { width: 200, now: NOW }))).toEqual([expect.stringMatching(/^No posts about SPARK by accounts Candle Intelligence follows on X in the last \d+m\.$/)])
     expect(texts(mentionLines({ ...jup, mentions: { at: NOW, data: { rows: [], from: NOW - 3 * 86_400_000 } } }, { width: 200, now: NOW }))[0]).toMatch(/since \d{4}-\d\d-\d\d\.$/)
   })
 })
@@ -201,6 +202,6 @@ describe("Mentions", () => {
 describe("before any token", () => {
   test("each pane says what it will show, and how to get a token there", () => {
     for (const lines of [checkLines({ token: null }, { width: 60, now: NOW }), traderLines(undefined, { width: 60, now: NOW }), tokenSignalLines({ token: null }, { width: 60, now: NOW }), mentionLines({ token: null }, { width: 60, now: NOW })])
-      expect(texts(lines).at(-1)).toBe("Pick a token in any list, or ask the agent about one.")
+      expect(texts(lines).at(-1)).toBe("Pick a token in any list, or ask Quant about one.")
   })
 })

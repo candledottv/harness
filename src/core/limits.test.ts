@@ -53,6 +53,12 @@ describe("per trade", () => {
     const { limits } = setup()
     expect(limits.check({ usd: 5000, side: "sell", agent: "momentum", now: NOON }).ok).toBe(true)
   })
+
+  test("an agent with no local Candle Harness limits trades uncapped", () => {
+    const { limits } = setup()
+    expect(limits.check({ usd: 500, side: "buy", agent: "uncapped-agent", now: NOON })).toEqual({ ok: true, unvalued: false, line: "" })
+    expect(limits.check({ usd: undefined, side: "buy", agent: "uncapped-agent", now: NOON })).toEqual({ ok: true, unvalued: true, line: "" })
+  })
 })
 
 describe("per day", () => {

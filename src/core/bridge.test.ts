@@ -17,7 +17,7 @@ import type { CliResult } from "./candle-cli"
 import { CliTrades } from "./cli-trade"
 import { Operations } from "./execute"
 import { type Card, CardBook, type CardBookDeps } from "./cards"
-import { classify, type Mode, pausedMessage, pausedStops } from "./classify"
+import { classify, pausedMessage, pausedStops } from "./classify"
 import { Journal } from "./journal"
 import { KillSwitch } from "./kill"
 import { TradeLog } from "./trade-log"
@@ -59,13 +59,11 @@ async function setup(opts: { tee?: TeeWallet[]; embedded?: "allowed" | "denied";
     unreadable: [],
   })
   const spend = new DaySpend()
-  let mode: Mode = "live"
   let paused = false
   const deps: CardBookDeps = {
     journal,
     account: "acct_fake",
     now: () => now,
-    mode: () => mode,
     agents: () => ["momentum"],
     keyPrefix: () => "momeAb3d",
     status: { get: () => status },
@@ -90,7 +88,7 @@ async function setup(opts: { tee?: TeeWallet[]; embedded?: "allowed" | "denied";
   const book = new CardBook(deps)
   books.push(book)
   const propose = (args: Record<string, unknown>, client = HARNESS) => book.propose({ client, agent: client.agent, tool: "candle_bridge", args, params: args, kind: "bridge", idKey: "coreOpId" })
-  return { book, journal, spend, propose, setMode: (m: Mode) => (mode = m), setPaused: (p: boolean) => (paused = p), tick: (ms: number) => (now += ms) }
+  return { book, journal, spend, propose, setPaused: (p: boolean) => (paused = p), tick: (ms: number) => (now += ms) }
 }
 
 async function refusal(p: Promise<unknown>): Promise<{ code: string; message: string }> {
@@ -105,9 +103,8 @@ async function refusal(p: Promise<unknown>): Promise<{ code: string; message: st
 const argvOf = (card: Card) => (card.params as { argv: string[] }).argv
 
 describe("the tool", () => {
-  test("candle_bridge is a card, live only: never read, never paper", () => {
-    expect(classify("candle_bridge", { from: "SOL", to: "ETH", amount: "0.5" }, "live")).toEqual({ class: "card", kind: "bridge", idKey: "coreOpId" })
-    expect(classify("candle_bridge", { from: "SOL", to: "ETH", amount: "0.5" }, "paper")).toMatchObject({ class: "refused", code: "NO_PAPER_FORM" })
+  test("candle_bridge is a card: never read", () => {
+    expect(classify("candle_bridge", { from: "SOL", to: "ETH", amount: "0.5" })).toEqual({ class: "card", kind: "bridge", idKey: "coreOpId" })
   })
 
   test("its description says it's always a card, what it moves, between whose wallets, and that Candle charges no fee", () => {
@@ -599,7 +596,6 @@ describe("the kill switch", () => {
     const inFlight = { opId: "op-sent", cardId: "card-sent", agent: "momentum", kind: "bridge" as const, tool: "candle_bridge", mode: "live" as const, params: {}, state: "pending" as const, startedAt: T0, cardExpiresAt: T0 + 60_000, route: "cli" as const }
     const kill = await KillSwitch.open({
       journal: s.journal,
-      mode: () => "live",
       statePath: join(dir, "kill.json"),
       now: () => T0,
       agents: () => ["momentum"],

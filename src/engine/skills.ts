@@ -69,7 +69,7 @@ const NOT_CARRIED: Record<string, string> = {
   "candle-kill-switches": "the Candle Harness has its own kill switch (ctrl-x twice), and bots come later",
   "candle-book-limits": "the Candle Harness holds its own limits per agent, and bots come later",
   "candle-first-live-trade": "the Candle Harness's cards carry a first live trade",
-  "candle-market-data-ingestion": "recording market data is for bots, which come later; Hacc's tools read it here",
+  "candle-market-data-ingestion": "recording market data is for bots, which come later; Candle Intelligence tools read it here",
   "candle-webhooks": "webhooks are for bots, which come later",
   "candle-trade-execution": "the Candle Harness runs and reconciles every trade itself",
 }

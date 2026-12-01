@@ -17,7 +17,6 @@ import { readFileSync } from "node:fs"
 import { chmod, rename, writeFile } from "node:fs/promises"
 import { addressKey, type ChainSlug, chainName, sameAddress } from "../shared/chains"
 import { invalidParams, refused } from "../shared/rpc"
-import type { Mode } from "./classify"
 import type { Mapped, Operation } from "./execute"
 import type { Journal } from "./journal"
 import { usd, type WalletFigures } from "./limits"
@@ -190,7 +189,6 @@ export interface AutonomyTopic {
 export interface AutonomyDeskDeps {
   autonomy: Autonomy
   journal: Journal
-  mode: () => Mode
   now: () => number
   /** The wallets the agents pay from now, and whether they've all been read. */
   wallets: () => { list: PayWallet[]; read: boolean }
@@ -340,7 +338,7 @@ export class AutonomyDesk {
 
   private async apply(wallet: string, name: string, to: WalletSetting, by: string, how: { how: "view" | "card"; agent?: string; opId?: string }): Promise<WalletSetting> {
     const was = await this.deps.autonomy.set(wallet, to, by, this.deps.now(), name)
-    await this.deps.journal.append({ type: "autonomy.set", mode: this.deps.mode(), wallet, walletName: name, from: was, to, by, ...how })
+    await this.deps.journal.append({ type: "autonomy.set", wallet, walletName: name, from: was, to, by, ...how })
     this.deps.onChange()
     return was
   }

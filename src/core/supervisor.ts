@@ -34,7 +34,6 @@ import { absolutePath, systemTool } from "../shared/exec-path"
 import { refused } from "../shared/rpc"
 import { pidIsAlive } from "../shared/lock"
 import { terminalText } from "../shared/terminal-text"
-import type { Mode } from "./classify"
 import type { Journal } from "./journal"
 
 /** The supervisor's figures. Tests shorten them. */
@@ -222,7 +221,6 @@ export interface SupervisorDeps {
   logsDir: string
   socketPath: string
   journal: Journal
-  mode(): Mode
   now(): number
   /** The core's environment: only the harnesses' allowlist of it passes. */
   parentEnv: Record<string, string | undefined>
@@ -898,7 +896,6 @@ export class Supervisor {
       if (id && recorded?.pid === proc.pid) Object.assign(recorded, { started: id.started, args: id.args })
       await this.deps.journal.append({
         type: "bot.process",
-        mode: this.deps.mode(),
         kind: "code",
         agent: spec.agent,
         name,
@@ -937,7 +934,7 @@ export class Supervisor {
     if (s.running?.pid === live.pid) delete s.running
     if (live.stopping) {
       r.lastExit = `stopped at ${hhmm(this.deps.now())}: ${live.stopping.words}`
-      await this.deps.journal.append({ type: "bot.process", mode: this.deps.mode(), kind: "code", agent: live.spec.agent, name, what: "stopped", why: live.stopping.why, words: live.stopping.words, pid: live.pid, exit: how })
+      await this.deps.journal.append({ type: "bot.process", kind: "code", agent: live.spec.agent, name, what: "stopped", why: live.stopping.why, words: live.stopping.words, pid: live.pid, exit: how })
       // Stopped and not started again by itself: its token ends, so a process it started outside its group can't
       // trade on. A restart, the core's stop and a move outside each replace or keep the token by their own rule.
       if (live.stopping.why === "down" || live.stopping.why === "stopped") await this.deps.endToken?.(name, "process_stopped")?.catch(() => {})
@@ -950,7 +947,7 @@ export class Supervisor {
       const words = `ended on its own at ${hhmm(this.deps.now())} (exit 0)`
       s.ended = { at: new Date(this.deps.now()).toISOString(), words, run: runKey(live.spec) }
       r.lastExit = words
-      await this.deps.journal.append({ type: "bot.process", mode: this.deps.mode(), kind: "code", agent: live.spec.agent, name, what: "ended", pid: live.pid, exit: how, words: "ended on its own (exit 0), so it isn't started again until you start it" })
+      await this.deps.journal.append({ type: "bot.process", kind: "code", agent: live.spec.agent, name, what: "ended", pid: live.pid, exit: how, words: "ended on its own (exit 0), so it isn't started again until you start it" })
       await this.deps.endToken?.(name, "process_ended")?.catch(() => {})
       await this.persist()
       this.deps.onChange()
@@ -968,7 +965,7 @@ export class Supervisor {
     if (n >= this.t.crashLimit) {
       this.savedOf(name).gaveUp = { at: new Date(this.deps.now()).toISOString(), crashes: n }
       r.restartAt = undefined
-      await this.deps.journal.append({ type: "bot.process", mode: this.deps.mode(), kind: "code", agent: spec.agent, name, what: "gave_up", crashes: n, ...(pid ? { pid } : {}), words: `${words}: ${plural(n, "crash", "crashes")} in ${secs(this.t.crashWindowMs)}, so it isn't started again until you start it` })
+      await this.deps.journal.append({ type: "bot.process", kind: "code", agent: spec.agent, name, what: "gave_up", crashes: n, ...(pid ? { pid } : {}), words: `${words}: ${plural(n, "crash", "crashes")} in ${secs(this.t.crashWindowMs)}, so it isn't started again until you start it` })
       await this.deps.endToken?.(name, "process_gave_up")?.catch(() => {})
       await this.persist()
       this.deps.onChange()
@@ -976,7 +973,7 @@ export class Supervisor {
     }
     const delay = this.t.backoffMs[Math.min(n - 1, this.t.backoffMs.length - 1)] ?? 60_000
     r.restartAt = this.deps.now() + delay
-    await this.deps.journal.append({ type: "bot.process", mode: this.deps.mode(), kind: "code", agent: spec.agent, name, what: "crashed", crashes: n, restartInMs: delay, ...(pid ? { pid } : {}), words: `${words}; it starts again in ${secs(delay)}` })
+    await this.deps.journal.append({ type: "bot.process", kind: "code", agent: spec.agent, name, what: "crashed", crashes: n, restartInMs: delay, ...(pid ? { pid } : {}), words: `${words}; it starts again in ${secs(delay)}` })
     r.restartTimer = setTimeout(() => {
       r.restartTimer = undefined
       r.restartAt = undefined
@@ -1025,7 +1022,7 @@ export class Supervisor {
       // unrelated group given the number since. Only a member carrying the bot's environment says which.
       ours = await carries()
       if (!ours) {
-        await this.deps.journal.append({ type: "bot.process", mode: this.deps.mode(), kind: "code", name, what: "warning", pid, words: `an earlier core left process group ${pid} recorded for it, and what runs there now can't be told to be its own, so it was left alone. Its token is replaced when it starts, so anything of its left running can't trade` })
+        await this.deps.journal.append({ type: "bot.process", kind: "code", name, what: "warning", pid, words: `an earlier core left process group ${pid} recorded for it, and what runs there now can't be told to be its own, so it was left alone. Its token is replaced when it starts, so anything of its left running can't trade` })
       }
     }
     if (!ours) return
@@ -1033,7 +1030,7 @@ export class Supervisor {
     const until = Date.now() + this.t.stopGraceMs
     while (groupAlive(pid) && Date.now() < until) await Bun.sleep(50)
     if (groupAlive(pid)) signalGroup(pid, "SIGKILL")
-    await this.deps.journal.append({ type: "bot.process", mode: this.deps.mode(), kind: "code", name, what: "stopped", why: "leftover", pid, words: "an earlier core didn't stop it, so it was ended before starting it again" })
+    await this.deps.journal.append({ type: "bot.process", kind: "code", name, what: "stopped", why: "leftover", pid, words: "an earlier core didn't stop it, so it was ended before starting it again" })
   }
 
   private async sample(): Promise<void> {
@@ -1055,7 +1052,7 @@ export class Supervisor {
       if (over.length && !r.warning) {
         r.warning = over.join("; ")
         live.log.note(`warning: ${r.warning}`)
-        await this.deps.journal.append({ type: "bot.process", mode: this.deps.mode(), kind: "code", agent: live.spec.agent, name, what: "warning", pid: live.pid, memoryMb: Math.round(mb), ...(cpuPct !== undefined ? { cpuPct: Math.round(cpuPct) } : {}), words: r.warning })
+        await this.deps.journal.append({ type: "bot.process", kind: "code", agent: live.spec.agent, name, what: "warning", pid: live.pid, memoryMb: Math.round(mb), ...(cpuPct !== undefined ? { cpuPct: Math.round(cpuPct) } : {}), words: r.warning })
       } else if (!over.length && r.warning) r.warning = undefined
     }
     if (changed) this.deps.onChange()

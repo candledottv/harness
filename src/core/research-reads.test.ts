@@ -222,7 +222,7 @@ describe("when it reads (each read at most once a minute for each token)", () =>
     let t = r.research.view().traders!
     expect(t.data).toBeNull()
     expect(t.cant).toBeUndefined()
-    expect(t.failed?.words).toBe("Hacc couldn't read it (Hacc: Provider endpoint has no approved research tariff)")
+    expect(t.failed?.words).toBe("Candle Intelligence couldn't read it (Provider endpoint has no approved research tariff)")
     unread = false
     r.tick(READ_MS)
     await r.research.step()
@@ -323,11 +323,11 @@ describe("when it reads (each read at most once a minute for each token)", () =>
 
 describe("what can't be read is said once, with no read", () => {
   test("Hacc off, or no key it takes: every Hacc part says why, and nothing is sent; Candle's check still shows", async () => {
-    const r = rig({ cant: "Hacc's data is off in this Candle Harness's config ([hacc] enabled = false)." })
+    const r = rig({ cant: "Candle Intelligence is off in this Candle Harness's config ([hacc] enabled = false)." })
     await r.run(2 * 60_000)
     expect(r.calls).toHaveLength(0)
     const v = r.research.view()
-    expect(v.traders).toEqual({ at: null, data: null, cant: "Hacc's data is off in this Candle Harness's config ([hacc] enabled = false)." })
+    expect(v.traders).toEqual({ at: null, data: null, cant: "Candle Intelligence is off in this Candle Harness's config ([hacc] enabled = false)." })
     expect(v.check!.hacc.cant).toContain("off")
     expect(v.check!.candle.data!.summary).toBe("flagged")
   })
@@ -340,7 +340,7 @@ describe("what can't be read is said once, with no read", () => {
       await r.run(2 * 60_000)
       expect(r.count("traders")).toBe(0)
       expect(r.count("signals")).toBe(2)
-      expect(r.research.view().traders).toEqual({ at: null, data: null, cant: "Top traders need Pro on Hacc." })
+      expect(r.research.view().traders).toEqual({ at: null, data: null, cant: "Top traders need Pro on Candle Intelligence." })
     } finally {
       ;(READ_PLAN as Record<HaccRead, HaccPlan>).traders = was
     }
@@ -352,7 +352,7 @@ describe("what can't be read is said once, with no read", () => {
     await r.run(5 * 60_000)
     // Asked once, then said with Hacc's words, with no "read again".
     expect(r.count("traders")).toBe(1)
-    expect(r.research.view().traders).toEqual({ at: null, data: null, cant: "Top traders need a higher plan on Hacc than this account's (Hacc: Stored intelligence requires Pro or Max)." })
+    expect(r.research.view().traders).toEqual({ at: null, data: null, cant: "Top traders need a higher plan on Candle Intelligence than this account's (Candle Intelligence: Stored intelligence requires Pro or Max)." })
     now.plan = "pro"
     r.setPlan("pro")
     await r.run(2_000)

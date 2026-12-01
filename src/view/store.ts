@@ -2,29 +2,15 @@
 // `status`, `cards`, `operations`, `agent`, `activity`, `portfolio`, `market`, `wallets`, `autonomy`, `away`, `engine` and `views`. A pure reducer, so the frame and its tests
 // see the same thing. The view's own clock stamps when each card first appeared, for the 300 ms rule: a card
 // can't be approved by an Enter pressed as it arrives.
-import type { SkillsTopic } from "../core/skill-folders"
-import type { OnboardingView } from "../setup/onboarding"
-import type { KeyUse, Pace, ReadKind } from "../core/key-budget"
-import type { WalletsShown } from "../core/wallets-shown"
-import type { WalletsTopic } from "../core/agent-wallets"
+import type { AutonomyTopic, KeyUse, LimitLine, Pace, PortfolioView, ReadKind, SkillsTopic, WalletsShown, WalletsTopic } from "../shared/wallets-view"
+import type { OnboardingView } from "../shared/onboarding"
 import { chainName, familyOfAddress, requestChain } from "../shared/chains"
-import type { TriggersTopic } from "../core/triggers"
-import type { BotsTopic } from "../core/bots"
-import type { AutonomyTopic } from "../core/autonomy"
-import type { AwayView } from "../core/away"
-import type { LimitLine } from "../core/limits"
-import type { CoreEventParams } from "../core/client"
-import type { KillReport } from "../core/kill"
-import type { PortfolioView } from "../core/portfolio-view"
-import type { FeedsView } from "../core/feeds"
-import type { ResearchView } from "../core/research-reads"
-import type { PnlView, PnlWindow } from "../core/pnl"
+import type { ActivityEntry, AwayView, BotsTopic, CoreEventParams, FeedsView, KillReport, ResearchView, TokenView, TriggersTopic } from "../shared/view-topics"
+import type { PnlView, PnlWindow } from "../shared/pnl"
 import type { PnlSeries } from "./panes/pnl"
 import type { BotLogHeld } from "./bots-view"
 import type { JournalHeld, JournalRowsHeld } from "./panes/journal"
-import type { TokenView } from "../core/token-watch"
-import type { ViewsTopic } from "../core/view-state"
-import type { ActivityEntry } from "../core/trade-log"
+import type { ViewsTopic } from "../shared/view-state"
 import type { EngineTopic } from "./panes/engines"
 import type { MemoryTopic } from "./panes/memory"
 import { type HaccTopic, heldSignals, type SignalsHeld } from "./panes/signals"
@@ -62,7 +48,6 @@ export interface StatusView {
   activeAgent: string
   /** No agent yet: the core is in setup, so nothing reads Candle or trades. */
   setup?: boolean
-  mode: "paper" | "live"
   paused: boolean
   typedTrades?: "card" | "instant"
   exposureUsd?: number | null
@@ -74,8 +59,6 @@ export interface StatusView {
   triggersOn?: number
   /** The bots that keep the core running: each that enters, or whose exits still sell. */
   botsOn?: number
-  /** Of them, how many trade live: a bot's mode is its own, apart from the Candle Harness's. */
-  botsLive?: number
   /** Keep-awake (macOS): the setting, whether this machine has it, and whether it's keeping the Mac awake now. */
   keepAwake?: { on: boolean; available: boolean; active: boolean; failed?: string }
   /** When the core started, for whether config.toml changed under it. */
@@ -109,8 +92,7 @@ export interface CardDisplayView {
     name: string
     words: string
     definition: string
-    mode: "paper" | "live"
-    runs: { kind: "paper" | "own" | "asks" | "unknown"; entries: string; exits: string; amber?: string }
+    runs: { kind: "own" | "asks" | "unknown"; entries: string; exits: string; amber?: string }
     worst: string
     /** The card's labelled lines, short: how its buys and sells run, its worst case, its backtest. */
     parts?: { buys: string; sells: string; worst: string; tested: string }
@@ -178,8 +160,6 @@ export interface CardDisplayView {
   limits?: string
   candleKeyLimit?: string
   why?: string
-  mode: "paper" | "live"
-  /** Said in place of the mode where it doesn't apply: a Hacc change is real in paper mode too. */
   modeNote?: string
   expiresAt: string
   supported?: boolean
@@ -189,8 +169,6 @@ export interface CardDisplayView {
   publishes?: string
   /** A launch's creator fee, staker share, mode, visibility or rules, set to other than Candle's defaults: amber. */
   launchTerms?: string
-  /** The card's mode isn't the Candle Harness's (a live bot's trade while it's on paper): amber. */
-  modeDiffers?: string
   /** Once expired it's asked for again, never re-quoted. */
   askAgain?: boolean
   /** A bridge's route between the account's two wallets, how it goes, and what it says on its way. */
@@ -211,8 +189,7 @@ export interface ViewCard {
   side?: "buy" | "sell" | "swap"
   params?: Record<string, unknown>
   display: CardDisplayView
-  /** `paper`: a live sell Candle answered by closing the key's paper position, the wallet holding none. */
-  operation?: { state: string; paper?: boolean; partial?: { leg1: string } }
+  operation?: { state: string; partial?: { leg1: string } }
   /** How it was approved: enter, click, instant, or view when an older view didn't say. */
   approvedHow?: string
   /** Ran without a card: what it was checked against, "without a card, inside the embedded wallet's limits ($1.00 of $1.50 a trade, …)". */
@@ -243,8 +220,6 @@ export interface ViewOperation {
   reason?: string
   /** A re-send of it is in flight: no second one is offered. */
   resending?: boolean
-  /** A live sell Candle answered by closing the key's paper position: nothing live was sold. */
-  paper?: boolean
   /** A swap whose first leg landed, with its hash, and whose second failed. */
   partial?: { leg1: string }
   /** Approved, and waiting for its Hood TEE wallet's last trade (one runs at a time there): nothing sent yet. */
@@ -347,7 +322,7 @@ export interface CoreView {
   /** Hacc's tape and the account's own rules' signals, while a layout on screen shows Signals. */
   signals?: SignalsHeld
   signalsMine?: SignalsHeld
-  /** P&L: each agent's book, the window's figure, fills, swaps and paper, while a P&L pane is on screen. */
+  /** P&L: each agent's book, the window's figure, fills and swaps, while a P&L pane is on screen. */
   pnl?: PnlView
   /** The chart's points, as the view last asked the core for them (`pnl.series`): the frame keeps them, not an event. */
   pnlSeries?: PnlSeries
@@ -508,7 +483,6 @@ export function applyEvent(view: CoreView, event: CoreEventParams, now: number):
       const portfolio = data as unknown as PortfolioView
       let known: Names = view
       for (const w of portfolio?.wallets ?? []) for (const t of w.tokens ?? []) known = learnToken(known, t.symbol, t.mint)
-      for (const book of Object.values(portfolio?.paper ?? {})) for (const p of book) known = learnToken(known, p.symbol, p.mint)
       return { ...view, portfolio, knownTokens: known.knownTokens, ...(known.tokenChains ? { tokenChains: known.tokenChains } : {}) }
     }
     case "market": {

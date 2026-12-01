@@ -40,7 +40,6 @@ export function testConfig(candle: string, overrides: Partial<Config> = {}): Con
       swing: { name: "swing", limits: { perTradeUsd: 10, perDayUsd: 50 } },
     },
     activeAgent: "momentum",
-    mode: "live",
     cards: { typedTrades: "card" },
     pricing: { source: "auto", quoteTool: "candle_quote" },
     trade: { spendAsset: "SOL" },
@@ -68,7 +67,7 @@ export async function testHome(prefix = "/tmp/chrn-h-"): Promise<{ home: string;
   writeFileSync(p.keyFile("swing"), `${SWING_KEY}\n`, { mode: 0o600 })
   writeFileSync(
     p.configFile,
-    `mode = "live"\n[candle]\ncliPath = "${candle}"\n[agents.momentum.limits]\nperTradeUsd = 10\nperDayUsd = 50\n[agents.swing.limits]\nperTradeUsd = 10\nperDayUsd = 50\n`,
+    `[candle]\ncliPath = "${candle}"\n[agents.momentum.limits]\nperTradeUsd = 10\nperDayUsd = 50\n[agents.swing.limits]\nperTradeUsd = 10\nperDayUsd = 50\n`,
   )
   return { home, p, candle }
 }

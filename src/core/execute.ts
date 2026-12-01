@@ -7,7 +7,7 @@ import { terminalText } from "../shared/terminal-text"
 import { refused } from "../shared/rpc"
 import type { ToolOutcome } from "./candle-mcp"
 import type { Card } from "./cards"
-import { pausedMessage, pausedStops, resultWasPaper } from "./classify"
+import { pausedMessage, pausedStops } from "./classify"
 import { rowFor } from "./cli-table"
 import { perpsJournalEntry } from "./perps-journal"
 import { type Fill, readFill, receivedOf, swapReceived } from "./fill"
@@ -41,70 +41,26 @@ import { requestsOf } from "./key-budget"
  * answer is dropped. It covers the CLI's card rows with a read-back too (a TEE stake, an LP
  * row), and never narrowing access or an owner step, which have none.
  */
-export const DEBUG_LOSE_NEXT_REPLY = "CANDLE_HARNESS_DEBUG_LOSE_NEXT_REPLY"
-export const losesNextReply = (env: Record<string, string | undefined>): boolean => env[DEBUG_LOSE_NEXT_REPLY] === "1"
-/** What the core, the doctor and the status bar say while it's on. */
-export const LOSE_NEXT_REPLY_NOTE = `${DEBUG_LOSE_NEXT_REPLY}=1: the answer to the next live trade, swap or CLI card row is dropped, once, to test reconciliation`
+import {
+  DEBUG_LOSE_NEXT_REPLY,
+  keyLimitFields,
+  LOSE_NEXT_REPLY_NOTE,
+  losesNextReply,
+  type OperationError,
+  presignRefusedFields,
+  refusalMessage,
+  routeWaitFields,
+} from "../shared/refusals"
 
-export interface OperationError {
-  code: string
-  message: string
-  retryable: boolean
-  stage?: string
-  /** KEY_LIMIT_REACHED: when the key's window resets (epoch ms), or null for a lifetime cap. */
-  resetsAt?: number | null
-  /** KEY_LIMIT_REACHED's `limit_unavailable`, or `presign_refused` when Candle's pre-sign guard refused the build. */
-  reason?: string
-  /** With `presign_refused`: the pre-sign check that fired (`simulation_failed`, `fee_amount_mismatch`, ...). */
-  refusal?: string
-  /** With `presign_refused`: Candle's redacted sentence for why the pre-sign check refused the build. */
-  detail?: string
-  /** With `presign_refused`: the named cause when Candle knows it (`slippage_exceeded`, `insufficient_lamports`). */
-  cause?: string
-  /** With `limit_unavailable`: when to ask again (epoch ms), about 30 s out. */
-  retryAfter?: number
-  /** SWAP_ROUTE_FAILING: how long Candle refuses the pair from this key. */
-  retryAfterSeconds?: number
-}
-
-/** Pre-sign build refusal fields (`reason: "presign_refused"`), wherever Candle or the CLI put them. */
-export function presignRefusedFields(raw: Record<string, unknown>): Pick<OperationError, "reason" | "refusal" | "detail" | "cause"> {
-  const details = typeof raw.details === "object" && raw.details !== null ? (raw.details as Record<string, unknown>) : {}
-  const pick = (name: string) => (name in raw ? raw[name] : details[name])
-  const reason = pick("reason")
-  const stage = pick("stage")
-  if (reason !== "presign_refused" && stage !== "presign_refused") return {}
-  const refusal = pick("refusal")
-  const detail = pick("detail")
-  const cause = pick("cause")
-  const cleanedDetail = typeof detail === "string" ? terminalText(detail, { maxLength: 500 }) : ""
-  return {
-    ...(reason === "presign_refused" ? { reason } : {}),
-    ...(typeof refusal === "string" && /^[a-z0-9_]{1,64}$/.test(refusal) ? { refusal } : {}),
-    ...(cleanedDetail.length > 0 ? { detail: cleanedDetail } : {}),
-    ...(typeof cause === "string" && /^[a-z0-9_]{1,64}$/.test(cause) ? { cause } : {}),
-  }
-}
-
-/** SWAP_ROUTE_FAILING's wait, wherever Candle or the CLI put it. */
-export function routeWaitFields(raw: Record<string, unknown>): Pick<OperationError, "retryAfterSeconds"> {
-  const details = typeof raw.details === "object" && raw.details !== null ? (raw.details as Record<string, unknown>) : {}
-  const seconds = "retry_after_seconds" in raw ? raw.retry_after_seconds : details.retry_after_seconds
-  return typeof seconds === "number" && Number.isFinite(seconds) && seconds > 0 ? { retryAfterSeconds: seconds } : {}
-}
-
-/** The fields a held key needs from Candle's error body, wherever Candle or the CLI put them. */
-export function keyLimitFields(raw: Record<string, unknown>): Pick<OperationError, "resetsAt" | "reason" | "retryAfter"> {
-  const details = typeof raw.details === "object" && raw.details !== null ? (raw.details as Record<string, unknown>) : {}
-  const pick = (name: string) => (name in raw ? raw[name] : details[name])
-  const resetsAt = pick("resetsAt")
-  const reason = pick("reason")
-  const retryAfter = pick("retryAfter")
-  return {
-    ...(typeof resetsAt === "number" || resetsAt === null ? { resetsAt: resetsAt as number | null } : {}),
-    ...(typeof reason === "string" && /^[a-z_]{1,40}$/.test(reason) ? { reason } : {}),
-    ...(typeof retryAfter === "number" ? { retryAfter } : {}),
-  }
+export {
+  DEBUG_LOSE_NEXT_REPLY,
+  keyLimitFields,
+  LOSE_NEXT_REPLY_NOTE,
+  losesNextReply,
+  type OperationError,
+  presignRefusedFields,
+  refusalMessage,
+  routeWaitFields,
 }
 
 export interface Operation {
@@ -113,7 +69,6 @@ export interface Operation {
   kind: Card["kind"]
   tool: string
   agent: string
-  mode: Card["mode"]
   params: Record<string, unknown>
   /** The chain it acts on, as its card had it. */
   chain?: ChainSlug
@@ -125,8 +80,6 @@ export interface Operation {
   cardExpiresAt: number
   result?: unknown
   error?: OperationError
-  /** Candle ran it as paper: a live sell of a mint the live wallet didn't hold. */
-  paper?: boolean
   /** A swap whose second leg failed: the first leg landed, with this hash. */
   partial?: { leg1: string }
   /** Why it's unknown: no answer, a restart, a stage that may have landed. */
@@ -196,7 +149,6 @@ export interface Mapped {
   state: OperationState
   result?: unknown
   error?: OperationError
-  paper?: boolean
   partial?: { leg1: string }
   reason?: string
 }
@@ -278,60 +230,7 @@ const REPLAYS = new Set(["candle_swap", "candle_stake", "candle_unstake", "candl
 const record = (value: unknown): Record<string, unknown> | undefined =>
   typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined
 
-/**
- * Plain messages for the refusals a trader meets, from docs.candle.tv/developers/agent-trading and docs.candle.tv/developers/agent-access.
- * `chain` is the operation's own, where a message names the chain's asset; none is Solana, as a stored row reads.
- */
-export function refusalMessage(code: string, error: Record<string, unknown>, chain?: ChainSlug): string | undefined {
-  switch (code) {
-    case "INSUFFICIENT_OWNER_BALANCE": {
-      // Candle's own text names the wallet's address at most; it never says that funding it fixes this.
-      const asset = maybeChain(chain)?.native.symbol ?? "SOL"
-      return `The wallet paying doesn't hold enough ${asset} for this trade and its fees. Nothing was sent. Send ${asset} to it (its address is in the Wallets pane, ⧉), or trade less.`
-    }
-    case "EMBEDDED_WALLET_NOT_PERMITTED":
-      return "This agent's key isn't allowed to trade from the account's embedded wallet. The owner allows it with candle keys update <prefix> --embedded-wallet allow."
-    case "DELEGATION_REVOKED":
-      return "Candle can no longer sign for the embedded wallet: its delegation was revoked. Nothing was sent. Reconnect the wallet in the Candle app."
-    case "PROFILE_PAUSED":
-      return "Candle has this agent paused. Nothing was sent. The owner resumes it."
-    case "RISK_LIMIT_REACHED":
-      // A loss limit or the circuit breaker (docs.candle.tv/developers/agent-trading, "RISK_LIMIT_REACHED"): no window clears it.
-      return "Candle stopped this agent's key (a loss limit or its circuit breaker), sells included, until the owner resumes it in Candle's Agent Console. Nothing was sent."
-    case "KEY_EXPIRED":
-      return "This agent's key has expired. Only a new key fixes that."
-    case "KEY_LIMIT_REACHED": {
-      // Not a spent cap: Candle couldn't value the trade or read the key's use, and asks again in about
-      // 30 s (docs.candle.tv/developers/agent-trading, "A main-payer trade holds txLimit as a hard cap").
-      if (keyLimitFields(error).reason === "limit_unavailable") return "Candle couldn't check this agent's key limit just now (its price or usage read was down). Nothing was sent. Try again in about 30 seconds."
-      // Candle's cap counts USD volume, buys, sells and swaps alike, and never refuses a token sell
-      // (docs.candle.tv/developers/agent-access, "Transaction limits"), so the refusal says so, rather than showing the Candle Harness's own
-      // buys-only figure, and gives the reset in UTC, named.
-      // The reset may be under `details` (the CLI route), or not given at all: only null is a lifetime cap.
-      const resetsAt = keyLimitFields(error).resetsAt
-      const at = typeof resetsAt === "number" ? new Date(resetsAt).toISOString() : undefined
-      const when = at ? ` It resets at ${at.slice(11, 16)} UTC on ${at.slice(0, 10)}.` : resetsAt === null ? " It has no window, so it doesn't reset." : ""
-      return `This agent's Candle key limit is used up: Candle counts buys, sells and swaps against it, so it can be reached before the Candle Harness's own day limit, which counts buys and swaps. Selling a token still works.${when} Nothing was sent.`
-    }
-    case "SPEND_LIMIT_EXCEEDED":
-      return "Over this key's per-trade spend cap on Candle. Nothing was sent; a smaller amount can go."
-    case "TIER_REQUIRED":
-      return "Buying a token Candle didn't launch needs Pro or Max. Nothing was sent."
-    case "RATE_LIMITED":
-      return "Candle is rate-limiting this key. Nothing was sent; try again in a moment."
-    case "SWAP_ROUTE_FAILING": {
-      // Candle's route breaker: five failed swaps in a row of one token and side, from this key.
-      const s = routeWaitFields(error).retryAfterSeconds
-      return `Candle is refusing this token on this side from this key for now: its last five swaps of it failed. Nothing was sent.${s ? ` It can be tried again in ${s < 120 ? `${Math.ceil(s)} s` : `${Math.ceil(s / 60)} minutes`}.` : ""} Other tokens aren't affected.`
-    }
-    case "TEST_ENVIRONMENT_FORBIDDEN":
-      return "A test key can't trade. Nothing was sent; use a live key."
-    case "IDEMPOTENCY_CONFLICT":
-      return "Candle already holds a different request under this id. Nothing new was sent."
-    default:
-      return undefined
-  }
-}
+
 
 /** A child's outcome for a card's tool call, as an operation state. */
 export function outcomeOf(kind: Card["kind"], outcome: ToolOutcome, chain?: ChainSlug): Mapped {
@@ -343,9 +242,8 @@ export function outcomeOf(kind: Card["kind"], outcome: ToolOutcome, chain?: Chai
 
   if (outcome.kind === "ok") {
     const status = typeof api?.status === "string" ? api.status.toLowerCase() : ""
-    const paper = kind === "trade" && resultWasPaper(outcome.result)
     if (status === "failed") return { state: "failed", result: outcome.result, error: errorOf("OPERATION_FAILED", record(api?.error) ?? {}, chain) }
-    return { state: PENDING.has(status) ? "pending" : "succeeded", result: outcome.result, ...(paper ? { paper } : {}) }
+    return { state: PENDING.has(status) ? "pending" : "succeeded", result: outcome.result }
   }
 
   const raw = record(api?.error) ?? {}
@@ -558,7 +456,6 @@ export class Operations {
       kind: card.kind,
       tool: card.tool,
       agent: card.agent,
-      mode: card.mode,
       params: card.params,
       ...(card.chain ? { chain: card.chain } : {}),
       state: "submitting",
@@ -574,7 +471,7 @@ export class Operations {
       op.waitingFor = behind.opId
       this.ops.set(op.opId, op)
       try {
-        await this.deps.journal.append({ type: "operation.waiting", mode: op.mode, ...this.writeAhead(op), behind: behind.opId })
+        await this.deps.journal.append({ type: "operation.waiting", ...this.writeAhead(op), behind: behind.opId })
       } catch (error) {
         this.ops.delete(op.opId)
         throw error
@@ -589,7 +486,6 @@ export class Operations {
   /** The operation's write-ahead fields, as `operation.submitting` and `operation.waiting` carry them for a restart to rebuild. */
   private writeAhead(op: Operation): Record<string, unknown> {
     return {
-      mode: op.mode,
       agent: op.agent,
       opId: op.opId,
       cardId: op.cardId,
@@ -697,7 +593,6 @@ export class Operations {
     try {
       await this.deps.journal.append({
         type: "operation.submitting",
-        mode: op.mode,
         agent: op.agent,
         opId: op.opId,
         cardId: op.cardId,
@@ -745,7 +640,6 @@ export class Operations {
       kind: card.kind,
       tool: card.tool,
       agent: card.agent,
-      mode: card.mode,
       params: card.params,
       ...chainField(card.chain),
       state: "submitting",
@@ -754,7 +648,7 @@ export class Operations {
       route: "pane",
     }
     this.ops.set(op.opId, op)
-    await this.deps.journal.append({ type: "operation.submitting", mode: op.mode, agent: op.agent, opId: op.opId, cardId: op.cardId, kind: op.kind, tool: op.tool, params: op.params, ...(op.chain ? { chain: op.chain } : {}), cardExpiresAt: op.cardExpiresAt, route: "pane", ticketId: detail.ticketId })
+    await this.deps.journal.append({ type: "operation.submitting", agent: op.agent, opId: op.opId, cardId: op.cardId, kind: op.kind, tool: op.tool, params: op.params, ...(op.chain ? { chain: op.chain } : {}), cardExpiresAt: op.cardExpiresAt, route: "pane", ticketId: detail.ticketId })
     await this.settle(op, { state: "pending", reason: "in the prompt pane" })
     return op
   }
@@ -777,7 +671,7 @@ export class Operations {
     if (action === "resend" && op.route === "pane") throw refused("NO_RESEND", "A step run in the prompt pane is never re-sent by the Candle Harness. Check what it changed, then ask for it again if it's needed.")
     if (op.state === "pending" && op.route === "pane") throw refused("PANE_OPEN", "This step's pane is still open: its outcome comes from the pane.")
     // A Hacc change is read back from Hacc's state, never sent again: a second rule would be a second rule.
-    if (action === "resend" && op.kind === "hacc") throw refused("NO_RESEND", "A Hacc change is read back from Hacc, never sent again. Abandon it, then ask for it again if it didn't happen.")
+    if (action === "resend" && op.kind === "hacc") throw refused("NO_RESEND", "A Candle Intelligence change is read back, never sent again. Abandon it, then ask for it again if it didn't happen.")
     // A second click, a second view or a typed `resend` while one is still out would send it again.
     if (this.resolving.has(op.opId)) throw refused("OPERATION_BUSY", "It's being re-sent: its answer settles it here.")
     // A re-send of a request that never reached Candle is its first send: the kill switch stops it, as it stops approving.
@@ -791,10 +685,10 @@ export class Operations {
     op.resending = true
     this.deps.onChange?.(op)
     try {
-      await this.deps.journal.append({ type: "operation.resend", mode: op.mode, agent: op.agent, opId: op.opId, by: viewClientId, params: op.params, ...(why ? { why } : {}) })
+      await this.deps.journal.append({ type: "operation.resend", agent: op.agent, opId: op.opId, by: viewClientId, params: op.params, ...(why ? { why } : {}) })
       // The kill switch pressed while the re-send was being written down: checked again, so nothing goes out.
       if (this.stoppedByPause(op)) {
-        await this.deps.journal.append({ type: "operation.resend_refused", mode: op.mode, agent: op.agent, opId: op.opId, code: "PAUSED" })
+        await this.deps.journal.append({ type: "operation.resend_refused", agent: op.agent, opId: op.opId, code: "PAUSED" })
         this.watch(op, 0)
         throw refused("PAUSED", `${pausedMessage(op).split(". ")[0]}. The kill switch went on as it was re-sent: resume to re-send it, or abandon it. Nothing was sent.`)
       }
@@ -802,7 +696,7 @@ export class Operations {
       delete op.resending
       if (mapped.state === "refused") {
         // A refusal of the re-send is an answer about the re-send, not about the write: read it again.
-        await this.deps.journal.append({ type: "operation.resend_refused", mode: op.mode, agent: op.agent, opId: op.opId, code: mapped.error?.code ?? "REFUSED" })
+        await this.deps.journal.append({ type: "operation.resend_refused", agent: op.agent, opId: op.opId, code: mapped.error?.code ?? "REFUSED" })
         this.deps.onChange?.(op)
         this.watch(op, 0)
         return op
@@ -832,7 +726,6 @@ export class Operations {
       kind: card.kind,
       tool: card.tool,
       agent: card.agent,
-      mode: card.mode,
       params: card.params,
       ...chainField(card.chain),
       state: "submitting",
@@ -843,7 +736,7 @@ export class Operations {
     }
     this.ops.set(op.opId, op)
     try {
-      await this.deps.journal.append({ type: "operation.submitting", mode: op.mode, agent: op.agent, opId: op.opId, cardId: op.cardId, kind: op.kind, tool: op.tool, params: op.params, ...(op.chain ? { chain: op.chain } : {}), cardExpiresAt: op.cardExpiresAt, ...(op.route === "cli" ? { route: op.route, wallet: op.wallet } : op.route ? { route: op.route } : {}), ...(op.side ? { side: op.side } : {}) })
+      await this.deps.journal.append({ type: "operation.submitting", agent: op.agent, opId: op.opId, cardId: op.cardId, kind: op.kind, tool: op.tool, params: op.params, ...(op.chain ? { chain: op.chain } : {}), cardExpiresAt: op.cardExpiresAt, ...(op.route === "cli" ? { route: op.route, wallet: op.wallet } : op.route ? { route: op.route } : {}), ...(op.side ? { side: op.side } : {}) })
     } catch (error) {
       // Nothing was sent, as in execute: the operation isn't left submitting for ever, and the approval sees the failure.
       this.ops.delete(op.opId)
@@ -887,7 +780,6 @@ export class Operations {
           tool: String(row.tool),
           // No agent: an owner step taken in setup, before the first agent existed.
           agent: typeof row.agent === "string" ? row.agent : "",
-          mode: row.mode,
           params: (row.params as Record<string, unknown>) ?? {},
           ...chainField(storedChain(row.chain, (row.params as Record<string, unknown> | undefined)?.mint)),
           state: "submitting",
@@ -941,7 +833,7 @@ export class Operations {
 
   private async sendMapped(op: Operation): Promise<Mapped> {
     if (op.kind === "hacc") {
-      if (!this.deps.hacc) return { state: "refused", error: { code: "METHOD_NOT_AVAILABLE", message: "Hacc's changes aren't in this build of the core.", retryable: false } }
+      if (!this.deps.hacc) return { state: "refused", error: { code: "METHOD_NOT_AVAILABLE", message: "Candle Intelligence changes aren't in this build of the core.", retryable: false } }
       return this.deps.hacc.run(op)
     }
     if (op.kind === "autonomy") {
@@ -1007,19 +899,17 @@ export class Operations {
     op.state = mapped.state
     if (mapped.result !== undefined) op.result = mapped.result
     if (mapped.error) op.error = mapped.error
-    if (mapped.paper) op.paper = true
     if (mapped.partial) op.partial = mapped.partial
     if (mapped.reason) op.reason = mapped.reason
     const fill = op.state === "succeeded" ? this.fillOf(op, mapped) : undefined
     // What it brought in, from Candle's answer, for its card's done line: never the card's own estimate again.
-    const received = op.state === "succeeded" && !mapped.paper ? (fill ? receivedOf(fill) : op.kind === "swap" ? swapReceived(mapped.result, op.params.to) : undefined) : undefined
+    const received = op.state === "succeeded" ? (fill ? receivedOf(fill) : op.kind === "swap" ? swapReceived(mapped.result, op.params.to) : undefined) : undefined
     if (received !== undefined && typeof mapped.result === "object" && mapped.result !== null && !Array.isArray(mapped.result) && (mapped.result as { received?: unknown }).received === undefined) {
       mapped.result = { ...(mapped.result as Record<string, unknown>), received }
       op.result = mapped.result
     }
     await this.deps.journal.append({
       type: `operation.${op.state}`,
-      mode: op.mode,
       agent: op.agent,
       opId: op.opId,
       cardId: op.cardId,
@@ -1027,7 +917,6 @@ export class Operations {
       // A perps card: coin, size, cloid, side, fill and fee in one place, from the argv it ran and the CLI's answer.
       ...(typeof op.params.row === "string" && op.params.row.startsWith("perps ") && Array.isArray(op.params.argv) ? { perps: perpsJournalEntry(op.params.row, op.params.argv as string[], mapped.result) } : {}),
       ...(mapped.error ? { error: mapped.error } : {}),
-      ...(mapped.paper ? { paper: true, note: "The live wallet had nothing to sell, so Candle closed the paper position instead." } : {}),
       ...(mapped.partial ? { partial: mapped.partial } : {}),
       ...(mapped.reason ? { reason: mapped.reason } : {}),
       ...(fill ? { fill } : {}),
@@ -1051,7 +940,7 @@ export class Operations {
     const argv = Array.isArray(op.params.argv) ? op.params.argv : undefined
     const fromArgv = argv && side ? argv[side === "buy" ? 2 : 1] : undefined
     const mint = typeof op.params.mint === "string" ? op.params.mint : typeof fromArgv === "string" ? fromArgv : undefined
-    const fill = readFill({ ...(side ? { side } : {}), ...(mint ? { mint } : {}), ...chainField(op.chain), ...(op.settles ? { fallbackAsset: op.settles } : {}), wallet: op.route === "cli" && op.wallet ? op.wallet : "embedded", result: mapped.result, ...(mapped.paper ? { paper: true } : {}) })
+    const fill = readFill({ ...(side ? { side } : {}), ...(mint ? { mint } : {}), ...chainField(op.chain), ...(op.settles ? { fallbackAsset: op.settles } : {}), wallet: op.route === "cli" && op.wallet ? op.wallet : "embedded", result: mapped.result })
     if (!fill) return undefined
     const usd = this.deps.assetUsd?.(fill.asset)
     return usd !== undefined && Number.isFinite(usd) && usd > 0 ? { ...fill, assetUsd: usd } : fill
@@ -1098,7 +987,6 @@ export class Operations {
     const read = await readJob(this.deps.pool.for(op.agent), op.opId, kind)
     await this.deps.journal.append({
       type: "operation.check",
-      mode: op.mode,
       agent: op.agent,
       opId: op.opId,
       found: read.found,
@@ -1120,7 +1008,7 @@ export class Operations {
   /** A Hacc card nobody saw end, read back from Hacc's state until it's clear. */
   private async readHaccOnce(op: Operation): Promise<void> {
     const read = await this.deps.hacc?.read(op).catch(() => undefined)
-    await this.deps.journal.append({ type: "operation.check", mode: op.mode, agent: op.agent, opId: op.opId, outcome: read ? read.state : "unclear" })
+    await this.deps.journal.append({ type: "operation.check", agent: op.agent, opId: op.opId, outcome: read ? read.state : "unclear" })
     if (read) return this.settle(op, read)
     this.scheduleNext(op, 5_000)
   }
@@ -1128,21 +1016,21 @@ export class Operations {
   /** A narrowing a restart cut off, read from the core's own setting: it took, or it didn't and nothing changed. */
   private async readAutonomyOnce(op: Operation): Promise<void> {
     const read = this.deps.autonomy?.read(op)
-    await this.deps.journal.append({ type: "operation.check", mode: op.mode, agent: op.agent, opId: op.opId, outcome: read ? read.state : "unclear" })
+    await this.deps.journal.append({ type: "operation.check", agent: op.agent, opId: op.opId, outcome: read ? read.state : "unclear" })
     if (read) await this.settle(op, read)
   }
 
   /** A trigger's card a restart cut off, read from triggers.toml and the core's state: saved as the card said, or not. */
   private async readTriggerOnce(op: Operation): Promise<void> {
     const read = this.deps.triggers?.read(op)
-    await this.deps.journal.append({ type: "operation.check", mode: op.mode, agent: op.agent, opId: op.opId, outcome: read ? read.state : "unclear" })
+    await this.deps.journal.append({ type: "operation.check", agent: op.agent, opId: op.opId, outcome: read ? read.state : "unclear" })
     if (read) await this.settle(op, read)
   }
 
   /** A bot's card a restart cut off, read from the core's state and the journal: saved or flattened as the card said, or not. */
   private async readBotOnce(op: Operation): Promise<void> {
     const read = this.deps.bots?.read(op)
-    await this.deps.journal.append({ type: "operation.check", mode: op.mode, agent: op.agent, opId: op.opId, outcome: read ? read.state : "unclear" })
+    await this.deps.journal.append({ type: "operation.check", agent: op.agent, opId: op.opId, outcome: read ? read.state : "unclear" })
     if (read) await this.settle(op, read)
   }
 
@@ -1163,7 +1051,6 @@ export class Operations {
     const read = await this.deps.cliTrades.read(op)
     await this.deps.journal.append({
       type: "operation.check",
-      mode: op.mode,
       agent: op.agent,
       opId: op.opId,
       route: "cli",
@@ -1190,7 +1077,7 @@ export class Operations {
    * It waits behind what holds the core's other sells, never past them; the person's own re-send doesn't.
    */
   private async resendLostExit(op: Operation): Promise<boolean> {
-    if (!op.botExit || op.autoResent || op.mode !== "live" || op.reason !== "core_restarted") return false
+    if (!op.botExit || op.autoResent || op.reason !== "core_restarted") return false
     if (this.stopped || this.resolving.has(op.opId)) return false
     // Held as the core's other sells are (failed sells in a row, one in flight, the pace): the next read tries again.
     if (this.deps.resendHold?.(op) !== undefined) return false
@@ -1223,7 +1110,7 @@ export class Operations {
     }
     const read = await this.deps.cliRead?.(op)
     if (!read) return
-    await this.deps.journal.append({ type: "operation.check", mode: op.mode, agent: op.agent, opId: op.opId, route: "cli", found: read.mapped.state !== "unknown", state: read.mapped.state, detail: read.detail })
+    await this.deps.journal.append({ type: "operation.check", agent: op.agent, opId: op.opId, route: "cli", found: read.mapped.state !== "unknown", state: read.mapped.state, detail: read.detail })
     const { state } = read.mapped
     if (state === "succeeded" || state === "failed" || state === "refused") {
       await this.settle(op, read.mapped)
@@ -1265,7 +1152,6 @@ export class Operations {
     const aboutReplay = mapped?.state === "refused" && !NOT_SENT_STAGES.has(mapped.error?.stage ?? "")
     await this.deps.journal.append({
       type: "operation.check",
-      mode: op.mode,
       agent: op.agent,
       opId: op.opId,
       replay: true,
@@ -1315,7 +1201,7 @@ export class Operations {
     if (this.deps.bridgeBudget && !this.deps.bridgeBudget(op.agent, bridgeReadRequests(op))) return this.nextBridgeRead(op, false)
     const now = await this.deps.bridgeLanding(op).catch(() => undefined)
     const rose = now !== undefined && landingRose(before, now, expected)
-    await this.deps.journal.append({ type: "operation.check", mode: op.mode, agent: op.agent, opId: op.opId, found: now !== undefined, ...(now !== undefined ? { landing: now.toString(), state: rose ? "arrived" : "on its way" } : { detail: "the landing wallet's balance couldn't be read" }) })
+    await this.deps.journal.append({ type: "operation.check", agent: op.agent, opId: op.opId, found: now !== undefined, ...(now !== undefined ? { landing: now.toString(), state: rose ? "arrived" : "on its way" } : { detail: "the landing wallet's balance couldn't be read" }) })
     if (now === undefined) return this.nextBridgeRead(op, false)
     if (rose) {
       const was = (record(prior.bridgeStatus) ?? {}) as Record<string, unknown>
@@ -1336,7 +1222,6 @@ export class Operations {
     const read = await this.deps.cliTrades.readBridge(op)
     await this.deps.journal.append({
       type: "operation.check",
-      mode: op.mode,
       agent: op.agent,
       opId: op.opId,
       route: "cli",

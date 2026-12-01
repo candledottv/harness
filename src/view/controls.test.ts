@@ -28,7 +28,7 @@ const CLICKS: Record<string, { n: number; why: string }> = {
   "panes/lines.tsx": { n: 1, why: "a click on a card's body only highlights it, and on a token row selects it for the token pane, as a list's row is selected; its acting segments are chips" },
   "panes/pane.tsx": { n: 1, why: "a click on a pane only focuses it; on its border it also starts a resize as it's dragged" },
   "panes/layout-menu.tsx": { n: 1, why: "the layout menu's rows, a menu in the control colour" },
-  "overlays.tsx": { n: 5, why: "an overlay closes on any click (it says so), and the agent, settings and Signals menus' rows" },
+  "overlays.tsx": { n: 6, why: "an overlay closes on any click (it says so), and the agent, settings, safety and Signals menus' rows" },
   "palette.tsx": { n: 1, why: "the palette's rows, a menu" },
   "panes/engines.tsx": { n: 1, why: "the model picker's rows, a menu, in the control colour" },
   "panes/approvals.tsx": { n: 1, why: "the approvals menu's wallet rows, a menu in the control colour; its settings and figures are chips" },

@@ -5,24 +5,22 @@
 // doesn't fit; any other key closes help and details. A trade's or swap's details list the other wallets its
 // agent can pay from, each a chip: a click proposes the same trade again from that wallet (no new keys).
 import type { LiveGap } from "./live-gaps"
-import { payableWallets, type WalletsTopic } from "../core/agent-wallets"
-import type { KillReport } from "../core/kill"
-import type { EngineId } from "../engine/engine"
+import { type AutonomyTopic, payableWallets, type PortfolioView, type WalletsShown, type WalletsTopic } from "../shared/wallets-view"
+import type { AwayView, BotsTopic, KillReport, TriggersTopic } from "../shared/view-topics"
+import type { EngineId, Preset } from "../shared/engines"
 import { Chip, chipText, usePointer } from "./chip"
-import { helpLines, type Overlay, SETTINGS } from "./keys"
+import { helpLines, type Overlay, SAFETY_MENU, SETTINGS } from "./keys"
 import { signalsMenuRows, type SignalsPick } from "./panes/signals"
 import { chainMenuRows } from "./chain-filter"
 import type { ChainSlug } from "../shared/chains"
 import { walletsMenuRows } from "./panes/wallets"
 import { EveryWalletOverlay } from "./panes/every-wallet"
-import type { PortfolioView } from "../core/portfolio-view"
-import type { WalletNameEntry } from "../core/wallet-names"
-import type { WalletGroup } from "../core/wallet-groups"
-import type { WalletsShown } from "../core/wallets-shown"
+import type { WalletNameEntry } from "../shared/wallet-names"
+import type { WalletGroup } from "../shared/wallet-groups"
 import { pnlWindowRows } from "./panes/pnl"
 import { type BotLogHeld, botLogLines } from "./bots-view"
 import { type JournalRowsHeld, journalRowsLines, journalRowsText } from "./panes/journal"
-import type { PnlWindow } from "../core/pnl"
+import type { PnlWindow } from "../shared/pnl"
 import { HELP_COLUMN } from "./keymap"
 import { Palette } from "./palette"
 import type { PaletteRow } from "./palette-rows"
@@ -31,18 +29,13 @@ import { type MemoryRow, MemoryOverlay, type MemoryTopic } from "./panes/memory"
 import { LayoutMenu } from "./panes/layout-menu"
 import type { LayoutInfo } from "./layout-menu"
 import type { PaneId } from "./layout"
-import type { Preset } from "../engine/preset"
 import type { ViewCard, ViewOperation } from "./store"
 import { terminalText } from "../shared/terminal-text"
-import type { AutonomyTopic } from "../core/autonomy"
 import type { AgentLimits, ApprovalsRow } from "./approvals"
 import { ApprovalsMenu } from "./panes/approvals"
 import { type KeepAwakeView, TriggersMenu } from "./panes/triggers"
 import { BotsMenu } from "./panes/bots"
-import type { BotsTopic } from "../core/bots"
 import type { BotConfirm } from "./bots-view"
-import type { TriggersTopic } from "../core/triggers"
-import type { AwayView } from "../core/away"
 import { AwayOverlay } from "./panes/away"
 import type { Act, RowPick } from "./panes/lines"
 import { exact, wrap } from "./format"
@@ -114,8 +107,7 @@ export function cardDetails(card: ViewCard, op?: ViewOperation): string[] {
     // A card that pays from no wallet of its own (a bot's, a trigger's) names the one it runs on, never "none".
     ...field("wallet", d.wallet && d.wallet !== "none" ? `${d.walletLabel ? `${d.walletLabel} ` : ""}${d.wallet}` : d.paysFrom?.replace(/^pays from /, "")),
     ...field("shared", d.sharedWith?.length ? `with ${d.sharedWith.join(", ")}${card.side === "sell" ? ": a sell takes from the whole holding, whoever bought it" : ""}` : undefined),
-    ...field("agent", `${card.agent} · ${d.mode}`),
-    ...field("mode", d.modeDiffers),
+    ...field("agent", `${card.agent}`),
     ...field("why", d.why),
     ...field("a card", d.cardBecause),
     // What a short pane's card may leave out: a new address, and what the prompt pane asks.
@@ -268,6 +260,7 @@ export interface OverlayProps {
   onPickAgent: (agent: string) => void
   /** The settings menu: a row clicked, and the column its chip starts at. */
   onPickSettings?: (index: number) => void
+  onPickSafety?: (index: number) => void
   settingsAt?: number
   /** Every tab and whether it's shown: the settings menu's ticks. */
   tabTicks?: readonly { name: string; shown: boolean }[]
@@ -429,7 +422,7 @@ export function Overlays(props: OverlayProps) {
   const o = props.overlay
   if (!o) return null
   if (o.kind === "help") {
-    return <Frame width={props.width} height={props.height} title="help" lines={helpLines()} hanging={HELP_COLUMN} footer="c every command · any other key closes" scroll={o.scroll ?? 0} onScroll={props.onScrollHelp} onClick={props.onClose} />
+    return <Frame width={props.width} height={props.height} title="help" lines={helpLines()} hanging={HELP_COLUMN} footer="c > candle commands · any other key closes" scroll={o.scroll ?? 0} onScroll={props.onScrollHelp} onClick={props.onClose} />
   }
   if (o.kind === "palette") {
     return <Palette rows={props.paletteRows ?? []} total={props.paletteTotal ?? 0} query={o.query} index={o.index} width={props.width} height={props.height} onPick={props.onPickPalette} onScroll={props.onScrollPalette} />
@@ -482,23 +475,6 @@ export function Overlays(props: OverlayProps) {
       />
     )
   }
-  if (o.kind === "confirmLive") {
-    // What a live trade would find missing right now, said and not enforced: y still switches.
-    const gaps = props.liveGaps ?? []
-    const fills = gaps.flatMap((g) => (g.fill ? [g.fill] : []))
-    return (
-      <Frame
-        width={props.width}
-        height={props.height}
-        title="switch to live?"
-        accent={C.good}
-        lines={["Live trades move real funds, through one-press cards, within your limits.", "Paper trades never do.", ...(gaps.length ? ["", "Not ready for a live trade yet:", ...gaps.map((g) => `· ${g.words}`)] : [])]}
-        {...(fills.length ? { chips: { label: "type it: ", chips: fills.map((f) => ({ name: f.label, onClick: () => props.onFillLine?.(f.line) })) } } : {})}
-        footer="y switches to live · any other key stays in paper"
-        onClick={() => {}}
-      />
-    )
-  }
   if (o.kind === "settings") {
     const w = Math.min(props.width - 4, 64)
     // Its own rows, then a tick for each tab, so the person clicks which tabs show.
@@ -526,6 +502,25 @@ export function Overlays(props: OverlayProps) {
           </box>
         ))}
         <text fg={C.dim}>{fit(`↑/↓ ⏎ or a click${ticks.length ? " · a tick stays open for another" : ""} · esc closes`, w - 2)}</text>
+      </box>
+    )
+  }
+  if (o.kind === "safety") {
+    const w = Math.min(props.width - 4, 72)
+    const labelW = Math.max(12, ...SAFETY_MENU.map((r) => r.label.length))
+    const h = Math.min(props.height - 2, SAFETY_MENU.length + 3)
+    return (
+      <box position="absolute" zIndex={OVERLAY_Z} left={Math.max(1, props.width - w - 1)} top={1} width={w} height={h} border borderStyle="rounded" borderColor={C.focus} backgroundColor={C.term} titleColor={C.head} title=" candle key & safety " flexDirection="column">
+        {SAFETY_MENU.map((row, i) => {
+          const label = row.label.padEnd(labelW)
+          return (
+            <box key={row.id} flexDirection="row" backgroundColor={i === o.index ? C.sel : C.term} onMouseDown={() => props.onPickSafety?.(i)} {...pointer}>
+              <text fg={row.id === "kill" ? C.bad : C.ctl}>{`${i === o.index ? "▸" : " "} ${label}`}</text>
+              <text fg={C.dim}>{fit(` ${row.words}`, Math.max(0, w - 5 - label.length))}</text>
+            </box>
+          )
+        })}
+        <text fg={C.dim}>{fit("↑/↓ ⏎ or a click · esc closes", w - 2)}</text>
       </box>
     )
   }

@@ -2,7 +2,7 @@
 // 100 columns the list takes the width, and → opens one trigger with a `‹ triggers` chip to come back. Keep-awake's
 // switch sits under the list on a Mac. On Free, the plan's words and `candle plan buy`. Its lines are
 // triggers-view.ts's, so a test reads what's drawn; the keys are keys.ts's.
-import type { TriggersTopic } from "../../core/triggers"
+import type { TriggersTopic } from "../../shared/view-topics"
 import { usePointer } from "../chip"
 import { C, fit, OVERLAY_Z } from "../theme"
 import { countWords, gateLines, listRow, pickedTrigger, TRIGGERS_LIST_W, TRIGGERS_WIDE, triggerDetail, triggersFound, triggersHint, type TriggersState } from "../triggers-view"

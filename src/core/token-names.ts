@@ -55,8 +55,6 @@ export class TokenNames {
       this.learn(str(display.mintLabel), str(display.mint))
     } else if (topic === "portfolio") {
       for (const w of list(data.wallets)) for (const t of list(isRecord(w) ? w.tokens : undefined)) if (isRecord(t)) this.learn(str(t.symbol), str(t.mint))
-      const paper = isRecord(data.paper) ? data.paper : {}
-      for (const book of Object.values(paper)) for (const p of list(book)) if (isRecord(p)) this.learn(str(p.symbol), str(p.mint))
     } else if (topic === "market") {
       if (isRecord(data.followed)) this.learn(str(data.followed.symbol), str(data.followed.mint))
       for (const row of list(isRecord(data.trending) ? data.trending.rows : undefined)) if (isRecord(row)) this.learn(str(row.symbol), str(row.mint))

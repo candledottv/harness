@@ -29,7 +29,7 @@ test("a built-in command's name can't be an alias, so buy always means buy", () 
     "config.toml line 4: alias \"buy\" is left out: buy is a command already, and an alias can't change what it does",
     "config.toml line 5: alias \"KILL\" is left out: kill is a command already, and an alias can't change what it does",
   ])
-  for (const word of ["buy", "sell", "swap", "kill", "paper", "live", "resume", "candle"]) expect(BUILT_INS).toContain(word)
+  for (const word of ["buy", "sell", "swap", "kill", "resume", "candle"]) expect(BUILT_INS).toContain(word)
 })
 
 test("an alias that calls itself, or loops through another, is left out with each it loops through", () => {

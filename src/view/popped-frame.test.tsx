@@ -19,9 +19,9 @@ class FakeSession implements Session {
   private listeners: ((e: CoreEventParams) => void)[] = []
   private seq = 0
   async request<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
-    // The view saying it was used is counted apart: it carries no change.
-    if (method === "view.active") {
-      this.used++
+    // The view saying it was used or reading initial workspace state is counted apart: it carries no change.
+    if (method === "view.active" || method === "workspace.get") {
+      if (method === "view.active") this.used++
       return {} as T
     }
     this.requests.push({ method, params })
@@ -41,7 +41,6 @@ class FakeSession implements Session {
 const status = (over: Partial<StatusView> = {}): StatusView => ({
   agents: [{ name: "momentum", candle: "ready", spentTodayUsd: 0, limits: { perTradeUsd: 10, perDayUsd: 50 } }],
   activeAgent: "momentum",
-  mode: "live",
   paused: false,
   exposureUsd: 0,
   pnl: null,
@@ -60,7 +59,7 @@ const card = (cardId: string): ViewCard => ({
   expiresAt: new Date(clock + 60_000).toISOString(),
   side: "buy",
   params: { mint: MOON, side: "buy", amount: "0.1" },
-  display: { title: "BUY 0.1 SOL → MOON", agent: "momentum", wallet: "WalletFake", mode: "live", expiresAt: new Date(clock + 60_000).toISOString(), mint: MOON, mintLabel: "MOON" },
+  display: { title: "BUY 0.1 SOL → MOON", agent: "momentum", wallet: "WalletFake", expiresAt: new Date(clock + 60_000).toISOString(), mint: MOON, mintLabel: "MOON" },
 })
 
 const views = (popped: PaneId[]) => ({ link: null, pins: [], popped })
@@ -104,6 +103,9 @@ async function main(outcome: PopOutcome = { kind: "split", where: "tmux" }) {
   await setup.renderOnce()
   await input(() => session.push("status", status()))
   await input(() => session.push("views", views([])))
+  await input(() => setup!.mockInput.pressArrow("up"))
+  await input(() => setup!.mockInput.pressKey("3"))
+  await input(() => setup!.mockInput.pressArrow("down"))
   return { session, asked }
 }
 

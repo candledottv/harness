@@ -5,7 +5,6 @@
 // the autonomy's narrowing card; it never widens anything, which only the person does. Described in the
 // tool, with one prompt line a turn only where a wallet trades inside limits.
 import { type AutonomyWallet, embeddedWords } from "./autonomy"
-import type { Mode } from "./classify"
 import { type KeyHold, type LimitLine, usd } from "./limits"
 
 export const LIMITS_TOOL_NAME = "harness_limits"
@@ -60,7 +59,6 @@ function walletSentence(w: AutonomyWallet): string {
 
 export interface LimitsInput {
   agent: string
-  mode: Mode
   /** The kill switch's pause. */
   paused: boolean
   /** The limit lines for the agent: its Candle Harness limits, its wallets' figures and Candle's caps. */
@@ -77,17 +75,15 @@ export interface LimitsInput {
 /** The answer to a harness_limits read. */
 export function limitsRead(i: LimitsInput): Record<string, unknown> {
   const withoutCard: string[] = []
-  if (i.mode === "paper") withoutCard.push("The Candle Harness is in paper mode: every trade runs at once on paper, with no card and no funds. What follows holds in live mode.")
   if (i.paused) withoutCard.push("The kill switch is on: buys and swaps don't run, with a card or without, until the person resumes. Sells still go.")
   if (i.hold) withoutCard.push(holdWords(i.hold, i.now))
   if (!i.walletsRead && i.wallets.length === 0) withoutCard.push("Your wallets aren't read yet, so until they are, every trade is a card.")
   for (const w of i.wallets) withoutCard.push(walletSentence(w))
   if (i.own) withoutCard.push(`Your own Candle Harness limit, ${usd(i.own.perTradeUsd)} a trade and ${usd(i.own.perDayUsd)} a day (${usd(i.own.usedUsd)} used), refuses anything over it, with a card or without.`)
-  withoutCard.push("Everything else you propose (launches, stakes, claims, posts, key and wallet changes, Hacc's rules) is always a card.")
+  withoutCard.push("Everything else you propose (launches, stakes, claims, posts, key and wallet changes, Candle Intelligence rules) is always a card.")
   return {
     success: true,
     agent: i.agent,
-    mode: i.mode,
     withoutCard,
     wallets: i.wallets.map((w) => ({
       wallet: w.name,
@@ -107,11 +103,11 @@ export function limitsRead(i: LimitsInput): Record<string, unknown> {
 }
 
 /**
- * The prompt's line ahead of each turn: only in live mode and only where a wallet
- * the agent pays from trades inside limits, since otherwise the prompt's "a trade is a card" already holds.
+ * The prompt's line ahead of each turn: only where a wallet the agent pays from trades
+ * inside limits, since otherwise the prompt's "a trade is a card" already holds.
  */
-export function autonomyNote(wallets: readonly AutonomyWallet[], agent: string, mode: Mode): string | undefined {
+export function autonomyNote(wallets: readonly AutonomyWallet[], agent: string): string | undefined {
   const own = wallets.filter((w) => !w.gone && w.agents.includes(agent))
-  if (mode !== "live" || !own.some((w) => w.setting === "inside")) return undefined
+  if (!own.some((w) => w.setting === "inside")) return undefined
   return `Without a card (the person's setting): ${own.map(walletSentence).join(" ")} When a trade runs without a card, the tool's answer says so in "approved" and carries the result: say it ran, and that it ran without a card. When one is a card all the same, its "why" names the figure it's over: say so in a few words. harness_limits reads the rest.`
 }

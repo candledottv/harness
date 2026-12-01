@@ -11,7 +11,7 @@ import { BASE_ASSETS } from "./assets"
 import type { ToolOutcome } from "./candle-mcp"
 import type { WalletSetting } from "./autonomy"
 import { type Card, CardBook, type CardBookDeps, CARDS_LIST_BYTES, CLOSED_CARDS_KEPT, hashCard, hideAsked, launchPublishes, launchTerms } from "./cards"
-import { classify, type Mode } from "./classify"
+import { classify } from "./classify"
 import { Journal } from "./journal"
 import { byWalletWithoutCard, DaySpend, KeyHolds, Limits } from "./limits"
 import { Markets } from "./markets"
@@ -104,7 +104,6 @@ async function setup(
   const executed: Card[] = []
   const candleCalls: { agent: string; tool: string; args: Record<string, unknown> }[] = []
   let release: (() => void) | undefined
-  let mode: Mode = "live"
   let paused = false
   // Each wallet's autonomy: every wallet asks unless a test sets it.
   const autonomy = new Map<string, WalletSetting>()
@@ -112,7 +111,6 @@ async function setup(
     journal,
     account: "acct_fake",
     now: () => now,
-    mode: () => mode,
     agents: () => [...statuses.keys()],
     keyPrefix: (agent) => `${agent.slice(0, 4)}Ab3d`, // the 8-character prefix `candle keys list` prints
     status: { get: (agent) => statuses.get(agent) },
@@ -197,7 +195,6 @@ async function setup(
     statuses,
     prices,
     tick: (ms: number) => (now += ms),
-    setMode: (m: Mode) => (mode = m),
     setPaused: (p: boolean) => (paused = p),
     setWallet: (wallet: string, setting: WalletSetting) => autonomy.set(wallet, setting),
     blockNetwork: () => (networkAllowed = false),
@@ -210,7 +207,7 @@ async function setup(
     propose: (args: Record<string, unknown>, extra: { tool?: string; client?: FaceClient; reason?: string } = {}) => {
       const tool = extra.tool ?? "candle_trade"
       const client = extra.client ?? HARNESS
-      const verdict = classify(tool, {}, "live")
+      const verdict = classify(tool, {})
       const { kind, idKey } = verdict.class === "card" ? verdict : { kind: "unknown" as const, idKey: "coreOpId" as const }
       return book.propose({ client, agent: client.agent, tool, args, params: args, kind, idKey, ...(extra.reason !== undefined ? { reason: extra.reason } : {}) })
     },
@@ -240,7 +237,7 @@ describe("sizing a buy in dollars (amountUsd)", () => {
     expect(card.display.title).toBe("BUY 0.033333333 SOL (≈$5.00) → MOON")
     expect(card.display.sizedFromUsd).toBe("$5.00 at SOL $150.00")
     expect(card.cardHash).toBe(
-      hashCard({ kind: "trade", tool: "candle_trade", params: card.params, opId: card.opId, account: "acct_fake", agent: "momentum", wallet: WALLET, mode: "live" }),
+      hashCard({ kind: "trade", tool: "candle_trade", params: card.params, opId: card.opId, account: "acct_fake", agent: "momentum", wallet: WALLET }),
     )
     expect(card.asked).toMatchObject({ amountUsd: "5" })
   })
@@ -287,7 +284,7 @@ describe("sizing a buy in dollars (amountUsd)", () => {
 
 describe("the compact card's parts", () => {
   const hashOf = (card: Card, tool = "candle_trade", kind: "trade" | "swap" = "trade") =>
-    hashCard({ kind, tool, params: card.params, opId: card.opId, account: "acct_fake", agent: "momentum", wallet: WALLET, mode: "live" })
+    hashCard({ kind, tool, params: card.params, opId: card.opId, account: "acct_fake", agent: "momentum", wallet: WALLET })
 
   test("a dollar buy leads with the dollars, and says what it gets and what it spends", async () => {
     const s = await setup()
@@ -348,12 +345,12 @@ describe("proposing", () => {
   test("a live buy becomes a card bound by hash, with an id the core minted, valued with Candle's fee", async () => {
     const s = await setup()
     const card = await s.propose({ ...buy("0.05"), clientTradeId: "agent-chose-this" }, { reason: "momentum\u001b[2J up" })
-    expect(card).toMatchObject({ kind: "trade", tool: "candle_trade", idKey: "clientTradeId", state: "awaiting_approval", agent: "momentum", wallet: WALLET, mode: "live" })
+    expect(card).toMatchObject({ kind: "trade", tool: "candle_trade", idKey: "clientTradeId", state: "awaiting_approval", agent: "momentum", wallet: WALLET })
     expect(card.opId).not.toBe("agent-chose-this")
     expect(card.opId).toMatch(/^[0-9a-f-]{36}$/)
     expect(card.params).toEqual({ mint: MOON, side: "buy", amount: "0.05", clientTradeId: card.opId })
     expect(card.cardHash).toBe(
-      hashCard({ kind: "trade", tool: "candle_trade", params: card.params, opId: card.opId, account: "acct_fake", agent: "momentum", wallet: WALLET, mode: "live" }),
+      hashCard({ kind: "trade", tool: "candle_trade", params: card.params, opId: card.opId, account: "acct_fake", agent: "momentum", wallet: WALLET }),
     )
     // 0.05 SOL at $150, plus Pro's 50 bps: $7.5375.
     expect(card.value.usd).toBeCloseTo(7.5375, 6)
@@ -368,10 +365,9 @@ describe("proposing", () => {
       limits: "Candle Harness limit: $7.54 of $10.00 per trade · $7.54 of $50.00 today",
       candleKeyLimit: "Candle key limit: $100.00 daily (UTC day)",
       why: "momentum[2J up",
-      mode: "live",
     })
     expect(card.expiresAt).toBe(new Date(T0 + 60_000).toISOString())
-    expect(s.journal.rows().at(-1)).toMatchObject({ type: "card.created", mode: "live", agent: "momentum", cardId: card.cardId, opId: card.opId })
+    expect(s.journal.rows().at(-1)).toMatchObject({ type: "card.created", agent: "momentum", cardId: card.cardId, opId: card.opId })
   })
 
   test("a Candle-launched token's buy spends its pair asset, and an amount in another asset is refused", async () => {
@@ -720,14 +716,6 @@ describe("approving", () => {
     expect(s.executed).toEqual([])
   })
 
-  test("a mode change between propose and approve is refused", async () => {
-    const s = await setup()
-    const card = await s.propose(buy())
-    s.setMode("paper")
-    expect((await refusal(s.book.approve(VIEW, card.cardId, card.cardHash))).code).toBe("CARD_CHANGED")
-    expect(s.executed).toEqual([])
-  })
-
   test("changing a card's agent breaks its hash", async () => {
     const s = await setup()
     const card = await s.propose(buy())
@@ -935,7 +923,7 @@ describe("Candle's MCP card tools", () => {
       expect(card.display.headline).toBe("LAUNCH FMOON")
       expect(card.display.publicNote).toContain("can't be taken back")
       expect(card.display.preview).toContain("raises 80 SOL to graduate")
-      expect(card.cardHash).toBe(hashCard({ kind: "launch", tool: "candle_launch_token", params: card.params, opId: card.opId, account: "acct_fake", agent: "momentum", wallet: WALLET, mode: "live" }))
+      expect(card.cardHash).toBe(hashCard({ kind: "launch", tool: "candle_launch_token", params: card.params, opId: card.opId, account: "acct_fake", agent: "momentum", wallet: WALLET }))
     })
 
     test("quote selection binds the seed's pair, value and chain before the preview or spend", async () => {
@@ -1145,7 +1133,7 @@ describe("Candle's MCP card tools", () => {
     })
   })
 
-  describe("paper and the kill switch", () => {
+  describe("the kill switch", () => {
     test("paused, launches, stakes, profile edits and new posts are refused when proposed, before anything is read", async () => {
       const cases: [string, Record<string, unknown>][] = [
         ["candle_launch_token", launch()],
@@ -1503,15 +1491,6 @@ describe("trades with no card", () => {
     // The embedded wallet asks, so the same trade from it is a card.
     expect((await run(s, buy("0.0061"))).ran).toBeUndefined()
   })
-
-  test("paper mode never reaches the rule: a card made in paper doesn't run alone", async () => {
-    const s = await setup()
-    s.setWallet(WALLET, INSIDE)
-    s.setMode("paper")
-    const card = await s.propose(small())
-    const out = await s.book.runWithoutCard(card, HARNESS)
-    expect(out.ran).toBeUndefined()
-  })
 })
 
 describe("an order the agent asks to hide", () => {
@@ -1847,16 +1826,6 @@ describe("what a card says in words", () => {
     expect(card.display.otherMint).toBe("another MOON is in a wallet or on an earlier card here (Moon…1111): this one is Moon…1111")
     expect(card.display.mint).toBe(MOON)
     expect((await s.propose(buy("0.01", PEPE))).display.otherMint).toBeUndefined()
-  })
-
-  test("a live bot's trade while the Candle Harness is on paper says real funds; with both live, nothing", async () => {
-    const s = await setup()
-    const bot: FaceClient = { clientId: "core", role: "core", agent: "momentum", bot: { name: "conf", act: "entry", mode: "live" } as never }
-    expect((await s.propose(buy(), { client: bot })).display.modeDiffers).toBeUndefined()
-    s.setMode("paper")
-    const card = await s.propose(buy("0.02"), { client: bot })
-    expect(card.mode).toBe("live")
-    expect(card.display.modeDiffers).toBe('real funds: the bot "conf" is live, though the Candle Harness is on paper')
   })
 })
 

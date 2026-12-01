@@ -275,9 +275,10 @@ describe("in the Candle Harness", () => {
 
   test("the read is a read; the exit moves funds, has no card here yet, and is refused by name, never offered", () => {
     expect(TOOL_CLASSES.candle_holder_exit).toEqual({ class: "read" })
-    for (const mode of ["live", "paper"] as const) expect(classify("candle_holder_exit", { curve: CURVE }, mode)).toEqual({ class: "read" })
-    for (const mode of ["live", "paper"] as const)
-      expect(classify("candle_claim_holder_exit", { curve: CURVE, action: "claim_recovery", dryRun: false }, mode)).toMatchObject({ class: "refused", code: "NOT_YET_SUPPORTED", listed: false })
+    expect(classify("candle_holder_exit", { curve: CURVE })).toEqual({ class: "read" })
+    expect(
+      classify("candle_claim_holder_exit", { curve: CURVE, action: "claim_recovery", dryRun: false }),
+    ).toMatchObject({ class: "refused", code: "NOT_YET_SUPPORTED", listed: false })
     expect(TOOL_CLASSES.candle_claim_holder_exit).toMatchObject({ class: "refused", reason: expect.stringContaining("candle_holder_exit") })
   })
 

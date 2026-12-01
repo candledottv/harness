@@ -9,7 +9,8 @@ import type { UiState } from "./keys"
 import { chordOf, type Here, hintsHere } from "./keymap"
 import { C, fit } from "./theme"
 
-const PLACEHOLDER = "type a command or ask the agent"
+const PLACEHOLDER = "type a command or ask Quant"
+const PLACEHOLDER_PERPS = "type a Hyperliquid command or ask Quant"
 /** The least of the placeholder the hints leave, so an empty line still says what it's for. */
 const PLACEHOLDER_KEEPS = 16
 export const PALETTE_CHIP = `${chordOf("palette")} palette`
@@ -28,7 +29,7 @@ export function hintParts(here: Here, room: number, chips: { palette: boolean; h
     .filter((h) => h.id !== "palette")
     .map((h) => ({ kind: "hint", id: h.id, chord: h.chord, words: h.words }))
   const all: Part[] = [...hints, ...(chips.palette ? [{ kind: "chip", id: "palette", label: PALETTE_CHIP } as Part] : []), ...(chips.help && here.empty ? [{ kind: "chip", id: "help", label: HELP_CHIP } as Part] : [])]
-  const rank = (p: Part) => ["search", "searchJournal", "approve", "send", "palette", "stop", "popOut", "help", "tabDigit"].indexOf(p.id)
+  const rank = (p: Part) => ["search", "searchJournal", "approve", "send", "palette", "stop", "popOut", "help", "market", "tabDigit"].indexOf(p.id)
   let left = room
   const kept = new Set<Part>()
   for (const p of [...all].sort((a, b) => rank(a) - rank(b))) {
@@ -47,9 +48,10 @@ export function InputLine(props: { left?: number; width: number; top: number; ui
   const start = Math.max(0, ui.cursor - room + 1)
   const shown = ui.input.slice(start, start + room)
   const at = ui.cursor - start
-  const typed = ui.input === "" ? Math.min(PLACEHOLDER.length, PLACEHOLDER_KEEPS) : shown.length + 1
+  const basePlaceholder = ui.market === "perps" ? PLACEHOLDER_PERPS : PLACEHOLDER
+  const typed = ui.input === "" ? Math.min(basePlaceholder.length, PLACEHOLDER_KEEPS) : shown.length + 1
   const parts = hintParts(props.here, room - typed - 1, { palette: !!props.onPalette, help: !!props.onHelp })
-  const placeholder = fit(PLACEHOLDER, room - parts.reduce((n, p) => n + partCells(p), 0) - 1)
+  const placeholder = fit(basePlaceholder, room - parts.reduce((n, p) => n + partCells(p), 0) - 1)
   return (
     <box position="absolute" left={props.left ?? 0} top={props.top} width={props.width} height={1} backgroundColor={C.bar} flexDirection="row">
       <text fg={C.hi}>{prompt}</text>

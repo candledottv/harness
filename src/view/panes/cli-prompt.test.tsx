@@ -70,7 +70,7 @@ class FakePane implements PaneProcess {
   }
 }
 
-const status: StatusView = { agents: [{ name: "momentum", candle: "ready" }], activeAgent: "momentum", mode: "live", paused: false }
+const status: StatusView = { agents: [{ name: "momentum", candle: "ready" }], activeAgent: "momentum", paused: false }
 let clock = 1_000_000
 const card = (cardId: string, headline = "LESS ACCESS · candle tee disable TeeF…1111"): ViewCard => ({
   cardId,
@@ -83,7 +83,7 @@ const card = (cardId: string, headline = "LESS ACCESS · candle tee disable TeeF
   route: "pane",
   expiresAt: new Date(clock + 600_000).toISOString(),
   params: {},
-  display: { title: headline, headline, agent: "momentum", wallet: "none", mode: "live", expiresAt: new Date(clock + 600_000).toISOString(), paneSteps: ["it asks for the vault passphrase at the CLI's own prompt"], paneNote: "Runs in a terminal pane the agent can't see." },
+  display: { title: headline, headline, agent: "momentum", wallet: "none", expiresAt: new Date(clock + 600_000).toISOString(), paneSteps: ["it asks for the vault passphrase at the CLI's own prompt"], paneNote: "Runs in a terminal pane the agent can't see." },
 })
 
 type Setup = Awaited<ReturnType<typeof testRender>>
@@ -239,6 +239,9 @@ test("once the launcher exits, the outcome line shows, and Enter closes the pane
 test("a step's next steps are chips on the pane's last line too: a click closes the pane and types the command", async () => {
   const session = new FakeSession((m) => (m === "cards.approve" ? opened("c1") : {}))
   await start(session, 140, 32)
+  await input(() => setup!.mockInput.pressArrow("up"))
+  await input(() => setup!.mockInput.typeText("3"))
+  await input(() => setup!.mockInput.pressArrow("down"))
   const pane = await approveAndOpen(session)
   const line = `candle tee sweep ${TEE}`
   session.push("operations", { opId: "op-c1", cardId: "c1", agent: "momentum", state: "succeeded", route: "pane", result: { pane: { outcome: "finished", words: "stopped for good.", next: [{ label: "sweep it home", line }] } } })
@@ -261,6 +264,9 @@ for (const [w, h] of [
   test(`next steps on the pane's last line are whole chips, as many as fit; one puts its line with the cursor where the amount goes, and ⧉ copies, at ${w}×${h}`, async () => {
     const session = new FakeSession((m) => (m === "cards.approve" ? opened("c1") : {}))
     await start(session, w, h)
+    await input(() => setup!.mockInput.pressArrow("up"))
+    await input(() => setup!.mockInput.typeText("3"))
+    await input(() => setup!.mockInput.pressArrow("down"))
     const pane = await approveAndOpen(session)
     const HOOD = "0x00000000000000000000000000000000000b0B01"
     const BRIDGE = "bridge  sol to eth from tee-one as momentum"

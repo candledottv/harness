@@ -65,7 +65,7 @@ test("the pin chip pins the token pane on its tab; pinned, it shows its own toke
   drawn = await drawScene("followed", 140, 40)
   expect(frame()).toContain("Token · JUPF · follows the agent")
   await click(" pin ", 2)
-  expect(requests("view.pin")).toEqual([{ at: "Trade", pane: "token" }])
+  expect(requests("view.pin")).toEqual([{ at: "Live", pane: "token" }])
   // The core pins it, and the link moves to another token: the pane stays on JUPF.
   const base = { followed: null, market: null, check: null, samples: [], history: [], historyRead: null, change1h: null, trending: null }
   await push("market", {
@@ -74,12 +74,12 @@ test("the pin chip pins the token pane on its tab; pinned, it shows its own toke
     market: { symbol: "FENNE", priceUsd: 0.00084, marketCap: 840_000, liquidityUsd: 90_000, at: CLOCK - 2_000 },
     pinned: [{ mint: MINT, chain: "solana", symbol: "JUPF", since: CLOCK - 60_000, market: { name: "Jupiter Fake", symbol: "JUPF", priceUsd: 0.4249, marketCap: 1_284_000_000, liquidityUsd: 18_400_000, at: CLOCK - 3_000 }, check: null, samples: [], history: [], historyRead: null, change1h: null }],
   })
-  await push("views", { link: { mint: FENNEL, chain: "solana", symbol: "FENNE", since: CLOCK, by: "you" }, pins: [{ at: "Trade", mint: MINT, chain: "solana", symbol: "JUPF" }] })
+  await push("views", { link: { mint: FENNEL, chain: "solana", symbol: "FENNE", since: CLOCK, by: "you" }, pins: [{ at: "Live", mint: MINT, chain: "solana", symbol: "JUPF" }] })
   expect(frame()).toContain("Token · JUPF · pinned")
   expect(frame()).toContain("Jupiter Fake")
   expect(frame()).toContain(" unpin ")
   await click(" unpin ", 2)
-  expect(requests("view.unpin")).toEqual([{ at: "Trade", pane: "token" }])
+  expect(requests("view.unpin")).toEqual([{ at: "Live", pane: "token" }])
   await push("views", { link: { mint: FENNEL, chain: "solana", symbol: "FENNE", since: CLOCK, by: "you" }, pins: [] })
   expect(frame()).toContain("Token · FENNE · you picked")
 })
@@ -93,17 +93,17 @@ test("another token pane: the layout menu offers only the next one, opens it pin
   expect(frame()).not.toContain("token:3")
   await click("token:2", 0)
   // It opens pinned on the token the first one shows, beside it.
-  expect(requests("view.pin")).toEqual([{ at: "Trade", pane: "token:2" }])
-  await push("views", { link: { mint: MINT, chain: "solana", symbol: "JUPF", since: CLOCK, by: "agent" }, pins: [{ at: "Trade", pane: "token:2", mint: MINT, chain: "solana", symbol: "JUPF" }], signals: [], popped: [] })
+  expect(requests("view.pin")).toEqual([{ at: "Live", pane: "token:2" }])
+  await push("views", { link: { mint: MINT, chain: "solana", symbol: "JUPF", since: CLOCK, by: "agent" }, pins: [{ at: "Live", pane: "token:2", mint: MINT, chain: "solana", symbol: "JUPF" }], signals: [], popped: [] })
   expect(frame().match(/Token · JUPF/g)?.length).toBe(2)
   // Its unpin chip names it: the first's pin chip is the first's.
   await click(" unpin ", 2)
-  expect(requests("view.unpin")).toEqual([{ at: "Trade", pane: "token:2" }])
+  expect(requests("view.unpin")).toEqual([{ at: "Live", pane: "token:2" }])
   await push("views", { link: { mint: MINT, chain: "solana", symbol: "JUPF", since: CLOCK, by: "agent" }, pins: [], signals: [], popped: [] })
   // Opened beside the focused pane (the agent), token:2 is the left of the two.
   await click(" pin ", 2)
-  expect(requests("view.pin").at(-1)).toEqual({ at: "Trade", pane: "token:2" })
-  await push("views", { link: { mint: MINT, chain: "solana", symbol: "JUPF", since: CLOCK, by: "agent" }, pins: [{ at: "Trade", pane: "token:2", mint: MINT, chain: "solana", symbol: "JUPF" }], signals: [], popped: [] })
+  expect(requests("view.pin").at(-1)).toEqual({ at: "Live", pane: "token:2" })
+  await push("views", { link: { mint: MINT, chain: "solana", symbol: "JUPF", since: CLOCK, by: "agent" }, pins: [{ at: "Live", pane: "token:2", mint: MINT, chain: "solana", symbol: "JUPF" }], signals: [], popped: [] })
   // Now token:3 is the one offered.
   await settle(() => drawn!.setup.mockMouse.click(find(SETTINGS_CHIP).x + 1, find(SETTINGS_CHIP).y))
   await click("this tab's panes")
@@ -120,6 +120,6 @@ test("another token pane: the layout menu offers only the next one, opens it pin
   await click("this tab's panes")
   expect(frame()).toContain("The focused pane, token:2")
   await click("close token:2")
-  expect(requests("view.unpin").at(-1)).toEqual({ at: "Trade", pane: "token:2" })
+  expect(requests("view.unpin").at(-1)).toEqual({ at: "Live", pane: "token:2" })
   expect(frame().match(/Token · JUPF/g)?.length).toBe(1)
 })

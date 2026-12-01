@@ -92,8 +92,8 @@ test("a sentence's full stop isn't part of the token (Buy $1 of ORE. was refused
 })
 
 test("the one-word commands", () => {
-  expect(parse("paper")).toEqual({ kind: "mode", mode: "paper" })
-  expect(parse("LIVE")).toEqual({ kind: "mode", mode: "live" })
+  expect(parse("paper")).toEqual({ kind: "agent", text: "paper" })
+  expect(parse("LIVE")).toEqual({ kind: "agent", text: "LIVE" })
   expect(parse("kill")).toEqual({ kind: "kill" })
   expect(parse("resume")).toEqual({ kind: "resume" })
   expect(parse("resend")).toEqual({ kind: "resolve", action: "resend" })
@@ -138,7 +138,7 @@ describe("from <wallet>", () => {
       boundTo: { [TEE]: "momentum", [OTHER]: "swing" },
     }
   }
-  const live = (over: Parameters<typeof topic>[0] = {}): CommandContext => ({ ...ctx, activeAgent: "momentum", mode: "live", wallets: topic(over) })
+  const live = (over: Parameters<typeof topic>[0] = {}): CommandContext => ({ ...ctx, activeAgent: "momentum", wallets: topic(over) })
   const at = (line: string, c: CommandContext = live()) => parseCommand(line, c)
 
   test("by label, address, id or embedded: the trade names the address the core hashes, or embedded", () => {
@@ -164,28 +164,17 @@ describe("from <wallet>", () => {
     expect(why("buy 0.1 sol MOON from tee-one", live({ teeA: { active: false } }))).toContain("stopped on Candle's side (inactive)")
     expect(why("buy 0.1 sol MOON from embedded", live({ embeddedWallet: "denied" }))).toContain("candle keys update momeAb3d --embedded-wallet allow")
     // Before the core has said what the agent can pay from.
-    expect(at("buy 0.1 sol MOON from tee-one", { ...ctx, activeAgent: "momentum", mode: "live" })).toEqual({ kind: "refused", message: "Not a trade yet: momentum's wallets haven't been read from Candle yet. Try again in a moment.", keepLine: true })
+    expect(at("buy 0.1 sol MOON from tee-one", { ...ctx, activeAgent: "momentum" })).toEqual({ kind: "refused", message: "Not a trade yet: momentum's wallets haven't been read from Candle yet. Try again in a moment.", keepLine: true })
   })
 
-  test("in paper mode a TEE wallet has no paper form; embedded is the paper book, read or not", () => {
-    const paper = (over: Parameters<typeof topic>[0] = {}): CommandContext => ({ ...live(over), mode: "paper" })
-    expect(at("buy 0.1 sol MOON from tee-one", paper())).toEqual({
-      kind: "refused",
-      message: 'Not a trade yet: tee-one is a TEE wallet, and TEE wallets have no paper form. Switch to live to pay from it, or leave out "from tee-one".',
-      keepLine: true,
-    })
-    expect(at("buy 0.1 sol MOON from tee-one", paper({ tier: "free" }))).toMatchObject({ message: expect.stringContaining("no paper form") })
-    expect(at("buy 0.1 sol MOON from ghost", paper())).toMatchObject({ message: expect.stringContaining("momentum can't pay from ghost") })
-    expect(at("buy 0.1 sol MOON from embedded", { ...ctx, mode: "paper" })).toMatchObject({ kind: "trade", args: { wallet: "embedded" } })
-  })
-
-  test("in paper mode either embedded address is the embedded wallet, whichever chain the token is on", () => {
+  test("embedded address pays only on its own chain family once wallets are read", () => {
     const evm = "0x" + "a1".repeat(20)
     const hoodMint = "0x" + "b2".repeat(20)
     const t = topic()
-    const paper: CommandContext = { ...ctx, activeAgent: "momentum", mode: "paper", wallets: { ...t, agents: { ...t.agents, momentum: { ...t.agents.momentum!, evm } } } }
-    expect(at(`buy $25 ${hoodMint} from ${EMBEDDED}`, paper)).toMatchObject({ kind: "trade", args: { wallet: "embedded" } })
-    expect(at(`buy 0.1 sol MOON from ${evm}`, paper)).toMatchObject({ kind: "trade", args: { wallet: "embedded" } })
+    const withEvm: CommandContext = { ...ctx, activeAgent: "momentum", wallets: { ...t, agents: { ...t.agents, momentum: { ...t.agents.momentum!, evm } } } }
+    expect(at(`buy $25 ${hoodMint} from ${evm}`, withEvm)).toMatchObject({ kind: "trade", args: { wallet: "embedded" } })
+    expect(at(`buy $25 ${hoodMint} from ${EMBEDDED}`, withEvm)).toMatchObject({ kind: "refused", message: expect.stringContaining("Solana wallet") })
+    expect(at(`buy 0.1 sol MOON from ${evm}`, withEvm)).toMatchObject({ kind: "refused", message: expect.stringContaining("wallet, and this trade is on Solana") })
   })
 
   test("a swap on Hood from a Hood TEE wallet pays from it, both ways; a Solana swap can't name it", () => {
@@ -253,7 +242,7 @@ test("a refused part refuses the whole line with its number and why, and keeps i
   expect(parseCommand("buy $1 of MOON; buy $1 of WOOF", c)).toEqual({ kind: "refused", keepLine: true, message: expect.stringMatching(/^Part 2 of 2: Not a trade yet: WOOF isn't a token this session has shown.* Nothing was sent\.$/) })
   expect(parseCommand("buy $1 of MOON; then tell me how it went", c)).toMatchObject({ kind: "refused", keepLine: true, message: expect.stringContaining("Part 2 of 2 isn't a command (\"then tell me how it went\")") })
   expect(parseCommand("buy $1 of MOON; kill", c)).toMatchObject({ kind: "refused", message: 'Part 2 of 2: "kill" runs on its own, not in a chain. Nothing was sent.' })
-  expect(parseCommand("paper; buy $1 of MOON", c)).toMatchObject({ kind: "refused", message: expect.stringContaining("Part 1 of 2") })
+  expect(parseCommand("kill; buy $1 of MOON", c)).toMatchObject({ kind: "refused", message: expect.stringContaining("Part 1 of 2") })
   expect(parseCommand("buy $1 of WOOF; sell 50% MOON", c)).toMatchObject({ kind: "refused", message: expect.stringContaining("Part 1 of 2: Not a trade yet: WOOF") })
 })
 

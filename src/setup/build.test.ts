@@ -68,7 +68,7 @@ test("test runs the bot's command in its folder with its test token, never the p
   expect(Object.keys(ran!.env).filter((k) => k.startsWith("BUN_"))).toEqual([])
   expect(ran!.env.PATH).toBe("/usr/bin")
   expect(h.asked.filter((a) => "method" in a).at(-1)).toEqual({ method: "build.testEnd", params: { name: "test:bot" } })
-  expect(h.err.join("")).toContain("on paper only")
+  expect(h.err.join("")).toContain("no orders executed")
 })
 
 test("a folder with no bot.ts needs its command after --; bad numbers are refused before the core is asked", async () => {
@@ -82,10 +82,10 @@ test("a folder with no bot.ts needs its command after --; bad numbers are refuse
 
 test("propose sends the card's settings as given, relative folders made absolute; the person's press is what makes it", async () => {
   const h = harness({ "bots.proposeCode": { cardId: "c1", said: '"momentum" waits on a card in the person\'s main window. Nothing runs before they press it.' } })
-  expect(await buildCommand(["propose", "momentum", "--folder", "momentum", "--mode", "live", "--wallet", "embedded", "--per-trade", "2", "--per-day", "10", "--max-open", "3", "--", "bun", "run", "bot.ts"], h.io, h.deps)).toBe(0)
+  expect(await buildCommand(["propose", "momentum", "--folder", "momentum", "--wallet", "embedded", "--per-trade", "2", "--per-day", "10", "--max-open", "3", "--", "bun", "run", "bot.ts"], h.io, h.deps)).toBe(0)
   expect(h.asked.filter((a) => "method" in a)[0]).toEqual({
     method: "bots.proposeCode",
-    params: { name: "momentum", folder: "/opt/person/candle-bots/momentum", command: ["bun", "run", "bot.ts"], mode: "live", wallet: "embedded", perTradeUsd: 2, perDayUsd: 10, maxOpen: 3 },
+    params: { name: "momentum", folder: "/opt/person/candle-bots/momentum", command: ["bun", "run", "bot.ts"], wallet: "embedded", perTradeUsd: 2, perDayUsd: 10, maxOpen: 3 },
   })
   expect(h.out.join("")).toContain("waits on a card")
 })

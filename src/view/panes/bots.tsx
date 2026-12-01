@@ -2,7 +2,7 @@
 // Triggers overlay. Below 100 columns the list takes the width, and → opens one bot with a `‹ bots` chip to come
 // back. On Free, the plan's words and `candle plan buy`. Its lines are bots-view.ts's, so a test reads what's
 // drawn; the keys are keys.ts's. The Bots tab draws the same lines in two panes.
-import type { BotsTopic } from "../../core/bots"
+import type { BotsTopic } from "../../shared/view-topics"
 import { type BotConfirm, botDetailLines, botListLines, botNameWidth, BOTS_LIST_W, BOTS_WIDE, botsCountWords, botsHint, type BotsState, emptyBotLines, everyBot, pickedBot } from "../bots-view"
 import { C, fit, OVERLAY_Z } from "../theme"
 import { type Act, chip, type Line, Lines, line } from "./lines"

@@ -31,7 +31,6 @@ const card = (over: Partial<ViewCard> = {}, display: Partial<ViewCard["display"]
     walletLabel: "embedded",
     agent: "momentum",
     wallet: "WalletFake111111111111111111111111111111111",
-    mode: "live",
     expiresAt: new Date(NOW + 42_000).toISOString(),
     mint: MOON,
     mintLabel: "MOON",
@@ -56,7 +55,7 @@ test("an open card is its decision in three lines, then the actions as chips", (
   expect(lines[0]!.length).toBe(80)
   expect(lines.slice(1)).toEqual([
     // The token's short address ends the who line: the name alone could be a copy's.
-    "▌ momentum · pays from embedded · live · Moon…1111",
+    "▌ momentum · pays from embedded · Moon…1111",
     "▌ why  6 smart wallets bought in 10 min",
     "▌  ⏎ approve    ctrl-n reject    ctrl-o details ",
   ])
@@ -73,7 +72,7 @@ test("a trade's short address is never cut from its who line, however narrow; th
   expect(texts(card({}, { trigger: "dip", fired: "MOON was $0.39" }), { width: 44 }).find((l) => l.startsWith("▌ momentum"))).toMatch(/Moon…1111 · ⚡ dip$/)
   expect(cardDetails(card())).toContain(`mint      ${MOON}`)
   const swap = card({ kind: "swap", tool: "candle_swap", side: "swap" }, { headline: "SWAP 1 SOL → USDC", mint: undefined })
-  expect(texts(swap)[1]).toBe("▌ momentum · pays from embedded · live")
+  expect(texts(swap)[1]).toBe("▌ momentum · pays from embedded")
   expect(cardDetails(swap).some((l) => l.startsWith("mint"))).toBe(false)
 })
 
@@ -89,14 +88,6 @@ test("a name read here for another token is said in amber on the card, and on th
   expect(ran.find((l) => textOf(l).includes(words))!.segs[0]!.fg).toBe(C.look)
   // A card the person pressed showed the address already: its folded line stays as it was.
   expect(textOf(cardLines(card({ state: "approved", approvedHow: "enter", operation: { state: "succeeded" } }), { now: NOW, focused: false, width: 100 })[0]!)).not.toContain("Moon…1111")
-})
-
-test("real funds under a paper screen are said in amber; a card in the Candle Harness's own mode says nothing more", () => {
-  const words = 'real funds: the bot "conf" is live, though the Candle Harness is on paper'
-  const lines = cardLines(card({}, { bot: "conf", modeDiffers: words }), { now: NOW, focused: false, width: 80 })
-  expect(lines.find((l) => textOf(l).includes(words))!.segs.at(-1)!.fg).toBe(C.look)
-  expect(texts(card({}, { bot: "conf" })).some((l) => l.includes("real funds"))).toBe(false)
-  expect(cardDetails(card({}, { modeDiffers: words }))).toContain(`mode      ${words}`)
 })
 
 test("a hidden order says so in amber, whole, and in its details; a public one says nothing", () => {
@@ -149,11 +140,6 @@ test("a swap whose first leg went and second failed reads as part done, with the
   expect(lines[0]!.segs.some((seg) => seg.fg === C.look)).toBe(true)
 })
 
-test("a Hacc card in paper mode says it's real on Hacc in place of the mode", () => {
-  const lines = texts(card({ kind: "hacc", tool: "hacc_follows", side: undefined }, { headline: "Add rule 'big' (large_move, $5,000)", walletLabel: undefined, gets: undefined, spend: undefined, valueUsd: undefined, mode: "paper", modeNote: "real on Hacc, even in paper mode" }))
-  expect(lines[1]).toBe("▌ momentum · real on Hacc, even in paper mode")
-})
-
 test("the open card's colours: headline bright, figures and who dim, expiry and edge amber, approve the solid chip", () => {
   const [first, second, , actions] = cardLines(card(), { now: NOW, focused: false, width: 80 })
   expect(first!.segs[0]).toEqual({ text: "▌ ", fg: C.look })
@@ -184,7 +170,7 @@ test("a buy sized in an asset shows its dollar value; a sell shows what it sells
   expect(texts(card({}, { headline: "BUY 0.1 SOL of MOON", spend: undefined, valueUsd: 15.08 }))[0]).toContain("≈39.68 MOON · ≈$15.08")
   const sell = texts(card({ side: "sell" }, { headline: "SELL 50% of MOON", spend: undefined, sells: { amount: 0.00294429955, asset: "MOON" }, gets: { amount: 0.004991, asset: "SOL" }, valueUsd: 0.5, sharedWith: ["swing"] }))
   expect(sell[0]).toContain("SELL 50% of MOON   ≈0.00294 MOON → ≈0.00499 SOL · ≈$0.50")
-  expect(sell[1]).toBe("▌ momentum · pays from embedded · live · shared with swing · Moon…1111")
+  expect(sell[1]).toBe("▌ momentum · pays from embedded · shared with swing · Moon…1111")
 })
 
 test("token risks show in red; a card the Candle Harness can't run offers only reject and details", () => {
@@ -224,10 +210,6 @@ test("ended cards fold to one line that says what happened", () => {
     "    ≈39.68 MOON · approved at once (typed cards run instantly)",
   ])
   expect(texts(card({ state: "rejected" }))).toEqual(["  ✕ BUY $25.00 of MOON  rejected, never ran"])
-  // A live sell Candle closed as the key's paper position: nothing live sold, never "filled".
-  const paper = texts(card({ state: "approved", approvedHow: "enter", operation: { state: "succeeded", paper: true } })).join(" ")
-  expect(paper).toContain("not sold live")
-  expect(paper).not.toContain("filled")
   expect(texts(card({ state: "withdrawn" }))).toEqual(["  ✕ BUY $25.00 of MOON  withdrawn, never ran"])
   expect(texts(card({ state: "withdrawn", replacedBy: "card_new" }))).toEqual(["  ✕ BUY $25.00 of MOON  replaced by a new card, never ran"])
   expect(texts(card({ state: "expired" }))[0]).toContain("expired, never ran")
@@ -316,9 +298,9 @@ describe("TEE wallets' and the CLI's cards", () => {
     )
 
   test("a TEE wallet's card says which wallet pays, by label and short address, on its second line", () => {
-    expect(texts(teeCard())[1]).toBe("▌ momentum · pays from tee-one (TEE · TeeF…1111) · live · Moon…1111")
+    expect(texts(teeCard())[1]).toBe("▌ momentum · pays from tee-one (TEE · TeeF…1111) · Moon…1111")
     // The embedded wallet's card is as it was.
-    expect(texts(card())[1]).toBe("▌ momentum · pays from embedded · live · Moon…1111")
+    expect(texts(card())[1]).toBe("▌ momentum · pays from embedded · Moon…1111")
     // Narrow, it's cut, never run off the pane.
     for (const l of texts(teeCard(), { width: 40 })) expect(l.length).toBeLessThanOrEqual(40)
   })
@@ -337,7 +319,7 @@ describe("TEE wallets' and the CLI's cards", () => {
     )
     const s = texts(stake)
     expect(s[0]).toMatch(/^▌ STAKE 10 CNDL   ≈\$4\.20 +42s$/)
-    expect(s[1]).toBe("▌ momentum · pays from tee-one (TEE · TeeF…1111) · live")
+    expect(s[1]).toBe("▌ momentum · pays from tee-one (TEE · TeeF…1111)")
     expect(s).toContain("▌ unstaking later waits out the pool's cooldown")
     expect(s.at(-1)).toContain("⏎ approve")
     const upload = card(
@@ -346,7 +328,7 @@ describe("TEE wallets' and the CLI's cards", () => {
     )
     const u = texts(upload)
     expect(u[0]).toMatch(/^▌ UPLOAD image logo\.png +42s$/)
-    expect(u[1]).toBe("▌ momentum · live")
+    expect(u[1]).toBe("▌ momentum")
     expect(u).toContain("▌ public and permanent: an uploaded image can't be taken down")
     const lp = teeCard({ kind: "lp", tool: "candle_cli", side: "buy" }, { title: "LP ADD 1 SOL · pool Pool…1111 · tee-one", headline: "LP ADD 1 SOL", gets: undefined, spend: undefined, valueUsd: 150 })
     expect(texts(lp)[0]).toMatch(/^▌ LP ADD 1 SOL   ≈\$150\.00 +42s$/)
@@ -562,7 +544,7 @@ test("a trigger's card: the exact line it saves, whole, the trigger in words and
   const lines = texts(trigger)
   expect(lines[0]).toMatch(/^▌ NEW TRIGGER "stop" +42s$/)
   expect(lines.slice(1)).toEqual([
-    "▌ momentum · pays from embedded · live",
+    "▌ momentum · pays from embedded",
     "▌ why  your stop",
     `▌ when ${MOON} < $0.40 sell 50% of`,
     `▌ ${MOON}`,
@@ -581,7 +563,7 @@ test("a trigger's card: the exact line it saves, whole, the trigger in words and
 test("a bot's buy names its bot on the who line, kept where a short pane drops why; expired, it's skipped, with no re-quote", () => {
   const bot = card({}, { bot: "conf", why: 'the bot "conf" entered on a signal' })
   const open = texts(bot, { maxRows: 1 })
-  expect(open[1]).toContain("momentum · pays from embedded · live · Moon…1111 · bot conf")
+  expect(open[1]).toContain("momentum · pays from embedded · Moon…1111 · bot conf")
   expect(open.join("\n")).not.toContain("why")
   const expired = texts({ ...bot, state: "expired" })
   expect(expired.join("\n")).toContain('expired, skipped by the bot "conf"')
@@ -604,16 +586,15 @@ describe("a rules bot's card", () => {
     name: "conf",
     words: "Buys $2 when several tracked wallets buy the same token, between $50K and $2M market cap. Sells at +40%, at -25%, or after 2 hours. At most 3 at once.",
     definition: "{}",
-    mode: "paper",
-    runs: { kind: "paper", entries: "On paper: buys paper trades with no card.", exits: "Sells paper trades, on their own." },
+    runs: { kind: "asks", entries: "Its buys ask you each time.", exits: "Its exits sell without a card on any wallet: you approve them now, with the bot.", amber: "its buys ask you each time" },
     worst: "At worst 3 open at $2.00.",
-    parts: { buys: "paper trades with no card: nothing real is bought", sells: "paper trades, on their own", worst: "3 open at $2.00: $6.00 at risk, plus Candle's fee", tested: "fail · 61 trades · −$12.31" },
+    parts: { buys: "each a card for you within 60 s; one you miss is skipped", sells: "on their own, on any wallet: you approve them now", worst: "3 open at $2.00: $6.00 at risk, plus Candle's fee", tested: "fail · 61 trades · −$12.31" },
     backtest: "Hacc's replay 238: fail.",
     differs: "Hacc's backtest buys at its first price after the signal. A live run buys within seconds.",
     ...over,
   })
   const bot = (b: NonNullable<ViewCard["display"]["botCard"]>, display: Partial<ViewCard["display"]> = {}) =>
-    card({ kind: "bot", tool: "harness_bots", side: undefined, params: { action: "save" } }, { headline: undefined, title: `NEW BOT "${b.name}"`, gets: undefined, spend: undefined, valueUsd: undefined, wallet: "none", paysFrom: "pays from embedded", mode: b.mode, why: "Paper test of confluence entries", botCard: b, ...display })
+    card({ kind: "bot", tool: "harness_bots", side: undefined, params: { action: "save" } }, { headline: undefined, title: `NEW BOT "${b.name}"`, gets: undefined, spend: undefined, valueUsd: undefined, wallet: "none", paysFrom: "pays from embedded", why: "Confluence entries", botCard: b, ...display })
 
   test("folded at 80×24, what it shows after the fold starts on a whole line, never mid-sentence", () => {
     const b = bot(botCard())
@@ -629,7 +610,7 @@ describe("a rules bot's card", () => {
   })
 
   test("too tall for its pane, it keeps the lines the press approves: the box's title, buys, sells and worst, and the wallet chip; the steer's paragraph goes first", () => {
-    const live = botCard({ mode: "live", runs: { kind: "asks", entries: "Its buys ask you each time.", exits: "Sells on their own.", amber: "its buys ask you each time" }, parts: { buys: "each a card for you within 60 s; one you miss is skipped", sells: "on their own, on any wallet: you approve them now", worst: "4 open at $2.00: $8.00 at risk, plus Candle's fee", tested: "pass · 41 trades · +$9.12 · drawdown 18.4% · Jan 5 to Jan 12" }, from: "From your saved strategy conf-v2." })
+    const live = botCard({ runs: { kind: "asks", entries: "Its buys ask you each time.", exits: "Sells on their own.", amber: "its buys ask you each time" }, parts: { buys: "each a card for you within 60 s; one you miss is skipped", sells: "on their own, on any wallet: you approve them now", worst: "4 open at $2.00: $8.00 at risk, plus Candle's fee", tested: "pass · 41 trades · +$9.12 · drawdown 18.4% · Jan 5 to Jan 12" }, from: "From your saved strategy conf-v2." })
     const steer = "Its buys ask you each time. A wallet of its own is the better way: the bot can lose only what that wallet holds, and its figures are the bot's alone."
     const b = bot(live, { warning: steer, fills: [{ label: "new TEE wallet for agent-a", line: "vault promote" }] })
     const whole = texts(b, { width: 46 })
@@ -647,7 +628,7 @@ describe("a rules bot's card", () => {
   })
 
   test("a code bot's card too tall for its pane keeps its command and its limits line", () => {
-    const code = botCard({ name: "momentum", mode: "live", words: "Runs bun run bot.ts in /srv/bots/momentum.", runs: { kind: "asks", entries: "Its buys ask you each time.", exits: "Sells on their own.", amber: "its buys ask you each time" }, parts: { buys: "each a card for you within 60 s; one you miss is refused to the bot", sells: "of what it bought, on their own, on any wallet: you approve them now", worst: "3 open at $2.00: $6.00 at risk, plus Candle's fee", tested: "" }, code: { folder: "/srv/bots/momentum", command: "bun run bot.ts", figures: "$2.00 a trade · $10.00 a day · 3 open at most", holds: "The core holds this bot to these figures. What it trades inside them is its code's." }, backtest: undefined, differs: undefined })
+    const code = botCard({ name: "momentum", words: "Runs bun run bot.ts in /srv/bots/momentum.", runs: { kind: "asks", entries: "Its buys ask you each time.", exits: "Sells on their own.", amber: "its buys ask you each time" }, parts: { buys: "each a card for you within 60 s; one you miss is refused to the bot", sells: "of what it bought, on their own, on any wallet: you approve them now", worst: "3 open at $2.00: $6.00 at risk, plus Candle's fee", tested: "" }, code: { folder: "/srv/bots/momentum", command: "bun run bot.ts", figures: "$2.00 a trade · $10.00 a day · 3 open at most", holds: "The core holds this bot to these figures. What it trades inside them is its code's." }, backtest: undefined, differs: undefined })
     const b = bot(code, { title: 'NEW CODE BOT "momentum"', warning: "Its buys ask you each time. A wallet of its own is the better way: the bot can lose only what that wallet holds.", fills: [{ label: "new TEE wallet for agent-a", line: "vault promote" }] })
     const lines = texts(b, { width: 46, fitRows: 15 })
     expect(lines.length).toBeLessThanOrEqual(15)
@@ -670,11 +651,10 @@ describe("a rules bot's card", () => {
     expect(details.some((l) => l.includes("none"))).toBe(false)
   })
 
-  test("a live bot's card says how a live run differs from its backtest; a paper bot's keeps it in details", () => {
+  test("a bot's card says how a live run differs from its backtest", () => {
     const differs = "Hacc's backtest buys at its first price after the signal."
     const short = "a live run buys sooner and sells at the market, so it can differ"
-    expect(texts(bot(botCard({ mode: "live", runs: { kind: "own", entries: "Runs on its own.", exits: "Sells on its own." } })), { width: 120 }).some((l) => l.includes(short))).toBe(true)
-    expect(texts(bot(botCard()), { width: 120 }).some((l) => l.includes(short))).toBe(false)
+    expect(texts(bot(botCard({ runs: { kind: "own", entries: "Runs on its own.", exits: "Sells on its own." } })), { width: 120 }).some((l) => l.includes(short))).toBe(true)
     expect(cardDetails(bot(botCard())).some((l) => l.includes(differs))).toBe(true)
   })
 })

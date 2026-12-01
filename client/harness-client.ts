@@ -85,7 +85,6 @@ export interface Position {
   /** The chain it was bought on. */
   chain: "solana" | "hood"
   symbol?: string
-  mode: "paper" | "live"
   wallet: string
   tokens?: string
   tokensLeft?: string

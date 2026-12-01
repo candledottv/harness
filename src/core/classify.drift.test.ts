@@ -51,25 +51,22 @@ test("at core start, the tools the server lists that the table doesn't know are 
 test("server 0.10.25's new tools: the token card and events are reads, the profile image a public card", () => {
   for (const tool of ["candle_token_card", "candle_token_events"]) {
     expect(names).toContain(tool)
-    expect(classify(tool, { mint: "x" }, "live")).toEqual({ class: "read" })
-    expect(classify(tool, {}, "paper")).toEqual({ class: "read" })
+    expect(classify(tool, { mint: "x" })).toEqual({ class: "read" })
   }
   expect(names).toContain("candle_upload_profile_image")
-  expect(classify("candle_upload_profile_image", { kind: "avatar", imageUrl: "https://example.com/a.png" }, "live")).toEqual({ class: "card", kind: "public", idKey: "coreOpId" })
-  expect(classify("candle_upload_profile_image", {}, "paper")).toMatchObject({ class: "refused", code: "NO_PAPER_FORM" })
+  expect(classify("candle_upload_profile_image", { kind: "avatar", imageUrl: "https://example.com/a.png" })).toEqual({ class: "card", kind: "public", idKey: "coreOpId" })
 })
 
 test("server 0.10.28's new tools: keyless reads, the token edit a public card, token pages' scoped calls and the lab hidden", () => {
   for (const tool of ["candle_get_agent_positions", "candle_token_clusters", "candle_token_history", "candle_token_page_about", "candle_token_page_burns", "candle_token_page_history", "candle_token_page_comments", "candle_token_page_updates"]) {
     expect(names).toContain(tool)
-    expect(classify(tool, {}, "live")).toEqual({ class: "read" })
+    expect(classify(tool, {})).toEqual({ class: "read" })
   }
-  expect(classify("candle_token_edit", { chain: "solana", mint: "x", description: "y" }, "live")).toEqual({ class: "card", kind: "public", idKey: "coreOpId" })
-  expect(classify("candle_token_edit", {}, "paper")).toMatchObject({ class: "refused", code: "NO_PAPER_FORM" })
+  expect(classify("candle_token_edit", { chain: "solana", mint: "x", description: "y" })).toEqual({ class: "card", kind: "public", idKey: "coreOpId" })
   const hidden = names.filter((n) => /^candle_(token_page_(capabilities|seen|creator_challenge|claim|section_set|section_restore|update|post_delete|comment|mark_seen|flag)$|lab_)/.test(n))
   expect(hidden).toHaveLength(16)
   for (const tool of hidden) {
-    const verdict = classify(tool, {}, "live")
+    const verdict = classify(tool, {})
     expect(verdict).toMatchObject({ class: "refused", listed: false, code: tool.startsWith("candle_lab_") ? "USE_HACC_LAB" : "NEEDS_TOKEN_PAGES_SCOPE" })
   }
 })
@@ -88,7 +85,7 @@ test("the agent is offered Candle's trade tool without the arguments the Candle 
   expect(Object.keys(trade.inputSchema.properties!)).not.toContain("deferExecution")
   expect(Object.keys(trade.inputSchema.properties!)).toEqual(expect.arrayContaining(["mint", "side", "amount", "percent", "amountUsd", "wallet", "reason"]))
   expect(trade.description).toContain("In the Candle Harness, where this differs from the above")
-  expect(trade.description).toContain("there is no `paper` argument")
+  expect(trade.description).toContain("there is no `paper` mode")
   const read = offered.find((t) => t.name === "candle_get_operation")!
   expect(read.description).toBe(GET_OPERATION_DESCRIPTION)
   for (const word of ["awaiting_approval", "APPROVAL_REQUIRED", "OPERATION_PENDING", "CARD_REJECTED", "OUTCOME_UNKNOWN", "OPERATION_NOT_HELD"]) expect(read.description).toContain(word)
@@ -106,7 +103,7 @@ test("the signed native bootstrap is authentic but below the current CLI minimum
   expect(released.argv).toEqual(["mcp", "--read-only"])
   expect(versionAtLeast(released.serverInfo.version, MIN_CANDLE_MCP)).toBe(true)
   expect(unclassifiedTools(released.toolNames)).toEqual([])
-  for (const name of released.toolNames) expect(classify(name, {}, "live")).toEqual({ class: "read" })
+  for (const name of released.toolNames) expect(classify(name, {})).toEqual({ class: "read" })
 })
 
 

@@ -87,7 +87,6 @@ describe("the desk", () => {
     const d = new AutonomyDesk({
       autonomy,
       journal,
-      mode: () => "live",
       now: () => T0,
       wallets: () => ({ list, read: true }),
       usedToday: (w) => (w === EMBEDDED ? 2 : 0),
@@ -102,7 +101,7 @@ describe("the desk", () => {
     })
     return { d, autonomy, proposed, changes: () => changes }
   }
-  const op = (params: Record<string, unknown>): Operation => ({ opId: "op_1", cardId: "card_1", kind: "autonomy", tool: "harness_limits", agent: "agent-a", mode: "live", params, state: "submitting", startedAt: T0, cardExpiresAt: T0 + 600_000 })
+  const op = (params: Record<string, unknown>): Operation => ({ opId: "op_1", cardId: "card_1", kind: "autonomy", tool: "harness_limits", agent: "agent-a", params, state: "submitting", startedAt: T0, cardExpiresAt: T0 + 600_000 })
   const code = async (p: Promise<unknown>) => p.then(() => "none", (e: { code?: string }) => e.code)
 
   test("the person sets a wallet from a main view, by address, \"embedded\" or label; journalled with the old and new", async () => {

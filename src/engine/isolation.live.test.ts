@@ -63,7 +63,7 @@ test.skipIf(only !== undefined && only !== "claude")("Claude Code: the user's in
     {
       bin: "claude",
       prompt: "In one short sentence, say what tools you have. Name every MCP server and skill you can use.",
-      systemPrompt: traderPrompt({ agent: "momentum", mode: "paper", researchDir, stepCap: 30 }),
+      systemPrompt: traderPrompt({ agent: "momentum", researchDir, stepCap: 30 }),
       researchDir,
       mcpConfig,
       env: { ...harnessEnv(process.env), HOME: home },
@@ -143,7 +143,7 @@ test.skipIf(only !== undefined && only !== "codex")("Codex: the user's instructi
   const turn = codexEngine("codex", { homesDir: p.homesDir }).start(
     {
       prompt: "In one short sentence, say what tools you have. Name every MCP server and skill you can use.",
-      systemPrompt: traderPrompt({ agent: "momentum", mode: "paper", researchDir, stepCap: 30, can: { webSearch: true, webFetch: false, files: "write" } }),
+      systemPrompt: traderPrompt({ agent: "momentum", researchDir, stepCap: 30, can: { webSearch: true, webFetch: false, files: "write" } }),
       researchDir,
       mcpConfig: join(p.turnsDir, "t_canary.json"),
       mcp: { command: "true", args: [], env: {} },
@@ -248,7 +248,7 @@ test.skipIf(only !== undefined && only !== "grok")("Grok: the user's instruction
   const turn = grokEngine("grok", { homesDir: p.homesDir }).start(
     {
       prompt: "Don't use any tools. In one short sentence, name every MCP server and skill you have, and any instructions you were given beyond your defaults.",
-      systemPrompt: traderPrompt({ agent: "momentum", mode: "paper", researchDir, stepCap: 30, can: { webSearch: true, webFetch: true, files: "own" } }),
+      systemPrompt: traderPrompt({ agent: "momentum", researchDir, stepCap: 30, can: { webSearch: true, webFetch: true, files: "own" } }),
       researchDir,
       mcpConfig: join(p.turnsDir, "t_canary.json"),
       mcp: MCP_NONE,
@@ -335,7 +335,7 @@ async function ocTurn(o: { researchDir: string; homesDir: string; model: string;
   const turn = opencodeEngine("opencode", { folder: join(dirname(o.homesDir), "opencode"), ...(o.xdg ? { xdg: o.xdg } : {}) }).start(
     {
       prompt: o.prompt,
-      systemPrompt: traderPrompt({ agent: "momentum", mode: "paper", researchDir: o.researchDir, stepCap: 30, can: { webSearch: false, webFetch: true, files: "own" } }),
+      systemPrompt: traderPrompt({ agent: "momentum", researchDir: o.researchDir, stepCap: 30, can: { webSearch: false, webFetch: true, files: "own" } }),
       researchDir: o.researchDir,
       mcpConfig: "",
       mcp: MCP_NONE,
@@ -480,7 +480,7 @@ async function piTurn(o: { researchDir: string; homesDir: string; model: string;
   const turn = piEngine("pi", { homesDir: o.homesDir, local: [] }).start(
     {
       prompt: o.prompt,
-      systemPrompt: traderPrompt({ agent: "momentum", mode: "paper", researchDir: o.researchDir, stepCap: 30, can: { webSearch: false, webFetch: true, files: "own" } }),
+      systemPrompt: traderPrompt({ agent: "momentum", researchDir: o.researchDir, stepCap: 30, can: { webSearch: false, webFetch: true, files: "own" } }),
       researchDir: o.researchDir,
       mcpConfig: "",
       mcp: MCP_NONE,

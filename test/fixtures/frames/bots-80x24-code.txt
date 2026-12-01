@@ -1,10 +1,10 @@
- agent-a ▾  LIVE  ● 1 card waiting  ⚡ 4 triggers  3 bots        ctrl-x ×2 kill 
- 1 Trade  2 Cockpit  3 Research  4 Bots  5 Build   settings ▾                   
+ [SOL]|HL  agent-a ▾  ● 1 card waiting  ⚡ 4 triggers  3 bots    ctrl-x ×2 kill 
+ 1 Research  2 Build  3 Live  4 Bots   settings ▾  6 new tabs are …  show them  
 ╭─ momentum · agent-a's · code bot ────────────────────────────────────────────╮
 │ ◂  bot  ▸   2/2 · ←/→                                                        │
 │Runs bun run bot.ts in ~/candle-bots/momentum                                 │
 │● running here · up 2h 10m · no restarts · 41 MB · 0.4% CPU                   │
-│live · pays from embedded · $2.00 a trade · $4.00 of $10.00 today             │
+│pays from embedded · $2.00 a trade · $4.00 of $10.00 today                    │
 │                                                                              │
 │ pause    stop    flatten    log    ask the agent    remove                   │
 │                                                                              │
@@ -17,20 +17,20 @@
 ╭─ agent-a ─────────────────────────────────────────── Claude Code · sonnet ▾ ─╮
 │1 card waiting · ⏎ approves the highlighted one                               │
 │▌ BUY 0.1 SOL of JUPF                                                     50s │
-│▌ agent-a · pays from embedded · live · JupF…1111                             │
+│▌ agent-a · pays from embedded · JupF…1111                                    │
 │▌  ⏎ approve    ctrl-n reject    ctrl-o details                               │
 ╰──────────────────────────────────────────────────────────────────────────────╯
                                                                                 
 › type a command o…  ⏎ approve  ctrl-p pop out bot   ctrl-k palette    ? help   
 
 --- colours ---
-0: 6cb6ff/1f3654×11 0a0a0a/32d583×6 ffffff/0e0e10×1 f5a524/0e0e10×16 ffffff/0e0e10×1 6cb6ff/16263a×23 ffffff/0e0e10×6 f2536d/3a1619×16
-1: ffffff/0a0a0a×1 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 6cb6ff/0a0a0a×9 ffffff/0a0a0a×2 6cb6ff/0a0a0a×10 ffffff/0a0a0a×2 f6f8fb/0a0a0a+9×6 ffffff/0a0a0a×2 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×18
+0: 6cb6ff/1f3654×10 6cb6ff/16263a×11 ffffff/0e0e10×1 f5a524/0e0e10×16 ffffff/0e0e10×1 6cb6ff/16263a×23 ffffff/0e0e10×2 f2536d/3a1619×16
+1: ffffff/0a0a0a×1 6cb6ff/0a0a0a×10 ffffff/0a0a0a×2 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 6cb6ff/0a0a0a×6 ffffff/0a0a0a×2 f6f8fb/0a0a0a+9×6 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×1 f5a524/0a0a0a×17 6cb6ff/16263a×11 ffffff/0a0a0a×1
 2: 32fe9f/111113×2 f6f8fb/111113×33 32fe9f/111113×45
 3: 32fe9f/111113×1 6cb6ff/16263a×3 dde2ea/111113×5 6cb6ff/16263a×3 959dab/111113×11 ffffff/111113×56 32fe9f/111113×1
 4: 32fe9f/111113×1 959dab/111113×5 dde2ea/111113×40 ffffff/111113×33 32fe9f/111113×1
 5: 32fe9f/111113×1 32d583/111113×2 dde2ea/111113×57 ffffff/111113×19 32fe9f/111113×1
-6: 32fe9f/111113×1 32d583/111113×4 959dab/111113×61 ffffff/111113×13 32fe9f/111113×1
+6: 32fe9f/111113×1 959dab/111113×58 ffffff/111113×20 32fe9f/111113×1
 7: 32fe9f/111113×1 ffffff/111113×78 32fe9f/111113×1
 8: 32fe9f/111113×1 6cb6ff/16263a×7 dde2ea/111113×2 6cb6ff/16263a×6 dde2ea/111113×2 6cb6ff/16263a×9 dde2ea/111113×2 6cb6ff/16263a×5 dde2ea/111113×2 6cb6ff/16263a×15 dde2ea/111113×2 6cb6ff/16263a×8 ffffff/111113×18 32fe9f/111113×1
 9: 32fe9f/111113×1 ffffff/111113×78 32fe9f/111113×1
@@ -43,7 +43,7 @@
 16: 252a33/111113×2 f6f8fb/111113×9 252a33/111113×43 6cb6ff/16263a×24 252a33/111113×2
 17: 252a33/111113×1 959dab/111113×47 ffffff/111113×31 252a33/111113×1
 18: 252a33/111113×1 f5a524/111113×2 f6f8fb/111113×19 dde2ea/111113×53 f5a524/111113×3 ffffff/111113×1 252a33/111113×1
-19: 252a33/111113×1 f5a524/111113×2 959dab/111113×47 ffffff/111113×29 252a33/111113×1
+19: 252a33/111113×1 f5a524/111113×2 959dab/111113×40 ffffff/111113×36 252a33/111113×1
 20: 252a33/111113×1 f5a524/111113×2 0a0a0a/6cb6ff×11 dde2ea/111113×2 6cb6ff/16263a×15 dde2ea/111113×2 6cb6ff/16263a×16 ffffff/111113×30 252a33/111113×1
 21: 252a33/111113×80
 22: 959dab/0a0a0a×1 ffffff/0a0a0a×79

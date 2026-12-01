@@ -73,7 +73,7 @@ const base = (cardId: string, over: Partial<ViewCard["display"]>): ViewCard => (
   expiresAt: new Date(CLOCK + 58_000).toISOString(),
   side: "buy",
   params: { mint: MINT, side: "buy", amountUsd: "1" },
-  display: { title: "BUY $1.00 of JUPF", headline: "BUY $1.00 of JUPF", agent: "agent-a", wallet: EMBEDDED, walletLabel: "embedded", mode: "live", expiresAt: new Date(CLOCK + 58_000).toISOString(), mint: MINT, mintLabel: "JUPF", gets: { amount: 2.35, asset: "JUPF" }, valueUsd: 1, ...over },
+  display: { title: "BUY $1.00 of JUPF", headline: "BUY $1.00 of JUPF", agent: "agent-a", wallet: EMBEDDED, walletLabel: "embedded", expiresAt: new Date(CLOCK + 58_000).toISOString(), mint: MINT, mintLabel: "JUPF", gets: { amount: 2.35, asset: "JUPF" }, valueUsd: 1, ...over },
 })
 /** The $1 buy the core ran without a card, filled in 4.2 s. */
 const ran: ViewCard = { ...base("c5", {}), state: "approved", approvedHow: "inside-limits", withoutCard: WORDS, operation: { state: "succeeded" } }

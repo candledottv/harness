@@ -90,7 +90,6 @@ export interface BotHeldByKill {
   /** A code bot: the person's own code, its buys and swaps held. Absent: a rules bot, its entries held. */
   kind?: "code"
   agent: string
-  mode: "paper" | "live"
   /** Its open positions' tokens, by name: what its exits still guard. */
   open: string[]
   words: string
@@ -111,7 +110,6 @@ export interface KillPnl {
 
 export interface KillDeps {
   journal: Journal
-  mode: () => "paper" | "live"
   statePath: string
   now: () => number
   agents: () => string[]
@@ -233,13 +231,13 @@ export class KillSwitch {
       else delete this.report.botsHeld
       for (const line of this.approvingLines()) if (!this.report.inFlight.some((l) => l.opId === line.opId)) this.report.inFlight.push(line)
       this.noteSaved(this.report)
-      await this.deps.journal.append({ type: "kill.report", mode: this.deps.mode(), by, again: true, report: this.report }).catch(() => {})
+      await this.deps.journal.append({ type: "kill.report", by, again: true, report: this.report }).catch(() => {})
       this.refresh()
       return { paused: true, report: this.report, already }
     }
     this.report = this.build(by, turns, withdrawn)
     this.noteSaved(this.report)
-    await this.deps.journal.append({ type: "kill.report", mode: this.deps.mode(), by, report: this.report }).catch(() => {})
+    await this.deps.journal.append({ type: "kill.report", by, report: this.report }).catch(() => {})
     this.deps.publish(this.report)
     return { paused: true, report: this.report, already }
   }
@@ -254,7 +252,7 @@ export class KillSwitch {
     }
     if (!this.savedInJournal) {
       try {
-        await this.deps.journal.append({ type: "kill.on", mode: this.deps.mode(), by })
+        await this.deps.journal.append({ type: "kill.on", by })
         this.savedInJournal = true
       } catch {}
     }
@@ -270,7 +268,7 @@ export class KillSwitch {
     if (!this.on) return { paused: false, already: true }
     await this.deps.beforeResume?.().catch(() => {})
     // The journal first, then the file: a crash between them leaves the file saying paused, which errs safe.
-    await this.deps.journal.append({ type: "kill.off", mode: this.deps.mode(), by })
+    await this.deps.journal.append({ type: "kill.off", by })
     this.on = false
     this.report = undefined
     this.savedInFile = false

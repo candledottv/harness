@@ -21,10 +21,10 @@ const MOON = "MoonFake11111111111111111111111111111111111"
 const PEPE = "PepeFake11111111111111111111111111111111111"
 const INSIDE = { wallet: "embedded", setting: "inside", perTradeUsd: 2, perDayUsd: 200 }
 const definition = (o: { max?: number } = {}) => ({ chain: "solana", entry: { source: "pattern", pattern: "confluence" }, exit: { take_profit_pct: 100, stop_loss_pct: 40 }, sizing: { usd_per_trade: 1.5, max_concurrent: o.max ?? 4 } })
-const proposal = (o: { name?: string; agent?: string; mode?: "paper" | "live"; slippage?: number; max?: number } = {}): BotProposal => ({
+const proposal = (o: { name?: string; agent?: string; slippage?: number; max?: number } = {}): BotProposal => ({
   name: o.name ?? "conf",
   definition: definition(o),
-  run: { agent: o.agent ?? "momentum", wallet: "embedded", mode: o.mode ?? "live", ...(o.slippage !== undefined ? { maxSlippageBps: o.slippage } : {}) },
+  run: { agent: o.agent ?? "momentum", wallet: "embedded", ...(o.slippage !== undefined ? { maxSlippageBps: o.slippage } : {}) },
 })
 const BIG_LIMITS = { perTradeUsd: 10, perDayUsd: 1000 }
 
@@ -97,61 +97,6 @@ async function save(c: TestCore, p = proposal()) {
 let nextId = 20_000
 const signal = (mint = MOON): SignalRow => ({ id: nextId++, pattern: "confluence", created_at: new Date().toISOString(), asset_address: mint, asset_chain: "solana", wallet_groups: [], payload: {} }) as SignalRow
 
-describe("a bot's own mode", () => {
-  test("a paper bot trades on paper while the Candle Harness is live, its buy and its sell, with no card", async () => {
-    const { c } = await core()
-    await save(c, proposal({ mode: "paper" }))
-    await c.core.botEntries.onTape([signal()])
-    await until(() => rows(c, "paper.call").some((r) => r.bot === "conf"))
-    expect(rows(c, "paper.call").find((r) => r.bot === "conf")).toMatchObject({ mode: "paper", role: "core", botAct: "entry", args: { paper: true, side: "buy" } })
-    expect(rows(c, "card.created").filter((r) => r.bot === "conf")).toHaveLength(0)
-    expect(trades(c.p)[0]!.args).toMatchObject({ paper: true, mint: MOON })
-    // The Candle Harness stayed live.
-    expect((await (await c.view()).request("core.status", {})).result).toMatchObject({ mode: "live" })
-    await until(() => c.core.botExits.tokens().includes(MOON))
-    moonAt(c.p, 0.01)
-    await beat(c)
-    await until(() => rows(c, "paper.call").some((r) => r.bot === "conf" && r.botAct === "exit"))
-    expect(rows(c, "paper.call").find((r) => r.botAct === "exit")).toMatchObject({ mode: "paper", args: { paper: true, side: "sell" } })
-    expect(trades(c.p).filter((t) => t.args.paper !== true)).toHaveLength(0)
-  })
-
-  test("a live bot trades live while the Candle Harness is on paper, through the wallet's figures; the status counts it as live", async () => {
-    const { c, view } = await core()
-    await view.request("mode.set", { mode: "paper" })
-    await until(() => c.core.journal.rows().some((r) => r.type === "mode.changed" && r.mode === "paper"))
-    await save(c)
-    await c.core.botEntries.onTape([signal()])
-    await until(() => trades(c.p).length === 1)
-    expect(trades(c.p)[0]!.args.paper).toBeUndefined()
-    expect(rows(c, "card.created").find((r) => r.bot === "conf")).toMatchObject({ mode: "live" })
-    expect(rows(c, "card.approved").find((r) => r.bot === "conf")).toMatchObject({ how: "inside-limits", mode: "live" })
-    expect(((await view.request("core.status", {})).result as { botsLive?: number }).botsLive).toBe(1)
-    // The person's own trade in the same moment is the Candle Harness's mode: paper.
-    await view.request("cards.propose", { tool: "candle_trade", args: { mint: MOON, side: "buy", amount: "0.01" }, typed: true })
-    await until(() => rows(c, "paper.call").some((r) => r.role === "view"))
-    expect(trades(c.p).at(-1)!.args.paper).toBe(true)
-  })
-
-  test("on paper, the bot and the agent's own paper trades share the key's paper book; the bot sells only its own", async () => {
-    const { c, view } = await core()
-    await view.request("mode.set", { mode: "paper" })
-    await until(() => c.core.journal.rows().some((r) => r.type === "mode.changed" && r.mode === "paper"))
-    // The person's paper buy of MOON first, on the same key.
-    await view.request("cards.propose", { tool: "candle_trade", args: { mint: MOON, side: "buy", amount: "0.05" }, typed: true })
-    await until(() => rows(c, "paper.call").length === 1)
-    await save(c, proposal({ mode: "paper" }))
-    await c.core.botEntries.onTape([signal()])
-    await until(() => c.core.botExits.tokens().includes(MOON))
-    const own = rows(c, "paper.call").find((r) => r.bot === "conf")!.fill as { tokensRaw: string }
-    moonAt(c.p, 0.01)
-    await beat(c)
-    await until(() => rows(c, "paper.call").some((r) => r.botAct === "exit"))
-    const exiting = rows(c, "bot.exiting")[0]!
-    expect(exiting).toMatchObject({ botMode: "paper", sell: { by: "amount", amountRaw: own.tokensRaw } })
-  })
-})
-
 describe("the kill switch and a bot", () => {
   test("the report names each bot it holds and what its exits still guard; resuming leaves each bot as it was", async () => {
     const { c, view } = await core()
@@ -161,7 +106,7 @@ describe("the kill switch and a bot", () => {
     await c.core.botEntries.onTape([signal()])
     await until(() => c.core.botExits.tokens().includes(MOON))
     const report = ((await view.request("kill", {})).result as { report: KillReport }).report
-    expect(report.botsHeld).toEqual([{ name: "conf", agent: "momentum", mode: "live", open: ["MOON"], words: "its entries are held until you resume; its exits still sell, guarding its MOON position" }])
+    expect(report.botsHeld).toEqual([{ name: "conf", agent: "momentum", open: ["MOON"], words: "its entries are held until you resume; its exits still sell, guarding its MOON position" }])
     // Its exits go on under the pause.
     moonAt(c.p, 0.01)
     await beat(c)

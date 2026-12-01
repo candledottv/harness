@@ -47,11 +47,11 @@ test("token: Hacc's hour, then the samples, with the 1h change from the start; o
   const history = Array.from({ length: 60 }, (_, i) => ({ at: NOW - (62 - i) * 60_000, usd: 0.5 + i * 0.001 }))
   const t = join(tokenLines(followed({ history, historyRead: { source: "hacc", at: NOW - 120_000 }, change1h: 0.26 }), { now: NOW, width: 80, height: 16 }))
   expect(t).toContain("▲ 26.0% 1h")
-  expect(t).toContain("MOON price in USD, last 62m: Hacc's history, then samples every 5s")
-  const off = tokenLines(followed({ historyRead: { source: "samples", at: NOW - 120_000, words: "Hacc didn't answer in 5 s." } }), { now: NOW, width: 40, height: 16 })
+  expect(t).toContain("MOON price in USD, last 62m: Candle Intelligence history, then samples every 5s")
+  const off = tokenLines(followed({ historyRead: { source: "samples", at: NOW - 120_000, words: "Candle Intelligence didn't answer in 5 s." } }), { now: NOW, width: 40, height: 16 })
   const words = join(off)
   expect(words).toContain(`samples since ${new Date(NOW - 120_000).toTimeString().slice(0, 5)}`)
-  expect(words.replace(/\n/g, " ")).toContain("No history from Hacc: Hacc didn't answer in 5 s.")
+  expect(words.replace(/\n/g, " ")).toContain("No history from Candle Intelligence: Candle Intelligence didn't answer in 5 s.")
   // The words wrap under the chart; the chart gives up the rows, so the pane keeps its height.
   expect(off.length).toBeLessThanOrEqual(16)
 })
@@ -114,13 +114,12 @@ const portfolio = (over: Partial<PortfolioView> = {}): PortfolioView => ({
     },
   ],
   readOnly: [],
-  paper: {},
   deposit: W,
   ...over,
 })
 
 test("positions: by wallet, once, with every agent on it; each holding with who bought it; unpriced is —", () => {
-  const t = join(positionLines(portfolio(), { mode: "live", now: NOW, width: 70, market: undefined }))
+  const t = join(positionLines(portfolio(), { now: NOW, width: 70, market: undefined }))
   expect(t).toContain("embedded wallet · momentum, swing")
   expect(t.match(/embedded wallet/g)).toHaveLength(1)
   // The wallet heads its holdings (as a footer it read as the next wallet's heading).
@@ -131,27 +130,19 @@ test("positions: by wallet, once, with every agent on it; each holding with who 
 })
 
 test("positions: a wallet Candle couldn't read says so, never an empty list", () => {
-  const t = join(positionLines(portfolio({ wallets: [{ ...portfolio().wallets[0]!, tokens: null }] }), { mode: "live", now: NOW, width: 70, market: undefined }))
+  const t = join(positionLines(portfolio({ wallets: [{ ...portfolio().wallets[0]!, tokens: null }] }), { now: NOW, width: 70, market: undefined }))
   expect(t).toContain("couldn't read this wallet's tokens")
 })
 
 test("positions: before the first trade, trending on Candle with starter prompts", () => {
-  const t = join(positionLines(portfolio({ wallets: [{ ...portfolio().wallets[0]!, tokens: [] }] }), { mode: "live", now: NOW, width: 70, market: followed() }))
+  const t = join(positionLines(portfolio({ wallets: [{ ...portfolio().wallets[0]!, tokens: [] }] }), { now: NOW, width: 70, market: followed() }))
   expect(t).toContain("No positions yet. Trending on Candle:")
   expect(t).toContain("MOON")
   expect(t).toContain("try: ask the agent")
 })
 
-test("positions in paper mode: each agent's paper book, labelled as such, counting only this Candle Harness's paper trades", () => {
-  const t = join(positionLines(portfolio({ paper: { momentum: [{ mint: MOON, symbol: "MOON", tokens: 2.380952, buys: 1, sells: 0 }] } }), { mode: "paper", now: NOW, width: 70, market: undefined }))
-  expect(t).toContain("paper, at the quoted price · only paper trades made here")
-  expect(t).toContain("momentum")
-  expect(t).toMatch(/MOON\s+2\.381/)
-  expect(join(positionLines(portfolio(), { mode: "paper", now: NOW, width: 70, market: undefined }))).toContain("No open paper positions.\n\ntry: ask the agent \"what's moving on Candle?\"\nor type: buy $1 of <token>")
-})
-
 test("wallets: each wallet once on one line, with its agents, balances and a ⧉ chip; an agent without the embedded wallet is read only, with the owner's command", () => {
-  const lines = walletLines(portfolio({ readOnly: [{ agent: "watcher", command: "candle keys update ij90kl12 --embedded-wallet allow" }] }), { mode: "live", now: NOW, width: 120 })
+  const lines = walletLines(portfolio({ readOnly: [{ agent: "watcher", command: "candle keys update ij90kl12 --embedded-wallet allow" }] }), { now: NOW, width: 120 })
   const t = join(lines)
   expect(t).toContain("embedded · momentum, swing  2 SOL ≈$300.00")
   // The embedded wallet's address is the deposit address: its ⧉ chip copies it, and there's no deposit row.
@@ -160,7 +151,7 @@ test("wallets: each wallet once on one line, with its agents, balances and a ⧉
   expect(embedded.ref).toBe(W)
   expect(embedded.segs.at(-1)).toMatchObject({ act: "copy" })
   // Copied, it shows in full on the line below, for 20 s.
-  const copied = walletLines(portfolio(), { mode: "live", now: NOW, width: 120, shownInFull: W }).map(textOf)
+  const copied = walletLines(portfolio(), { now: NOW, width: 120, shownInFull: W }).map(textOf)
   expect(copied[copied.findIndex((l) => l.startsWith("embedded")) + 1]).toBe(`  ${W}`)
   // After the wallets, one line, with a chip that types the owner's command (first, and three rows each,
   // they pushed the only wallet out).
@@ -175,7 +166,7 @@ test("wallets: a TEE wallet this Candle Harness stopped shows with no balance an
   const p = portfolio()
   const stopped = { ...p, wallets: [...p.wallets, { address: T, chain: "solana" as const, kind: "tee" as const, label: "desk", agents: ["momentum"], active: false, stopped: true as const, nativeSymbol: "SOL", native: null, tokens: null }] }
   for (const rows of [undefined, 3]) {
-    const lines = walletLines(stopped, { mode: "live", now: NOW, width: 120, ...(rows ? { rows } : {}) })
+    const lines = walletLines(stopped, { now: NOW, width: 120, ...(rows ? { rows } : {}) })
     const at = lines.findIndex((l) => textOf(l).startsWith("desk · TEE"))
     expect(textOf(lines[at]!)).toContain("stopped for good")
     expect(lines[at]!.ref).toBe(T)
@@ -191,7 +182,7 @@ test("wallets: a stopped TEE wallet shows what the chain says is still in it; on
   const p = portfolio()
   const base = { address: T, chain: "solana" as const, kind: "tee" as const, label: "desk", agents: ["momentum"], active: false, stopped: true as const, tokens: null }
   const at = (w: Record<string, unknown>) => {
-    const lines = walletLines({ ...p, wallets: [...p.wallets, { ...base, nativeSymbol: "SOL", native: null, ...w }] }, { mode: "live", now: NOW, width: 120 })
+    const lines = walletLines({ ...p, wallets: [...p.wallets, { ...base, nativeSymbol: "SOL", native: null, ...w }] }, { now: NOW, width: 120 })
     const i = lines.findIndex((l) => textOf(l).startsWith("desk · TEE"))
     return [lines[i]!, lines[i + 1]!] as const
   }
@@ -210,27 +201,20 @@ test("wallets: a stopped TEE wallet shows what the chain says is still in it; on
   expect(empty.ref).toBeUndefined()
 })
 
-test("wallets: before any read, the embedded wallet by name with its ⧉, and a line for the mode, with no deposit row", () => {
-  const paper = walletLines(portfolio({ readAt: null, wallets: [] }), { mode: "paper", now: NOW, width: 80 })
-  expect(paper[0]).toMatchObject({ ref: W })
-  expect(join(paper)).not.toContain("deposit")
-  expect(join(paper)).toContain("embedded")
-  expect(join(paper)).toContain("Paper trades need no funds.")
-  const live = join(walletLines(portfolio({ readAt: null, wallets: [] }), { mode: "live", now: NOW, width: 80 }))
+test("wallets: before any read, the embedded wallet says Reading your wallets…", () => {
+  const live = join(walletLines(portfolio({ readAt: null, wallets: [] }), { now: NOW, width: 80 }))
   expect(live).toContain("Reading your wallets…")
-  expect(live).not.toContain("Paper trades")
 })
 
 test("wallets: read, with no agent's key allowed the embedded wallet, it's unread, not empty: no \"send SOL\"", () => {
   const denied = portfolio({ wallets: [], readOnly: [{ agent: "watcher", command: "candle keys update ij90kl12 --embedded-wallet allow" }] })
-  const t = join(walletLines(denied, { mode: "paper", now: NOW, width: 80 }))
+  const t = join(walletLines(denied, { now: NOW, width: 80 }))
   expect(t).not.toContain("send SOL")
   expect(t).toContain("Its balance isn't shown: no agent's key here may use it. allow lets one.")
-  expect(t).toContain("Paper trades need no funds.")
   expect(t).toContain("watcher: read only, no wallet")
   // An allowed key's empty wallet still says where to send funds.
   const empty = portfolio({ wallets: [{ ...portfolio().wallets[0]!, nativeSymbol: "SOL", native: { amount: 0, usd: 0 }, tokens: [] }] })
-  expect(join(walletLines(empty, { mode: "live", now: NOW, width: 80 }))).toContain("send SOL to trade live")
+  expect(join(walletLines(empty, { now: NOW, width: 80 }))).toContain("send SOL to trade live")
 })
 
 test("activity: newest last, with the time and who; empty says what will show", () => {
@@ -266,7 +250,7 @@ test("wallets: each called by the core's name, the embedded wallet's own after i
       { address: TEE, chain: "solana" as const, kind: "tee" as const, label: "embedded", name: "embedded", marked: "\"embedded\" already means the account's embedded wallet", agents: ["momentum"], active: true, nativeSymbol: "SOL", native: { amount: 1, usd: 150 }, tokens: [] },
     ],
   })
-  const wide = walletLines(p, { mode: "live", now: NOW, width: 120 })
+  const wide = walletLines(p, { now: NOW, width: 120 })
   expect(textOf(wide[0]!)).toStartWith("main · embedded · momentum, swing")
   const tee = wide.find((l) => textOf(l).includes("· TEE"))!
   expect(tee.segs[0]).toMatchObject({ text: "embedded", fg: C.look })
@@ -275,7 +259,7 @@ test("wallets: each called by the core's name, the embedded wallet's own after i
   expect(tee.segs.find((s) => s.act === "fill")).toMatchObject({ ref: `name ${TEE} ` })
   expect(tee.segs.at(-1)).toMatchObject({ act: "copy" })
   // Narrow, it's under the address once ⧉ shows it in full.
-  const narrow = walletLines(p, { mode: "live", now: NOW, width: 46, shownInFull: W })
+  const narrow = walletLines(p, { now: NOW, width: 46, shownInFull: W })
   expect(narrow.flatMap((l) => l.segs).find((s) => s.act === "fill")).toMatchObject({ text: " name it ", ref: "name main " })
 })
 
@@ -286,24 +270,24 @@ test("wallets: a TEE wallet's empty token accounts, as Candle's preview counted 
   const empty = new Map([[T, { count: 3, netSol: "0.00611284", agent: "momentum" }]])
   const at = (lines: Line[]) => lines.findIndex((l) => textOf(l).includes("empty token accounts"))
   // Held until its live check: the words, under the wallet's line, and nothing to press.
-  const held = walletLines(withTee, { mode: "live", now: NOW, width: 120, empty })
+  const held = walletLines(withTee, { now: NOW, width: 120, empty })
   expect(textOf(held[at(held)]!)).toBe("  3 empty token accounts · 0.00611 SOL back")
   expect(textOf(held[at(held) - 1]!)).toStartWith("desk · TEE")
   expect(held[at(held)]!.segs.some((s) => s.act !== undefined)).toBe(false)
   // Switched on: `close`, its line carrying the wallet.
-  const on = walletLines(withTee, { mode: "live", now: NOW, width: 120, empty, closeOn: true })
+  const on = walletLines(withTee, { now: NOW, width: 120, empty, closeOn: true })
   expect(textOf(on[at(on)]!)).toBe("  3 empty token accounts · 0.00611 SOL back   close ")
   expect(on[at(on)]!.ref).toBe(T)
   expect(on[at(on)]!.segs.at(-1)).toMatchObject({ act: "closeEmpty" })
   // No agent known for it, no chip; none counted, nothing at all.
-  const nobody = walletLines(withTee, { mode: "live", now: NOW, width: 120, empty: new Map([[T, { count: 3, netSol: "0.00611284" }]]), closeOn: true })
+  const nobody = walletLines(withTee, { now: NOW, width: 120, empty: new Map([[T, { count: 3, netSol: "0.00611284" }]]), closeOn: true })
   expect(nobody[at(nobody)]!.segs.some((s) => s.act !== undefined)).toBe(false)
-  expect(join(walletLines(withTee, { mode: "live", now: NOW, width: 120, closeOn: true }))).not.toContain("empty")
+  expect(join(walletLines(withTee, { now: NOW, width: 120, closeOn: true }))).not.toContain("empty")
   // One line a wallet: a word, where there's room; the whole line under its address once ⧉ shows it.
-  const compact = walletLines(withTee, { mode: "live", now: NOW, width: 120, rows: 1, empty, closeOn: true })
+  const compact = walletLines(withTee, { now: NOW, width: 120, rows: 1, empty, closeOn: true })
   expect(textOf(compact.find((l) => textOf(l).startsWith("desk"))!)).toContain("· 3 empty")
   expect(at(compact)).toBe(-1)
-  const shown = walletLines(withTee, { mode: "live", now: NOW, width: 120, rows: 1, empty, closeOn: true, shownInFull: T })
+  const shown = walletLines(withTee, { now: NOW, width: 120, rows: 1, empty, closeOn: true, shownInFull: T })
   expect(textOf(shown[at(shown)]!)).toBe("  3 empty token accounts · 0.00611 SOL back   close ")
 })
 

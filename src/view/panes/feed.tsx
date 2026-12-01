@@ -5,8 +5,7 @@
 // list's own figures always show. A dim heading names the columns, since the lists side by side don't share
 // them. Where it was launched ("pump", "candle") takes the per-unit price's place, since the price alone says
 // little and where a token came from says more; the price is a pick away, in the token pane.
-import { type Bucket, FEED_LIMIT, type FeedList, type FeedRow } from "../../core/feeds"
-import type { TokenView } from "../../core/token-watch"
+import { type Bucket, FEED_LIMIT, type FeedList, type FeedRow, type TokenView } from "../../shared/view-topics"
 import type { PaneId } from "../../shared/panes"
 import { ago, compactUsd, pct, usd, wrap } from "../format"
 import { C, fit } from "../theme"

@@ -27,6 +27,7 @@ export interface ViewNotifierDeps {
   bell(): void
   /** Tests only: whether this machine counts as remote. */
   remote?: boolean
+  exists?: (path: string) => boolean
 }
 
 export class ViewNotifier {
@@ -82,7 +83,7 @@ export class ViewNotifier {
   }
 
   private async send(notice: Notice): Promise<void> {
-    const remote = this.deps.remote ?? isRemote(this.deps.env)
+    const remote = this.deps.remote ?? isRemote(this.deps.env, this.deps.exists)
     const first = pickNotifier(this.settings.mode, { remote, focused: this.looking() })
     if (!first) return
     for (const via of fallbacks(first)) {

@@ -5,13 +5,13 @@
 // staging (bdf8548b9): CLI 0.13.39, MCP 0.10.42 and SDK 0.6.32, not yet published to npm.
 //
 // Every figure below is worked out by hand from the stored facts the recorder writes (its comments carry them):
-//   R1 BTC long, day 3, 5x by a leverage action: +300 - 4.8 - 4.92 = +290.28 (ALL only)
-//   R2 ETH short, day 15, 4x seen by a certified hour, +2.5 funding: +200 - 4 - 3.92 + 2.5 = +194.58 (30D)
-//   R3 SOL long, day 36, leverage not recorded: -200 - 1.2 - 1.12 = -202.32 (7D)
-//   R4 DOGE long, day 40, 25x, liquidated: -150 - 0.6 - 0.54 = -151.14 (24H)
-//   R5 ETH long, day 40, 10x: +80 - 1.04 - 1.07 = +77.89 (24H)
+//   round 1 BTC long, day 3, 5x by a leverage action: +300 - 4.8 - 4.92 = +290.28 (ALL only)
+//   round 2 ETH short, day 15, 4x seen by a certified hour, +2.5 funding: +200 - 4 - 3.92 + 2.5 = +194.58 (30D)
+//   round 3 SOL long, day 36, leverage not recorded: -200 - 1.2 - 1.12 = -202.32 (7D)
+//   round 4 DOGE long, day 40, 25x, liquidated: -150 - 0.6 - 0.54 = -151.14 (24H)
+//   round 5 ETH long, day 40, 10x: +80 - 1.04 - 1.07 = +77.89 (24H)
 //   open BTC long, day 40 09:00, 0.1 at 62000, fee 2.48, +50 unrealized at 12:02; a builder-dex buy of 2 xyz:GOLD at 2400.
-// Volume (px x sz, both legs): R1 24300, R2 19800, R3 5800, R4 2850, R5 5280, open BTC 6200, xyz:GOLD 4800.
+// Volume (px x sz, both legs): round 1 24300, round 2 19800, round 3 5800, round 4 2850, round 5 5280, open BTC 6200, xyz:GOLD 4800.
 import { describe, expect, test } from "bun:test"
 import { createHash } from "node:crypto"
 import perps from "../../test/fixtures/candle-perps-source.json"
@@ -61,21 +61,21 @@ const EXPECTED: Record<Window, Record<string, number>> = {
     realizedUsd: -270, fundingUsd: 0, feesUsd: 8.05, unrealizedUsd: 50, netUsd: -228.05,
     volumeUsd: 24930, builderDexVolumeUsd: 4800, feesToVolumePct: (8.05 / 20130) * 100,
     roundsClosed: 3, wins: 1, losses: 2, winRatePct: 100 / 3, largestWinUsd: 77.89, largestLossUsd: -202.32,
-    // R3's leverage is not recorded: left out of both figures and counted.
+    // Round 3's leverage is not recorded: left out of both figures and counted.
     highestLeverage: 25, averageLeverage: 17.5, leverageNotRecordedRounds: 1, liquidations: 1, maxDrawdownUsd: 484.86 - 131.4,
   },
   "30d": {
     realizedUsd: -70, fundingUsd: 2.5, feesUsd: 15.97, unrealizedUsd: 50, netUsd: -33.47,
     volumeUsd: 44730, builderDexVolumeUsd: 4800, feesToVolumePct: (15.97 / 39930) * 100,
     roundsClosed: 4, wins: 2, losses: 2, winRatePct: 50, largestWinUsd: 194.58, largestLossUsd: -202.32,
-    // R2's 4x comes from the certified hour that saw it open.
+    // Round 2's 4x comes from the certified hour that saw it open.
     highestLeverage: 25, averageLeverage: (25 + 10 + 4) / 3, leverageNotRecordedRounds: 1, liquidations: 1, maxDrawdownUsd: 353.46,
   },
   all: {
     realizedUsd: 230, fundingUsd: 2.5, feesUsd: 25.69, unrealizedUsd: 50, netUsd: 256.81,
     volumeUsd: 69030, builderDexVolumeUsd: 4800, feesToVolumePct: (25.69 / 64230) * 100,
     roundsClosed: 5, wins: 3, losses: 2, winRatePct: 60, largestWinUsd: 290.28, largestLossUsd: -202.32,
-    // The prior build's day 8 point, 520, is the all-time peak; the trough is 131.40 after R4.
+    // The prior build's day 8 point, 520, is the all-time peak; the trough is 131.40 after round 4.
     highestLeverage: 25, averageLeverage: (25 + 10 + 4 + 5) / 4, leverageNotRecordedRounds: 1, liquidations: 1, maxDrawdownUsd: 520 - 131.4,
   },
 }
@@ -150,7 +150,7 @@ describe("the summary per window, every figure by hand", () => {
     // All starts at the first daily point (day 4, the chart's "perps counted from") and takes the days before the first hour.
     expect(series("all").points).toBe(2 + 30 * 24 + 1 + 1)
     expect(series("all").moves.slice(0, 3)).toEqual([{ at: "2027-01-05T00:00Z", pnlUsd: 290.28 }, { at: "2027-01-09T00:00Z", pnlUsd: 520 }, { at: "2027-01-11T12:00Z", pnlUsd: 290.28 }])
-    // While R2 was open the certified hour's unrealized (-40) is in the point; the series ends at the all-time net.
+    // While round 2 was open the certified hour's unrealized (-40) is in the point; the series ends at the all-time net.
     expect(series("30d").moves.map((m) => m.pnlUsd)).toEqual([290.28, 248.78, 484.86, 282.54, 131.4, 209.29, 256.81, 256.81])
     for (const w of WINDOWS) expect(series(w).moves.at(-1)).toEqual({ at: "2027-02-10T12:30Z", pnlUsd: summary("summary-all").netUsd })
   })
@@ -327,7 +327,7 @@ describe("the Candle Harness and the tool", () => {
 
   test("the read is a read by class, its answer passed through whole, and `candle agent <id> --perps` pointed at it", () => {
     expect(TOOL_CLASSES.candle_get_agent_perps_summary).toEqual({ class: "read" })
-    for (const mode of ["live", "paper"] as const) expect(classify("candle_get_agent_perps_summary", { profileId: recorded.profile, window: "7d" }, mode)).toEqual({ class: "read" })
+    expect(classify("candle_get_agent_perps_summary", { profileId: recorded.profile, window: "7d" })).toEqual({ class: "read" })
     for (const id of Object.keys(ANSWERED)) {
       // Unavailable perps and no perps history are answers, not errors.
       expect(toOutcome({ content: [{ type: "text", text: JSON.stringify(answer(id)) }], isError: false })).toEqual({ kind: "ok", result: answer(id) })

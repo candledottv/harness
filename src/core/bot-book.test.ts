@@ -88,7 +88,7 @@ describe("a Hood token written in another case", () => {
       ],
     })
     await s.trade("op-in", ENTRY(), { side: "buy", mint: HOOD })
-    expect(s.book.holds("confluence-small", HOOD.toLowerCase(), "live")).toBe(true)
+    expect(s.book.holds("confluence-small", HOOD.toLowerCase())).toBe(true)
     // An exit that names no position sells the bot's open position in the token, however the mint is cased.
     await s.trade("op-out", { name: "confluence-small", act: "exit", reason: "bot" }, { side: "sell", mint: HOOD.toLowerCase() })
     expect(s.book.open("confluence-small")).toEqual([])
@@ -107,10 +107,10 @@ describe("live fills", () => {
     // The fill is on every trade's success row, not only a bot's: the P&L tab can list them.
     expect(s.journal.rows().find((r) => r.type === "operation.succeeded")?.fill).toMatchObject({ side: "buy", mint: MINT, wallet: "embedded", tokensRaw: "4900000", assetRaw: "10000000", feeRaw: "25000", measured: "chain", assetUsd: SOL_USD })
     const [p] = s.book.open("confluence-small")
-    expect(p).toMatchObject({ id: "op-in", bot: "confluence-small", agent: "momentum", wallet: "embedded", mode: "live", mint: MINT, tokensRaw: "4900000", costRaw: "10025000", signal: 101, soldRaw: "0" })
+    expect(p).toMatchObject({ id: "op-in", bot: "confluence-small", agent: "momentum", wallet: "embedded", mint: MINT, tokensRaw: "4900000", costRaw: "10025000", signal: 101, soldRaw: "0" })
     // 0.010025 SOL at $200.
     expect(p!.costUsd).toBeCloseTo(2.005, 6)
-    expect(s.book.holds("confluence-small", MINT, "live")).toBe(true)
+    expect(s.book.holds("confluence-small", MINT)).toBe(true)
 
     await s.trade("op-out", EXIT("op-in"), { side: "sell" })
     expect(s.book.open("confluence-small")).toEqual([])
@@ -126,8 +126,7 @@ describe("live fills", () => {
     for (const row of s.journal.rows()) s.book.note(row)
     expect(s.book.get("op-in")!.exits).toHaveLength(1)
     expect(s.book.get("op-in")!.soldRaw).toBe("4900000")
-    expect(s.book.totals("confluence-small", "live")).toMatchObject({ open: 0, closed: 1, valued: true })
-    expect(s.book.totals("confluence-small", "paper")).toMatchObject({ open: 0, closed: 0, realizedUsd: 0 })
+    expect(s.book.totals("confluence-small")).toMatchObject({ open: 0, closed: 1, valued: true })
     // Between two times, by when its exit filled: the away note's P&L over a gap.
     const exitAt = Date.parse(closed.exits[0]!.at)
     expect(s.book.realizedBetween("confluence-small", exitAt - 1, exitAt + 1).usd).toBeCloseTo(3.79 - 2.005, 6)
@@ -177,40 +176,6 @@ describe("live fills", () => {
     expect(s.book.sellPlan(p, { holding: 1000n, byAmount: true, decimals: 0, label: "MOON" })).toMatchObject({ by: "amount", amountRaw: 30n })
     // The wallet holding only what the bot bought: all of it, as before.
     expect(s.book.sellPlan(p, { holding: 1040n, byAmount: true, decimals: 0, label: "MOON" })).toMatchObject({ by: "amount", amountRaw: 50n })
-  })
-})
-
-describe("paper", () => {
-  test("a paper bot's buy and sell through the tool face: the fill and the bot on the paper row, kept apart from live", async () => {
-    const s = await setup()
-    const answers: Record<string, unknown>[] = [
-      { clientTradeId: "p1", api: { success: true, paper: true, side: "buy", mint: MINT, quoteAsset: "sol", amountRaw: "10000000", expectedOutRaw: "500000000", feeRaw: "25000", tokenDecimals: 6 } },
-      { clientTradeId: "p2", api: { success: true, paper: true, side: "sell", mint: MINT, quoteAsset: "sol", amountRaw: "500000000", expectedOutRaw: "15000000", feeRaw: "37500", tokenDecimals: 6 } },
-    ]
-    const desk: CardDesk = { held: () => undefined, propose: async () => ({}) as never }
-    const face = new ToolFace({
-      pool: { for: () => ({ call: async (): Promise<ToolOutcome> => ({ kind: "ok", result: answers.shift() }) }) },
-      cards: desk,
-      journal: s.journal,
-      mode: () => "paper",
-      sizing: {
-        markets: { resolve: async (_a: string, mint: string) => ({ ok: true as const, market: { chain: "solana" as const, mint, candleLaunched: false } }) },
-        pricing: { asset: async (_a: string, asset: string) => (asset === "SOL" ? { usd: SOL_USD, at: T0, source: "test" } : undefined) },
-        spendAsset: () => "SOL" as const,
-      },
-    })
-    await face.call({ clientId: "core", role: "core", agent: "momentum", bot: ENTRY("paper-bot", 7) }, "candle_trade", { mint: MINT, side: "buy", amount: "0.01" })
-    const row = s.journal.rows().at(-1)!
-    expect(row).toMatchObject({ type: "paper.call", bot: "paper-bot", botAct: "entry", botSignal: 7, fill: { side: "buy", wallet: "paper", tokensRaw: "500000000", tokenDecimals: 6, paper: true, assetUsd: SOL_USD } })
-    const [p] = s.book.open("paper-bot", "paper")
-    expect(p).toMatchObject({ id: `paper:${row.seq}`, mode: "paper", wallet: "paper", decimals: 6 })
-    expect(s.book.entryPriceUsd(p!)).toBeCloseTo((0.010025 * SOL_USD) / 500, 9)
-    // Paper sells by the bot's own amount: the key's paper book is shared with the agent's own paper trades.
-    expect(s.book.sellPlan(p!, { byAmount: false })).toEqual({ by: "amount", amountRaw: 500000000n, amount: "500" })
-    await face.call({ clientId: "core", role: "core", agent: "momentum", bot: EXIT(p!.id, "paper-bot") }, "candle_trade", { mint: MINT, side: "sell", amount: "500" })
-    expect(s.book.totals("paper-bot", "paper")).toMatchObject({ open: 0, closed: 1, valued: true })
-    expect(s.book.totals("paper-bot", "paper").realizedUsd).toBeCloseTo((0.015 - 0.0000375) * SOL_USD - 0.010025 * SOL_USD, 6)
-    expect(s.book.totals("paper-bot", "live")).toMatchObject({ open: 0, closed: 0 })
   })
 })
 
@@ -272,10 +237,10 @@ describe("a removed bot", () => {
     expect(s.book.open("confluence-small")).toHaveLength(2)
     await s.journal.append({ type: "bot.removed", mode: "live", agent: "momentum", name: "confluence-small", positions: "leave", by: "view-1" })
     expect(s.book.open("confluence-small")).toEqual([])
-    expect(s.book.holds("confluence-small", MINT, "live")).toBe(false)
+    expect(s.book.holds("confluence-small", MINT)).toBe(false)
     expect(s.book.get("op-in")).toMatchObject({ left: true, removed: true })
     // Left unsold, they're no trade of the name's: a bot saved under it later starts from nothing.
-    expect(s.book.totals("confluence-small", "live")).toEqual({ open: 0, closed: 0, realizedUsd: 0, valued: true })
+    expect(s.book.totals("confluence-small")).toEqual({ open: 0, closed: 0, realizedUsd: 0, valued: true })
     // Another bot's position is its own still.
     expect(s.book.open("other-bot")).toHaveLength(1)
     // What the removed bot left is the person's now: another bot's exit doesn't count it as a bot's own.
@@ -310,7 +275,7 @@ describe("a removed bot", () => {
     expect(sold.closedAt).toBe(removedAt!)
     expect(s.book.realizedUsd(sold)).toBeCloseTo(3.79 - 2.005, 6)
     // What it realized stays on the removed bot's position; the name's own book is empty for whoever takes it next.
-    expect(s.book.totals("confluence-small", "live")).toEqual({ open: 0, closed: 0, realizedUsd: 0, valued: true })
+    expect(s.book.totals("confluence-small")).toEqual({ open: 0, closed: 0, realizedUsd: 0, valued: true })
     expect(s.book.open("confluence-small")).toEqual([])
   })
 
@@ -320,14 +285,14 @@ describe("a removed bot", () => {
     await s.trade("op-in", ENTRY(), { side: "buy" })
     await s.trade("op-in-2", ENTRY("confluence-small", 102), { side: "buy", mint: OTHER })
     await s.trade("op-out", EXIT("op-in", "confluence-small", "take_profit"), { side: "sell" })
-    expect(s.book.totals("confluence-small", "live")).toMatchObject({ open: 1, closed: 1 })
-    expect(s.book.totals("confluence-small", "live").realizedUsd).not.toBe(0)
+    expect(s.book.totals("confluence-small")).toMatchObject({ open: 1, closed: 1 })
+    expect(s.book.totals("confluence-small").realizedUsd).not.toBe(0)
     await s.journal.append({ type: "bot.removed", mode: "live", agent: "momentum", name: "confluence-small", positions: "leave", by: "view-1" })
     const empty = { open: 0, closed: 0, realizedUsd: 0, valued: true }
     for (const book of [s.book, (await (async () => (await s.journal.close(), await setup({ dir: s.dir })))()).book]) {
       expect(book.of("confluence-small")).toEqual([])
-      expect(book.totals("confluence-small", "live")).toEqual(empty)
-      expect(book.realizedBetween("confluence-small", 0, Date.now() + 60_000, "live")).toEqual({ usd: 0, exits: 0, valued: true })
+      expect(book.totals("confluence-small")).toEqual(empty)
+      expect(book.realizedBetween("confluence-small", 0, Date.now() + 60_000)).toEqual({ usd: 0, exits: 0, valued: true })
       // The earlier bot's positions are still there by id, for the rows that name them.
       expect(book.get("op-in")).toMatchObject({ past: true })
     }
@@ -340,7 +305,6 @@ describe("selling only its own", () => {
     bot: "a",
     agent: "momentum",
     wallet: "embedded",
-    mode: "live",
     mint: MINT,
     asset: "SOL",
     tokensRaw: "1000",
@@ -387,8 +351,8 @@ describe("selling only its own", () => {
     // 500 left of their 1,000: each sells half its own.
     expect(both.sellPlan(a, { holding: 500n, byAmount: true })).toMatchObject({ amountRaw: 300n, outsideRaw: 300n })
     expect(both.sellPlan(b, { holding: 500n, byAmount: true })).toMatchObject({ amountRaw: 200n, outsideRaw: 200n })
-    // Another token, another wallet or paper aren't counted against it.
-    const elsewhere = book(a, position({ id: "op-c", bot: "c", mint: OTHER }), position({ id: "op-d", bot: "d", wallet: TEE }), position({ id: "op-e", bot: "e", mode: "paper" }))
+    // Another token or another wallet aren't counted against it.
+    const elsewhere = book(a, position({ id: "op-c", bot: "c", mint: OTHER }), position({ id: "op-d", bot: "d", wallet: TEE }))
     expect(elsewhere.sellPlan(a, { holding: 600n, byAmount: true })).toMatchObject({ amountRaw: 600n })
   })
 
@@ -428,7 +392,6 @@ describe("a buy read back by its id: sized only from a price near its fill, and 
     bot: "a",
     agent: "momentum",
     wallet: "embedded",
-    mode: "live",
     mint: MINT,
     asset: "SOL",
     decimals: 0,

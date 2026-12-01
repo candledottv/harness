@@ -51,7 +51,7 @@ export function researchScene(now: number, which: ResearchVariant, token: Resear
   }
   if (which === "reading") return { token, check: { candle: { at: null, data: null }, hacc: { at: null, data: null } }, traders: { at: null, data: null }, signals: { at: null, data: null }, mentions: { at: null, data: null } }
   if (which === "hacc-off") {
-    const cant = "Hacc's data is off in this Candle Harness's config ([hacc] enabled = false)."
+    const cant = "Candle Intelligence is off in this Candle Harness's config ([hacc] enabled = false)."
     return { token, check: { candle, hacc: { at: null, data: null, cant } }, traders: { at: null, data: null, cant }, signals: { at: null, data: null, cant }, mentions: { at: null, data: null, cant } }
   }
   const young = which === "young"
@@ -77,7 +77,7 @@ export function youngMarket(now: number, base: TokenView): TokenView {
     samples,
     history: [],
     candles: [],
-    historyRead: { source: "samples", at: now - 3 * 60_000, words: "Hacc has no trades for it in the last hour." },
+    historyRead: { source: "samples", at: now - 3 * 60_000, words: "Candle Intelligence has no trades for it in the last hour." },
     change1h: null,
   }
 }
