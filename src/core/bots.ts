@@ -105,6 +105,8 @@ export interface BotBookDeps {
   payRefusal?(agent: string, wallet: string, chain?: ChainSlug): string | undefined
   /** How many positions a bot holds open: one whose entries are held keeps the core up only while it holds some. */
   openPositions?(name: string): number
+  /** Single-leader lease check: returns a BOT_LEASED_ELSEWHERE hold if another core owns this bot. */
+  leaseCheck?(name: string): { code: "BOT_LEASED_ELSEWHERE"; words: string } | undefined
   onChange(): void
 }
 
@@ -230,6 +232,8 @@ export class BotBook {
       return { code: "CHANGED_OUTSIDE", exits: true, words: "It was changed in bots.toml since it was approved, so it takes no new entries; its exits still sell as it was approved. Ask the agent to propose the change, and approve its card." }
     }
     if (!this.deps.agents().includes(b.agent)) return { code: "AGENT_GONE", exits: false, words: `${b.agent} isn't one of your agents now, so it doesn't trade.` }
+    const lease = this.deps.leaseCheck?.(b.name)
+    if (lease) return { code: lease.code, exits: false, words: lease.words }
     const gate = this.gate(b.agent)
     if (gate.state === "free") return { code: "PLAN_FREE", exits: true, words: `The plan is Free now. ${BOTS_PLAN_WORDS} to enter; its exits still sell, and it comes back on with one.` }
     if (gate.state === "unknown") return { code: "PLAN_UNKNOWN", exits: true, words: `${gate.words} Its exits still sell.` }

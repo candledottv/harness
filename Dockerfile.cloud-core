@@ -1,0 +1,42 @@
+# Multi-stage minimal OCI image for isolated cloud candle-harness core runners (--cloud-ws).
+# Persists hot state on /var/lib/candle/state (mode 0700) with zero plaintext API keys on disk.
+
+FROM oven/bun:1.4.4-debian AS builder
+WORKDIR /src
+
+COPY package.json bun.lock tsconfig.json tsconfig.shared.json ./
+RUN bun install --frozen-lockfile
+
+COPY src ./src
+COPY scripts ./scripts
+COPY skills ./skills
+COPY skills-harness ./skills-harness
+COPY build-skills ./build-skills
+
+RUN bun run build
+
+FROM debian:bookworm-slim AS runtime
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends ca-certificates \
+  && rm -rf /var/lib/apt/lists/* \
+  && groupadd --gid 10001 candle \
+  && useradd --uid 10001 --gid 10001 --home-dir /var/lib/candle --shell /usr/sbin/nologin --no-create-home candle \
+  && mkdir -p /var/lib/candle/state \
+  && chown -R candle:candle /var/lib/candle \
+  && chmod 0700 /var/lib/candle /var/lib/candle/state
+
+COPY --from=builder --chmod=0755 /src/dist/candle-harness /usr/local/bin/candle-harness
+
+USER candle
+WORKDIR /var/lib/candle
+
+ENV CANDLE_HARNESS_HOME=/var/lib/candle
+ENV CANDLE_HARNESS_CLOUD_WS=1
+ENV CANDLE_HARNESS_WS_HOST=0.0.0.0
+ENV CANDLE_HARNESS_WS_PORT=8080
+
+VOLUME ["/var/lib/candle/state"]
+EXPOSE 8080
+
+ENTRYPOINT ["/usr/local/bin/candle-harness"]
+CMD ["core", "--cloud-ws", "--ws-port", "8080"]

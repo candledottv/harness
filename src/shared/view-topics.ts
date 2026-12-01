@@ -900,7 +900,7 @@ export interface BotState {
 export type BotsGate = { state: "ok" } | { state: "free" | "unknown"; words: string }
 
 export interface BotHeld {
-  code: "NOT_APPROVED" | "CHANGED_OUTSIDE" | "AGENT_GONE" | "PLAN_FREE" | "PLAN_UNKNOWN"
+  code: "NOT_APPROVED" | "CHANGED_OUTSIDE" | "AGENT_GONE" | "PLAN_FREE" | "PLAN_UNKNOWN" | "BOT_LEASED_ELSEWHERE"
   words: string
   exits: boolean
 }
@@ -1002,7 +1002,7 @@ export interface BotProcessView {
 }
 
 export interface CodeBotHeld {
-  code: "NOT_APPROVED" | "CHANGED_OUTSIDE" | "AGENT_GONE" | "PLAN_FREE" | "PLAN_UNKNOWN"
+  code: "NOT_APPROVED" | "CHANGED_OUTSIDE" | "AGENT_GONE" | "PLAN_FREE" | "PLAN_UNKNOWN" | "BOT_LEASED_ELSEWHERE"
   words: string
   sells: boolean
 }

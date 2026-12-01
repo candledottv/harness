@@ -105,6 +105,10 @@ export interface TriggerBookDeps {
   feeBps(agent: string): number
   /** The rules bots saved, by name: a trigger on a bot names one of them. */
   botNames?(): string[]
+  /** When true (core.drain), new trigger evaluations are paused while protective exits stay alive. */
+  draining?(): boolean
+  /** Single-leader lease check: refuses starting or firing a trigger leased elsewhere. */
+  leaseCheck?(name: string): { code: "BOT_LEASED_ELSEWHERE"; words: string } | undefined
   /** The code bots saved, by name: a trigger on a bot names one of them too, and only theirs say a word. */
   codeBotNames?(): string[]
   /** The P&L window showing now: what a P&L trigger whose line names none takes, for good, when it's proposed. */
@@ -455,9 +459,10 @@ export class TriggerBook {
     return t.on && this.state.triggers[t.name]?.on === true
   }
 
-  /** The triggers that watch and fire now: switched on, and nothing holds them. */
+  /** The triggers that watch and fire now: switched on, not draining, and nothing holds them. */
   live(): TriggerEntry[] {
-    return this.entries().filter((t) => this.isOn(t) && !this.heldBy(t))
+    if (this.deps.draining?.()) return []
+    return this.entries().filter((t) => this.isOn(t) && !this.heldBy(t) && !this.deps.leaseCheck?.(t.name))
   }
 
   view(): TriggersTopic {
@@ -666,6 +671,8 @@ export class TriggerBook {
     }
     if (!t) throw refused("UNKNOWN_TRIGGER", `No trigger named "${name}".${this.namesWords()}`)
     if (!from.main) throw refused("MAIN_VIEW_ONLY", "A trigger is switched back on from the main window, not a popped pane.")
+    const lease = this.deps.leaseCheck?.(name)
+    if (lease) throw refused(lease.code, lease.words)
     const held = this.heldBy(t)
     if (held) throw refused(held.code, `"${name}" can't be switched on: ${held.words}`)
     const w = this.deps.file.write({ [name]: { ...t, on: true } })
@@ -704,6 +711,8 @@ export class TriggerBook {
     const shape = parseTriggerShape(t.expansion)
     if (!shape.ok || shape.value.when.kind !== "event" || shape.value.when.event !== "call") throw refused("NOT_ON_CALL", `"${name}" fires on its own condition. Only a trigger written on call is fired from outside.`)
     if (!this.isOn(t)) throw refused("TRIGGER_OFF", `"${name}" is off. Switch it on in the Triggers overlay first.`)
+    const lease = this.deps.leaseCheck?.(name)
+    if (lease) throw refused(lease.code, lease.words)
     const held = this.heldBy(t)
     if (held) throw refused(held.code, `"${name}" didn't fire: ${held.words}`)
     const last = this.state.triggers[name]?.lastFired

@@ -144,7 +144,9 @@ import { CodeBotBook, type CodeBotProposal, type CodeHeldExitView, codeBotCard, 
 import { readLogTail, Supervisor, type SupervisorTuning } from "./supervisor"
 import { type CaffeinateSpawn, KeepAwake } from "./keep-awake"
 import { cardAnswer, type CardView, type FaceClient, GROUP_WALLETS_TOOL, NAME_WALLETS_TOOL, offeredTools, SHOW_WALLETS_TOOL, ToolFace, VIEW_TOOL, withOwnPrefix, withReason, withScreenNotes } from "./tool-face"
-import { CoreNotifier } from "./notifier"
+import { CoreNotifier, type PushWebhookConfig } from "./notifier"
+import { BotLeaseBook, type ExecutionOwner, isExecutionOwner } from "./cloud-bridge"
+import type { WebAuthnVerifier } from "./webauthn"
 import { writeBotsFolder } from "../build/folder"
 import { readWorkspaceSnapshot, saveWorkspace } from "./workspace-store"
 import type { WorkspaceSaveParams } from "../shared/workspace"
@@ -242,6 +244,26 @@ export interface CoreOptions {
   openBrowser?: (url: string) => boolean
   /** Optional localhost WebSocket port alongside core.sock (0 picks a free port; env CANDLE_HARNESS_WS_PORT). */
   wsPort?: number
+  /** Optional WebSocket bind host (defaults to 127.0.0.1, or 0.0.0.0 in cloudWs mode). */
+  wsHost?: string
+  /** Cloud runner mode (--cloud-ws): gateway multi-view attach, RAM-only keys, WebAuthn approvals, no pane/PTY methods. */
+  cloudWs?: boolean
+  /** Shared gateway service secret for validating cloud view connections (env CANDLE_HARNESS_GATEWAY_SECRET). */
+  gatewaySecret?: string
+  /** Maximum concurrent view connections in --cloud-ws mode (default 8). */
+  maxCloudViews?: number
+  /** RAM-only agent API keys injected at boot in --cloud-ws mode (zero plaintext files written to state/keys/). */
+  inMemoryKeys?: Record<string, string>
+  /** Optional async KMS unwrap hook returning agent -> cndl_live_ API keys strictly in memory at boot. */
+  unwrapKeys?: () => Promise<Record<string, string>>
+  /** Optional cryptographic WebAuthn verifier hook for interactive card approvals (required in --cloud-ws mode). */
+  webauthnVerifier?: WebAuthnVerifier
+  /** Optional internal push webhook emitter for --cloud-ws mode (env CANDLE_HARNESS_PUSH_URL / CANDLE_HARNESS_PUSH_SECRET). */
+  pushWebhook?: Pick<PushWebhookConfig, "url" | "secret" | "fetch">
+  /** Single-leader execution owner identity ("cloud" when cloudWs is true, "local" otherwise). */
+  executionOwner?: ExecutionOwner
+  /** Initial single-leader bot leases mapping bot/trigger name to "cloud" | "local". */
+  botLeases?: Record<string, ExecutionOwner>
   /** Optional seam for scoped key provisioning in headless tests. */
   provisionScopedKey?: (req: {
     agent: string
@@ -302,6 +324,12 @@ export interface RunningCore {
   botSignals: SignalStream
   account: string
   coreId: string
+  /** Single-leader bot lease book enforcing executionOwner ("cloud" | "local"). */
+  leases: BotLeaseBook
+  /** Whether this core owns "cloud" or "local" execution leases. */
+  executionOwner: ExecutionOwner
+  /** Whether this core is running in `--cloud-ws` cloud runner mode. */
+  cloudWs: boolean
   /** Resolves when the MCP children have started (or failed to). */
   candleReady: Promise<void>
   wsUrl?: string
@@ -364,6 +392,12 @@ export const OWNER_CONFIRM_WORDS: Readonly<Record<string, string>> = {
 
 export async function startCore(opts: CoreOptions): Promise<RunningCore> {
   const { paths, config } = opts
+  const cloudWs = opts.cloudWs === true || opts.env.CANDLE_HARNESS_CLOUD_WS === "1" || opts.env.CANDLE_HARNESS_CLOUD_WS === "true"
+  const executionOwner: ExecutionOwner = opts.executionOwner ?? (cloudWs ? "cloud" : "local")
+  const gatewaySecret = opts.gatewaySecret ?? (opts.env.CANDLE_HARNESS_GATEWAY_SECRET?.trim() || undefined)
+  const pushWebhookUrl = opts.pushWebhook?.url ?? (opts.env.CANDLE_HARNESS_PUSH_URL?.trim() || undefined)
+  const pushWebhookSecret = opts.pushWebhook?.secret ?? (opts.env.CANDLE_HARNESS_PUSH_SECRET?.trim() || undefined)
+  let draining = false
   const now = opts.now ?? Date.now
   const startedAt = now()
   /**
@@ -375,14 +409,53 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
     configSeenMtime = statSync(paths.configFile, { throwIfNoEntry: false })?.mtimeMs ?? configSeenMtime
   }
   await ensureStateDir(paths)
-  for (const dir of [paths.keysDir, paths.turnsDir]) await mkdir(dir, { recursive: true, mode: 0o700 })
+  // In --cloud-ws mode, never write plaintext key files to state/keys/; keys live strictly in RAM.
+  for (const dir of cloudWs ? [paths.turnsDir] : [paths.keysDir, paths.turnsDir]) await mkdir(dir, { recursive: true, mode: 0o700 })
 
   const lock: InstanceLock = await acquireInstanceLock({ lockPath: paths.lock, socketPath: paths.socket })
   let journal: Journal | undefined
   try {
     await clearStaleSocket(paths.socket)
     const redactor = new Redactor()
-    const keys = loadKeys(paths, config)
+    redactor.add(gatewaySecret)
+    redactor.add(pushWebhookSecret)
+    redactor.add(opts.env.CANDLE_CLOUD_API_KEY)
+    redactor.add(opts.env.CANDLE_CLOUD_KEYS_JSON)
+    const keys = cloudWs ? new Map<string, string>() : loadKeys(paths, config)
+    if (cloudWs) {
+      const registerRamKey = (agent: string, rawKey: string) => {
+        const trimmed = rawKey.trim()
+        if (trimmed) redactor.add(trimmed)
+        if (!isAgentName(agent)) return
+        const check = validateKeyPaste(trimmed)
+        if (!check.ok) return
+        keys.set(agent, check.key)
+        if (!Object.hasOwn(config.agents, agent)) {
+          config.agents[agent] = { name: agent }
+        }
+      }
+      if (opts.env.CANDLE_CLOUD_KEYS_JSON) {
+        try {
+          const parsed = JSON.parse(opts.env.CANDLE_CLOUD_KEYS_JSON) as Record<string, unknown>
+          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+            for (const [agent, val] of Object.entries(parsed)) {
+              if (typeof val === "string") registerRamKey(agent, val)
+            }
+          }
+        } catch {}
+      }
+      if (opts.env.CANDLE_CLOUD_API_KEY) {
+        const agent = opts.env.CANDLE_CLOUD_AGENT?.trim() || config.activeAgent || "trader"
+        registerRamKey(agent, opts.env.CANDLE_CLOUD_API_KEY)
+      }
+      if (opts.inMemoryKeys) {
+        for (const [agent, val] of Object.entries(opts.inMemoryKeys)) registerRamKey(agent, val)
+      }
+      if (opts.unwrapKeys) {
+        const unwrapped = await opts.unwrapKeys()
+        for (const [agent, val] of Object.entries(unwrapped)) registerRamKey(agent, val)
+      }
+    }
     // Whether this machine can hold the code runner (hold.ts): read once, since it's the kernel's or the system's.
     const runHold = await holdSupport()
     /** The programs the agent's code runner runs, when it's on and held here. */
@@ -416,12 +489,13 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
     const paused = () => kill?.paused() ?? true
 
     const tokens = await TokenBook.open({ tokens: paths.tokens, viewToken: paths.viewToken }, now)
+    if (cloudWs && gatewaySecret) tokens.setGatewaySecret(gatewaySecret)
     // A replaced view token is refused, so only the live one needs redacting.
     tokens.onRotate((token, previous) => {
       if (previous !== undefined) redactor.remove(previous)
       redactor.add(token)
     })
-    await tokens.publishViewToken()
+    if (!cloudWs) await tokens.publishViewToken()
 
     // Each key's request budget: every call through a key is counted, and background
     // reads go only while they fit in half its Candle limit, so they never cost a trade.
@@ -792,6 +866,24 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       ...(opts.caffeinate ? { spawn: opts.caffeinate } : {}),
       onChange: () => publishStatus?.(),
     })
+    // Single-leader bot & trigger execution leases ("cloud" | "local").
+    const leases = new BotLeaseBook({
+      statePath: paths.botLeases,
+      selfOwner: executionOwner,
+      ...(opts.botLeases ? { initial: opts.botLeases } : {}),
+      onChange: () => {
+        botEntries?.refresh()
+        triggerWatch?.refresh()
+        void supervisor?.reconcile().catch(() => {})
+        void publish("bots", botsTopic())
+        void publish("triggers", triggers.view())
+        publishStatus?.()
+      },
+    })
+    const leaseHoldFor = (name: string): { code: "BOT_LEASED_ELSEWHERE"; words: string } | undefined => {
+      const verdict = leases.checkLeader(name)
+      return verdict.ok ? undefined : { code: verdict.code, words: verdict.message }
+    }
     // Triggers, read by the core's own line reader: their file, their state, and the plan gate.
     // The code bots' names, once their book is made below: a trigger on a bot may name one.
     let codeBotNames: () => string[] = () => []
@@ -808,6 +900,8 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       feeBps: (agent) => status.get(agent)?.feeBps ?? FALLBACK_FEE_BPS,
       botNames: () => bots.entries().map((b) => b.name),
       codeBotNames: () => codeBotNames(),
+      draining: () => draining,
+      leaseCheck: (name) => leaseHoldFor(name),
       onChange: () => {
         triggerWatch?.refresh()
         void publish("triggers", triggers.view())
@@ -852,6 +946,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       payWallet: botPayWallet,
       payRefusal: botPayRefusal,
       openPositions: (name) => botPositions.open(name).length,
+      leaseCheck: (name) => leaseHoldFor(name),
       onChange: () => {
         botEntries?.refresh()
         void publish("bots", botsTopic())
@@ -889,6 +984,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       runsOutside: (name) => supervisor?.view(name).runs === "outside",
       processIdle: (name) => ["ended", "down", "gave_up"].includes(supervisor?.view(name).state ?? ""),
       openPositions: (name) => botPositions.open(name).length,
+      leaseCheck: (name) => leaseHoldFor(name),
       letGo: async (name) => (codeBotDesk ? codeBotDesk.letGo(name) : []),
       onChange: () => {
         // Each connected code bot is told its state when it changed.
@@ -1247,6 +1343,45 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       return true
     }
 
+    /** Injects a decrypted agent key strictly into process RAM (zero plaintext files in state/keys/). */
+    const injectInMemoryKey = async (
+      agent: string,
+      rawKey: string,
+      injectOpts: { replace?: boolean; by?: string; limits?: { perTradeUsd: number; perDayUsd: number } } = {},
+    ): Promise<{ agent: string; prefix: string }> => {
+      const trimmed = rawKey.trim()
+      if (trimmed) redactor.add(trimmed)
+      const validated = validateKeyPaste(trimmed)
+      if (!validated.ok) throw refused(validated.code, validated.message)
+      if (!isAgentName(agent)) throw invalidParams('agent must be 1 to 32 lower-case letters, digits, "-" or "_", starting with a letter or digit.')
+      const hadKey = keys.has(agent)
+      if (hadKey && !injectOpts.replace) throw refused("AGENT_EXISTS", `${agent} already has a key in memory. Pass replace: true to rotate it.`)
+      keys.set(agent, validated.key)
+      const existing = config.agents[agent]
+      config.agents[agent] = {
+        ...(existing ?? { name: agent }),
+        ...(injectOpts.limits ? { limits: injectOpts.limits } : {}),
+      }
+      if (activeAgent === "" || !Object.hasOwn(config.agents, activeAgent)) {
+        activeAgent = agent
+        await saveAgent(paths.activeState, agent, now()).catch(() => {})
+      }
+      const prefix = apiKeyPrefix(validated.key) ?? ""
+      await j.append({ type: "key.injected", agent, keyPrefix: prefix, storage: "memory", by: injectOpts.by ?? "core.injectKey" })
+      publishStatus?.()
+      publishEngine?.()
+      if (!hadKey) {
+        void pool
+          .add({ name: agent, apiKey: validated.key })
+          .then(() => wallets.refresh(agent))
+          .then(() => publishStatus?.())
+          .catch(async (error) => {
+            await j.append({ type: "candle.start_failed", agent, error: String(error) }).catch(() => {})
+          })
+      }
+      return { agent, prefix }
+    }
+
     /** After `candle update`: every Candle child runs the new CLI, and the version is checked against the table. */
     const afterUpdate = async (): Promise<string> => {
       await pool.restart().catch(() => {})
@@ -1404,29 +1539,35 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       execute: (card) => operations.execute(card),
       refusePaused: (card) => operations.refusePaused(card),
       operations: () => operations.list(),
-      openPane: async (card, viewClientId) => {
-        const pane = (card.params as unknown as PaneParams).pane
-        const title = paneTitle(card.params as unknown as PaneParams)
-        const grant: PaneGrant = {
-          cardId: card.cardId,
-          opId: card.opId,
-          title,
-          bin: config.candle.cliPath,
-          steps: pane.steps,
-          identity: pane.identity,
-          ...(pane.agent ? { agent: pane.agent } : {}),
-          ...(pane.askPaths ? { askPaths: pane.askPaths } : {}),
-          ...(pane.capture ? { capture: pane.capture } : {}),
-          ...(pane.rule === "funds-out" ? { fundsOut: true } : {}),
-          ...(pane.newAgent ? { newAgent: pane.newAgent } : {}),
-        }
-        const minted = tickets.mint({ cardId: card.cardId, cardHash: card.cardHash, viewClientId, grant })
-        const promoteTo = pane.row === "vault promote" ? freshTeeStepOf(ownerWords(pane), agentPrefixes()) : undefined
-        const teeBefore = promoteTo ? wallets.teeOnKey(prefixOf(promoteTo.agent)!).map((w) => w.address) : undefined
-        panes.set(minted.ticketId, { opId: card.opId, cardId: card.cardId, pane, approvedAt: now(), ...(pane.row === "tee rebind" ? { holders: rebindHolders(pane) } : {}), ...(teeBefore ? { teeBefore } : {}) })
-        const operation = await operations.beginPane(card, { ticketId: minted.ticketId })
-        return { ...minted, title, operation: { state: operation.state } }
-      },
+      ...(opts.webauthnVerifier ? { webauthnVerifier: opts.webauthnVerifier } : {}),
+      ...(cloudWs ? { requireWebAuthn: true } : {}),
+      ...(cloudWs
+        ? {}
+        : {
+            openPane: async (card, viewClientId) => {
+              const pane = (card.params as unknown as PaneParams).pane
+              const title = paneTitle(card.params as unknown as PaneParams)
+              const grant: PaneGrant = {
+                cardId: card.cardId,
+                opId: card.opId,
+                title,
+                bin: config.candle.cliPath,
+                steps: pane.steps,
+                identity: pane.identity,
+                ...(pane.agent ? { agent: pane.agent } : {}),
+                ...(pane.askPaths ? { askPaths: pane.askPaths } : {}),
+                ...(pane.capture ? { capture: pane.capture } : {}),
+                ...(pane.rule === "funds-out" ? { fundsOut: true } : {}),
+                ...(pane.newAgent ? { newAgent: pane.newAgent } : {}),
+              }
+              const minted = tickets.mint({ cardId: card.cardId, cardHash: card.cardHash, viewClientId, grant })
+              const promoteTo = pane.row === "vault promote" ? freshTeeStepOf(ownerWords(pane), agentPrefixes()) : undefined
+              const teeBefore = promoteTo ? wallets.teeOnKey(prefixOf(promoteTo.agent)!).map((w) => w.address) : undefined
+              panes.set(minted.ticketId, { opId: card.opId, cardId: card.cardId, pane, approvedAt: now(), ...(pane.row === "tee rebind" ? { holders: rebindHolders(pane) } : {}), ...(teeBefore ? { teeBefore } : {}) })
+              const operation = await operations.beginPane(card, { ticketId: minted.ticketId })
+              return { ...minted, title, operation: { state: operation.state } }
+            },
+          }),
       // The engine is made below; a harness can't propose before it has started a turn.
       turnOf: (tokenId) => engine.turnOf(tokenId),
       turnEnded: (tokenId) => engine.turnState(tokenId)?.ended === true,
@@ -2108,6 +2249,9 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       walletsShown,
       perpsWrites: config.perps.writes,
       paused: paused(),
+      ...(draining ? { draining: true } : {}),
+      cloudWs,
+      executionOwner,
       typedTrades: config.cards.typedTrades,
       headless: opts.headless,
       pid: process.pid,
@@ -2137,10 +2281,15 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       pnl: pnlFigure(),
     })
 
-    const wsPort = opts.wsPort ?? parseWsPort(opts.env.CANDLE_HARNESS_WS_PORT)
+    const wsPort = opts.wsPort ?? parseWsPort(opts.env.CANDLE_HARNESS_WS_PORT) ?? (cloudWs ? 8080 : undefined)
+    const wsHost = opts.wsHost ?? (opts.env.CANDLE_HARNESS_WS_HOST?.trim() || undefined)
     server = new CoreServer({
       socketPath: paths.socket,
       ...(wsPort !== undefined ? { wsPort } : {}),
+      ...(wsHost !== undefined ? { wsHost } : {}),
+      ...(cloudWs ? { cloudWs: true } : {}),
+      ...(gatewaySecret !== undefined ? { gatewaySecret } : {}),
+      ...(opts.maxCloudViews !== undefined ? { maxCloudViews: opts.maxCloudViews } : {}),
       coreVersion: VERSION,
       journal: j,
       redactor,
@@ -2780,7 +2929,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
         const r = botPayer(agent, wallet, chain)
         return r && !r.ok && r.code === "WRONG_CHAIN" ? r.message : undefined
       },
-      paused: () => killSwitch.paused(),
+      paused: () => killSwitch.paused() || draining,
       send: (trade, client) => sendAsBot(trade, client, `the bot "${client.bot?.name ?? ""}" entered on a signal`),
       breaker: { entry: (agent, mint, label) => botTrades.entryRoom(agent, mint, label) },
       card: (cardId) => cards.get(cardId),
@@ -2864,6 +3013,29 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
           return { exitCode, stderr }
         }),
       journal: { append: (r) => j.append(r) },
+      ...(cloudWs && pushWebhookUrl
+        ? {
+            pushWebhook: {
+              url: pushWebhookUrl,
+              ...(pushWebhookSecret ? { secret: pushWebhookSecret } : {}),
+              ...(opts.pushWebhook?.fetch ? { fetch: opts.pushWebhook.fetch } : {}),
+              redact: (text: string) => redactor.text(text),
+              cardInfo: (cardId: string) => {
+                const c = cards.get(cardId)
+                if (!c) return undefined
+                return {
+                  cardId: c.cardId,
+                  cardHash: c.cardHash,
+                  headline: c.display.headline ?? c.display.title,
+                  ...(c.display.valueUsd !== undefined ? { valueUsd: c.display.valueUsd } : c.value.usd !== undefined ? { valueUsd: c.value.usd } : {}),
+                  agent: c.agent,
+                  expiresAt: c.expiresAt,
+                  state: c.state,
+                }
+              },
+            },
+          }
+        : {}),
       ...(opts.notify?.quietMs !== undefined ? { quietMs: opts.notify.quietMs } : {}),
     })
     j.onAppend((row) => notifier.row(row, tradeLog.lineFor(row.seq)?.text))
@@ -3133,6 +3305,61 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       setTimeout(() => void stop("candle-harness stop"), 50)
       return { pid: process.pid, headless: opts.headless, stopped }
     })
+    // Zero-downtime rolling deploy drain: pause new bot entries and triggers (keeping in-flight protective
+    // stop-loss exits alive), wait up to graceMs for submitting ops to settle, notify views, flush, and exit 0.
+    s.handle("core.drain", async (params, call) => {
+      mainViewOnly(call, "Draining the core")
+      const rawGrace = params.graceMs
+      if (rawGrace !== undefined && (typeof rawGrace !== "number" || !Number.isFinite(rawGrace) || rawGrace < 0 || rawGrace > 60_000)) {
+        throw invalidParams("graceMs must be a number between 0 and 60000.")
+      }
+      const graceMs = rawGrace ?? 15_000
+      draining = true
+      publishStatus?.()
+      botEntries?.refresh()
+      triggerWatch?.refresh()
+
+      const submittingCount = () =>
+        operations.list().filter((op) => op.state === "submitting").length + cards.approvingNow().length
+      const deadline = Date.now() + graceMs
+      while (submittingCount() > 0 && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, Math.min(25, Math.max(1, deadline - Date.now()))))
+      }
+      const remainingSubmitting = submittingCount()
+      const settled = remainingSubmitting === 0
+      for (const c of s.clients()) {
+        if (c.role === "view") {
+          publish("notices", { kind: "core_restarting", reason: "core.drain", graceMs, settled, remainingSubmitting }, c.clientId)
+        }
+      }
+      botPositions.flush()
+      await pnlSamples.flush().catch(() => {})
+      await away.flush().catch(() => {})
+      await botEntries?.flush().catch(() => {})
+      await triggerWatch?.flushSkips().catch(() => {})
+      await j.append({ type: "core.draining", graceMs, settled, remainingSubmitting, by: call.client.clientId })
+      setTimeout(() => void stop("core.drain"), 50)
+      return { ok: true, draining: true, graceMs, settled, remainingSubmitting }
+    })
+    // RAM-only key injection for cloud runners: registers secret in Redactor and keeps it strictly in memory.
+    s.handle("core.injectKey", async (params, call) => {
+      mainViewOnly(call, "Injecting an agent key")
+      if (!cloudWs) throw refused("CLOUD_MODE_ONLY", "core.injectKey is only available in --cloud-ws mode.")
+      if (typeof params.key !== "string") throw invalidParams("key must be a string.")
+      const agent = resolveTargetAgent(params.agent)
+      const replace = params.replace === true
+      const rawLimits = params.limits as { perTradeUsd?: unknown; perDayUsd?: unknown } | undefined
+      const limits =
+        rawLimits &&
+        typeof rawLimits.perTradeUsd === "number" &&
+        rawLimits.perTradeUsd > 0 &&
+        typeof rawLimits.perDayUsd === "number" &&
+        rawLimits.perDayUsd > 0
+          ? { perTradeUsd: rawLimits.perTradeUsd, perDayUsd: rawLimits.perDayUsd }
+          : undefined
+      const injected = await injectInMemoryKey(agent, params.key, { replace, by: call.client.clientId, ...(limits ? { limits } : {}) })
+      return { ok: true, agent: injected.agent, prefix: injected.prefix, storage: "memory" }
+    })
     s.handle("tools.list", async (_params, call) => {
       if (!keys.has(call.agent)) return { tools: [] }
       // harness_triggers and harness_bots, as triggers and bots, are Pro and Max: a Free agent, or one whose plan isn't read yet, isn't offered them.
@@ -3232,7 +3459,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
     s.handle("cards.get", async (params, call) => cardFor(call, params.cardId))
     // A view can't claim "instant": that's the core's own approval of a typed trade.
     // Only the core's own paths approve as instant or typed.
-    s.handle("cards.approve", async (params, call) => (mainViewOnly(call, "Approving a card"), cards.approve(call.client.clientId, params.cardId, params.cardHash, typeof params.how === "string" && CORE_HOWS.includes(params.how) ? "view" : params.how)))
+    s.handle("cards.approve", async (params, call) => (mainViewOnly(call, "Approving a card"), cards.approve(call.client.clientId, params.cardId, params.cardHash, typeof params.how === "string" && CORE_HOWS.includes(params.how) ? "view" : params.how, params.webauthn !== undefined ? { webauthn: params.webauthn } : {})))
     s.handle("cards.reject", async (params, call) => cards.reject(call.client.clientId, params.cardId))
     s.handle("cards.withdraw", async (params, call) => cards.withdraw(call.client.clientId, params.cardId))
     s.handle("cards.requote", async (params, call) => cards.requote(call.client.clientId, params.cardId, params.wallet === undefined ? {} : { wallet: params.wallet }))
@@ -3494,6 +3721,12 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       const requestedAgent = params.agent !== undefined ? resolveTargetAgent(params.agent) : undefined
       const suggestedAgent = poll.agent && isAgentName(poll.agent) && !config.agents[poll.agent] ? poll.agent : undefined
       const agent = requestedAgent ?? suggestedAgent ?? (!config.agents[flow.agent] ? flow.agent : freeAgentName(new Set(Object.keys(config.agents))))
+      if (cloudWs) {
+        const injected = await injectInMemoryKey(agent, check.key, { replace: true, by: call.client.clientId })
+        await finishConnectedOnboarding(agent)
+        await j.append({ type: "key.added", agent, keyPrefix: injected.prefix, source: "oauth", storage: "memory", by: call.client.clientId })
+        return { status: "authorized", agent, prefix: injected.prefix, stored: true, storage: "memory" }
+      }
       const stored = await storeNewAgentKey(paths, agent, check.key)
       if (!stored.ok) throw refused("KEY_NOT_STORED", stored.why)
       await addAgent(agent, { by: "oauth" })
@@ -3510,6 +3743,12 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       if (!validated.ok) throw refused(validated.code, validated.message)
       const agent = resolveTargetAgent(params.agent)
       const replace = params.replace === true
+      if (cloudWs) {
+        const injected = await injectInMemoryKey(agent, validated.key, { replace, by: call.client.clientId })
+        await finishConnectedOnboarding(agent)
+        await j.append({ type: "key.added", agent, keyPrefix: injected.prefix, source: "paste", storage: "memory", by: call.client.clientId })
+        return { ok: true, agent, prefix: injected.prefix, stored: true, storage: "memory" }
+      }
       const stored = await storeNewAgentKey(paths, agent, validated.key, { replace })
       if (!stored.ok) throw refused("KEY_NOT_STORED", stored.why)
       await addAgent(agent, { replace, by: "paste" })
@@ -3558,6 +3797,14 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       redactor.add(provisioned.apiKey)
       const check = validateKeyPaste(provisioned.apiKey)
       if (!check.ok) throw refused(check.code, check.message)
+      if (cloudWs) {
+        const injected = await injectInMemoryKey(agent, check.key, {
+          by: call.client.clientId,
+          ...(perTradeUsd !== undefined && perDayUsd !== undefined ? { limits: { perTradeUsd, perDayUsd } } : {}),
+        })
+        await j.append({ type: "key.added", agent, keyPrefix: injected.prefix, source: "scoped", storage: "memory", by: call.client.clientId })
+        return { ok: true, agent, prefix: injected.prefix, stored: true, storage: "memory", ...(perTradeUsd !== undefined && perDayUsd !== undefined ? { limits: { perTradeUsd, perDayUsd } } : {}) }
+      }
       const stored = await storeNewAgentKey(paths, agent, check.key, perTradeUsd !== undefined && perDayUsd !== undefined ? { limits: { perTradeUsd, perDayUsd } } : {})
       if (!stored.ok) throw refused("KEY_NOT_STORED", stored.why)
       await addAgent(agent, { by: "scoped" })
@@ -3781,9 +4028,31 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       }
       return name
     }
-    s.handle("bots.process.start", async (params, call) => supervised(call).startByPerson(codeName(params)))
+    s.handle("bots.process.start", async (params, call) => {
+      const name = codeName(params)
+      leases.assertLeader(name)
+      return supervised(call).startByPerson(name)
+    })
     s.handle("bots.process.stop", async (params, call) => supervised(call).stopByPerson(codeName(params)))
-    s.handle("bots.process.restart", async (params, call) => supervised(call).restart(codeName(params)))
+    s.handle("bots.process.restart", async (params, call) => {
+      const name = codeName(params)
+      leases.assertLeader(name)
+      return supervised(call).restart(name)
+    })
+    s.handle("bots.lease", async (params, call) => {
+      notObserver(call)
+      if (params.name === undefined && params.executionOwner === undefined) {
+        return { selfOwner: executionOwner, leases: leases.all() }
+      }
+      const name = botName(params)
+      if (params.executionOwner === undefined) {
+        return { name, executionOwner: leases.ownerOf(name), selfOwner: executionOwner }
+      }
+      if (!isExecutionOwner(params.executionOwner)) throw invalidParams('executionOwner must be "cloud" or "local".')
+      const updated = leases.setLease(name, params.executionOwner)
+      await j.append({ type: "bot.lease_changed", name, executionOwner: updated.executionOwner, selfOwner: executionOwner, by: call.client.clientId })
+      return { ...updated, selfOwner: executionOwner }
+    })
     s.handle("bots.token", async (params, call) => supervised(call).outside(codeName(params)))
     s.handle("bots.logs", async (params) => {
       const name = codeName(params)
@@ -4694,7 +4963,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
 
     await s.listen()
     const ws = s.wsAddress()
-    if (ws) {
+    if (ws && !cloudWs) {
       const writeWsDiscovery = async (token: string) => {
         const temp = `${paths.wsDiscovery}.tmp-${randomBytes(6).toString("base64url")}`
         try {
@@ -4850,7 +5119,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       return stopping
     }
 
-    return { server: s, cards, operations, pool, engine, journal: j, wallets, destinations, hacc, plans, signals, pnl, autonomy: autonomyDesk, emptyAccounts, lines, triggers, bots, codeBots, tokens, botEntries: entries, botExits: exits, failedSells, tradePace, routeWaits, watchBeat: async () => void (await triggerWatch?.beat()), botSignals, account, coreId, candleReady, ...(ws ? { wsUrl: ws.url, wsPort: ws.port } : {}), stop }
+    return { server: s, cards, operations, pool, engine, journal: j, wallets, destinations, hacc, plans, signals, pnl, autonomy: autonomyDesk, emptyAccounts, lines, triggers, bots, codeBots, tokens, botEntries: entries, botExits: exits, failedSells, tradePace, routeWaits, watchBeat: async () => void (await triggerWatch?.beat()), botSignals, account, coreId, leases, executionOwner, cloudWs, candleReady, ...(ws ? { wsUrl: ws.url, wsPort: ws.port } : {}), stop }
   } catch (error) {
     await journal?.close().catch(() => {})
     await lock.release()

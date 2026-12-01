@@ -17,7 +17,7 @@
 //   when the 5 minutes are up. A stop-loss exit goes at once, with what waited; a failed or refused sell, a held
 //   sell and Candle's pause aren't trades, and go at once as they always do.
 import type { BotPart, NotifyKind, Notice, NotifySettings } from "../shared/notify"
-import { botLines, botVerb, joinNotices, noticeOf, osNotifyCommand } from "../shared/notify"
+import { botLines, botVerb, joinNotices, noticeOf, noticeText, osNotifyCommand } from "../shared/notify"
 import type { JournalRow } from "./journal"
 import { botName, triggerName } from "./trade-log"
 import { short } from "./wallet-names"
@@ -136,6 +136,53 @@ export function rowNotice(row: JournalRow, said: string | undefined, origin: (op
   return undefined
 }
 
+/** Structured push webhook payload emitted in cloud mode. Contains zero secrets and zero raw addresses. */
+export type PushWebhookPayload =
+  | {
+      type: "card_waiting"
+      cardId: string
+      cardHash: string
+      headline: string
+      valueUsd?: number
+      agent: string
+      expiresAt: string
+    }
+  | {
+      type: "stop_loss"
+      bot: string
+      token: string
+      headline: string
+      at: string
+    }
+  | {
+      type: "bot_waiting"
+      cardId?: string
+      headline: string
+      agent: string
+      at: string
+    }
+
+export interface PushWebhookConfig {
+  url: string
+  /** Optional bearer/shared secret for authenticating internal push requests (never placed in payloads). */
+  secret?: string
+  fetch?: typeof fetch
+  /** Resolves authoritative card metadata for structured `card_waiting` push payloads. */
+  cardInfo?: (cardId: string) =>
+    | {
+        cardId: string
+        cardHash: string
+        headline: string
+        valueUsd?: number
+        agent: string
+        expiresAt: string
+        state: string
+      }
+    | undefined
+  /** Additional secret redactor (Core's Redactor.text) run before noticeText address shortening. */
+  redact?: (text: string) => string
+}
+
 export interface CoreNotifierDeps {
   settings: NotifySettings
   now(): number
@@ -154,10 +201,15 @@ export interface CoreNotifierDeps {
   /** Runs an OS notification's argv, with no shell. */
   spawn: (argv: string[]) => Promise<{ exitCode: number; stderr: string }>
   journal: { append(row: { type: string } & Record<string, unknown>): Promise<unknown> }
+  /** Optional internal push webhook emitter for --cloud-ws mode. */
+  pushWebhook?: PushWebhookConfig
   quietMs?: number
   maxWaitMs?: number
   botFoldMs?: number
 }
+
+const BOT_WAITING_ROWS = new Set(["bot.waiting", "bot.request_waiting", "bot.exit_waiting"])
+const HEX_64 = /^[0-9a-f]{64}$/
 
 export class CoreNotifier {
   private queue: { notice: Notice; cardId?: string; bot?: BotPart }[] = []
@@ -166,6 +218,8 @@ export class CoreNotifier {
   private first = 0
   private timer: ReturnType<typeof setTimeout> | undefined
   private readonly heldTold = new Map<string, number>()
+  private readonly pushedCards = new Set<string>()
+  private readonly inFlightPushes = new Set<Promise<void>>()
   private failedOnce = false
   private stopped = false
 
@@ -173,8 +227,10 @@ export class CoreNotifier {
 
   /** A row was appended; `said` is Activity's line for it, where Activity says it. */
   row(row: JournalRow, said: string | undefined): void {
-    if (this.stopped || this.deps.settings.mode === "off") return
+    if (this.stopped) return
     const n = rowNotice(row, said, (opId) => this.deps.origin(opId), this.deps.symbolOf)
+    if (this.deps.pushWebhook) this.maybePushWebhook(row, n)
+    if (this.deps.settings.mode === "off") return
     if (!n || !this.deps.settings.on.includes(n.kind)) return
     if (n.heldAgent) {
       const at = this.heldTold.get(n.heldAgent)
@@ -183,6 +239,113 @@ export class CoreNotifier {
     }
     if (n.bot) return this.botPart(noticeOf(n.kind, n.words), n.bot, n.urgent === true)
     this.add(noticeOf(n.kind, n.words), n.cardId)
+  }
+
+  private scrubPushText(text: string): string {
+    const redacted = this.deps.pushWebhook?.redact ? this.deps.pushWebhook.redact(text) : text
+    return noticeText(redacted)
+  }
+
+  private maybePushWebhook(row: JournalRow, notice: RowNotice | undefined): void {
+    const hook = this.deps.pushWebhook
+    if (!hook) return
+    // 1. Waiting approval cards: card.created (when awaiting_approval and not replacing another), trigger.waiting, bot.*waiting.
+    const isCardWaitingRow =
+      (row.type === "card.created" && !str(row.replaces) && str(row.cardId)) ||
+      row.type === "trigger.waiting" ||
+      BOT_WAITING_ROWS.has(row.type)
+    if (isCardWaitingRow) {
+      const cardId = str(row.cardId)
+      if (cardId) {
+        if (this.pushedCards.has(cardId)) return
+        const info = hook.cardInfo?.(cardId)
+        if (info && info.state === "awaiting_approval") {
+          this.markPushedCard(cardId)
+          const payload: PushWebhookPayload = {
+            type: "card_waiting",
+            cardId: info.cardId,
+            cardHash: HEX_64.test(info.cardHash) ? info.cardHash : "",
+            headline: this.scrubPushText(info.headline),
+            ...(typeof info.valueUsd === "number" && Number.isFinite(info.valueUsd) ? { valueUsd: info.valueUsd } : {}),
+            agent: this.scrubPushText(info.agent),
+            expiresAt: info.expiresAt,
+          }
+          this.emitPush(payload)
+          return
+        }
+        // Fallback from journal row fields when cardInfo isn't wired (e.g. standalone notifier tests) and card is waiting.
+        if (!info && this.deps.waiting(cardId) && str(row.cardHash) && str(row.expiresAt)) {
+          this.markPushedCard(cardId)
+          const rawValue = (row.value as { usd?: unknown } | undefined)?.usd
+          const payload: PushWebhookPayload = {
+            type: "card_waiting",
+            cardId,
+            cardHash: HEX_64.test(String(row.cardHash)) ? String(row.cardHash) : "",
+            headline: this.scrubPushText(str(row.headline) ?? str(row.title) ?? notice?.words ?? "Approval waiting"),
+            ...(typeof rawValue === "number" && Number.isFinite(rawValue) ? { valueUsd: rawValue } : {}),
+            agent: this.scrubPushText(str(row.agent) ?? ""),
+            expiresAt: String(row.expiresAt),
+          }
+          this.emitPush(payload)
+          return
+        }
+      }
+      if (BOT_WAITING_ROWS.has(row.type)) {
+        const payload: PushWebhookPayload = {
+          type: "bot_waiting",
+          ...(cardId ? { cardId } : {}),
+          headline: this.scrubPushText(notice?.words ?? `${botName(row.name)}: trade waiting for approval`),
+          agent: this.scrubPushText(str(row.agent) ?? ""),
+          at: new Date(this.deps.now()).toISOString(),
+        }
+        this.emitPush(payload)
+        return
+      }
+    }
+    // 2. Urgent stop-loss exit.
+    if (notice?.urgent && notice.bot) {
+      this.emitPush({
+        type: "stop_loss",
+        bot: this.scrubPushText(notice.bot.bot),
+        token: this.scrubPushText(notice.bot.token),
+        headline: this.scrubPushText(notice.words),
+        at: new Date(this.deps.now()).toISOString(),
+      })
+    }
+  }
+
+  private markPushedCard(cardId: string): void {
+    this.pushedCards.add(cardId)
+    if (this.pushedCards.size > 500) {
+      const oldest = this.pushedCards.values().next().value
+      if (oldest !== undefined) this.pushedCards.delete(oldest)
+    }
+  }
+
+  private emitPush(payload: PushWebhookPayload): void {
+    const hook = this.deps.pushWebhook
+    if (!hook) return
+    const fetchFn = hook.fetch ?? globalThis.fetch
+    const headers: Record<string, string> = { "content-type": "application/json" }
+    if (hook.secret) headers.authorization = `Bearer ${hook.secret}`
+    const run = Promise.resolve()
+      .then(async () => {
+        const res = await fetchFn(hook.url, { method: "POST", headers, body: JSON.stringify(payload) })
+        if (!res.ok) {
+          await this.deps.journal.append({ type: "push.failed", pushType: payload.type, status: res.status }).catch(() => {})
+        } else {
+          await this.deps.journal.append({ type: "push.sent", pushType: payload.type, ...("cardId" in payload && payload.cardId ? { cardId: payload.cardId } : {}) }).catch(() => {})
+        }
+      })
+      .catch(async (error: unknown) => {
+        await this.deps.journal
+          .append({ type: "push.failed", pushType: payload.type, error: (error instanceof Error ? error.message : String(error)).slice(0, 200) })
+          .catch(() => {})
+      })
+      .finally(() => {
+        this.inFlightPushes.delete(run)
+      })
+    this.inFlightPushes.add(run)
   }
 
   /** A bot's trade: with the queue, unless its line went in the last 5 minutes; then it waits, but a stop-loss doesn't. */
@@ -284,6 +447,7 @@ export class CoreNotifier {
   async stop(): Promise<void> {
     for (const bot of this.folds.keys()) this.release(bot)
     await this.flush()
+    if (this.inFlightPushes.size > 0) await Promise.allSettled([...this.inFlightPushes])
     this.stopped = true
   }
 }
