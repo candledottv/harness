@@ -1,9 +1,10 @@
 name: Release
 
 # Builds, signs and publishes a Candle Harness release. On a v<major>.<minor>.<patch> tag
-# pushed to candledottv/harness: the tests, the four binaries built with the tag's version, a smoke test,
-# SHA256SUMS and latest.json (scripts/build.ts --release), every file signed keyless with Sigstore as this
-# workflow on this tag, each signature checked again by cosign and by Candle's own `candle verify` (what
+# pushed to candledottv/harness: the tests, a check that Candle's API routes the device sign-in's paths, the
+# four binaries built with the tag's version, a smoke test, SHA256SUMS and latest.json
+# (scripts/build.ts --release), every file signed keyless with Sigstore as this workflow on this tag, each
+# signature checked again by cosign and by Candle's own `candle verify` (what
 # install.sh runs), install.sh run against the signed folder, then the tag's GitHub release: made as a
 # draft, filled, and only then published.
 #
@@ -106,6 +107,9 @@ jobs:
         run: |
           bun run typecheck
           bun test
+      - name: Candle's API routes the device sign-in's paths
+        # A 404 fails the release. The bodies are ones the API refuses: no device code is made.
+        run: bun scripts/device-paths-check.ts
       - name: Build the release folder
         env:
           TAG: ${{ steps.tag.outputs.tag }}

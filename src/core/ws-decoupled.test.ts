@@ -5,6 +5,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test"
 import { existsSync, readFileSync, statSync } from "node:fs"
 import { cleanupHomes, prefixedKey, startTestCore, type TestCore, testEngine, until } from "../../test/core-fixture"
+import { DEVICE_API, DEVICE_CODE, DEVICE_TOKEN, DEVICE_USER_CODE, DEVICE_VERIFICATION_URI, fakeDeviceApi } from "../../test/fake-device-api"
 import { type FakeHacc, startFakeHacc } from "../../test/fake-hacc"
 import { parseConfig } from "../config"
 import { PROTOCOL_VERSION } from "../shared/rpc"
@@ -115,9 +116,9 @@ afterEach(async () => {
 })
 
 describe("decoupled Core WebSocket listener & end-to-end JSON-RPC client", () => {
-  test("publishes 0600 ws.json discovery, enforces HTTP 404 & token auth rotation, and cleans up on stop", async () => {
+  test("a local core given no port publishes 0600 ws.json on loopback whatever the host, enforces HTTP 404 & token auth rotation, and cleans up on stop", async () => {
     const c = await startTestCore(
-      { wsPort: 0 },
+      { wsHost: "127.0.0.2" },
       { config: { agents: {}, activeAgent: "", engine: { ...testEngine, default: "quant" } } },
     )
     cores.push(c)
@@ -207,34 +208,14 @@ describe("decoupled Core WebSocket listener & end-to-end JSON-RPC client", () =>
     const oauthKey = prefixedKey("WsOauthK")
     const testKey = ["cndl", "test", `WsReject${"b".repeat(35)}`].join("_")
     const openedUrls: string[] = []
-    let pollCount = 0
+    const deviceApi = fakeDeviceApi(["authorization_pending", { key: oauthKey }])
 
     const c = await startTestCore(
       {
         wsPort: 0,
         haccHost: hacc.url,
-        oauthApiUrl: "https://oauth.candle.test",
-        oauthFetch: (async (url: string | URL | Request) => {
-          const u = String(url)
-          if (u.endsWith("/device/code")) {
-            return new Response(
-              JSON.stringify({
-                device_code: "ws_dev_code_1",
-                user_code: "WSCD-4242",
-                verification_uri: "https://alpha.candle.tv/device",
-                verification_uri_complete: "https://alpha.candle.tv/device?code=WSCD-4242",
-                expires_in: 300,
-                interval: 1,
-              }),
-              { status: 200, headers: { "content-type": "application/json" } },
-            )
-          }
-          pollCount++
-          if (pollCount === 1) {
-            return new Response(JSON.stringify({ error: "authorization_pending" }), { status: 202 })
-          }
-          return new Response(JSON.stringify({ apiKey: oauthKey, keyPrefix: "WsOauthK" }), { status: 200 })
-        }) as typeof fetch,
+        oauthApiUrl: DEVICE_API,
+        oauthFetch: deviceApi.fetch,
         openBrowser: (url) => {
           openedUrls.push(url)
           return true
@@ -263,9 +244,9 @@ describe("decoupled Core WebSocket listener & end-to-end JSON-RPC client", () =>
 
     // 1. OAuth device flow over WS: 1-click consent stores uncapped 0600 key with zero PTY spawn.
     const started = (await ws.request("auth.startOAuth", {})).result as { flowId: string; userCode: string; opened: boolean }
-    expect(started.userCode).toBe("WSCD-4242")
+    expect(started.userCode).toBe(DEVICE_USER_CODE)
     expect(started.opened).toBe(true)
-    expect(openedUrls).toEqual(["https://alpha.candle.tv/device?code=WSCD-4242"])
+    expect(openedUrls).toEqual([DEVICE_VERIFICATION_URI])
 
     expect((await ws.request("auth.pollOAuth", { flowId: started.flowId })).result).toEqual({ status: "pending" })
     const authorized = (await ws.request("auth.pollOAuth", { flowId: started.flowId })).result as Record<string, unknown>
@@ -395,7 +376,7 @@ describe("decoupled Core WebSocket listener & end-to-end JSON-RPC client", () =>
 
     const allFrames = [...ws.frames, ...reconnect.frames].join("\n")
     const journalText = readFileSync(c.p.journal, "utf8")
-    for (const secret of [oauthKey, TRADER_KEY, discovery.token, rotatedDiscovery.token]) {
+    for (const secret of [oauthKey, TRADER_KEY, DEVICE_TOKEN, DEVICE_CODE, discovery.token, rotatedDiscovery.token]) {
       expect(allFrames).not.toContain(secret)
       expect(journalText).not.toContain(secret)
     }

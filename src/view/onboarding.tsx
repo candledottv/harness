@@ -1,5 +1,5 @@
 // Single-screen Connect Candle onboarding:
-//   Option 1: Sign in with Candle (1-click Track 1 OAuth POST /device/code + poll /device/token)
+//   Option 1: Sign in with Candle (1-click Track 1 OAuth on Candle's device routes, core/oauth.ts)
 //   Option 2: Inline 1-field paste of cndl_live_... (validated via key-add.ts, rejecting cndl_test_)
 //   Zero-wall option: Explore 1 Research immediately without an API key
 //   BYO coding agents: Connect Claude Code / Codex (optional; built-in Quant requires zero setup)
