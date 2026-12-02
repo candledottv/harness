@@ -858,7 +858,7 @@
       "id": "core",
       "name": "The core",
       "page": "developers/architecture",
-      "what": "One core for each account on this machine holds the keys and state and signs. Every view and engine attaches to it over a private socket. candle-harness core runs it headless (or --cloud-ws for cloud runner mode), candle-harness bridge pairs a local core over outbound TLS WSS with Candle Cloud, and candle-harness mcp is the server an engine reaches it through.",
+      "what": "One core for each account on this machine holds the keys and state and signs. Every view and engine attaches to it over a private socket, and the desktop app over a loopback WebSocket that state/ws.json names. candle-harness core runs it headless (or --cloud-ws for cloud runner mode), candle-harness bridge pairs a local core over outbound TLS WSS with Candle Cloud, and candle-harness mcp is the server an engine reaches it through.",
       "subcommands": ["core","bridge","mcp"]
     },
     {

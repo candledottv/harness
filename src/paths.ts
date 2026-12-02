@@ -38,7 +38,7 @@ export interface Paths {
   keyFile(agent: string): string
   tokens: string
   viewToken: string
-  /** Localhost WebSocket endpoint and auth discovery file (0600), present while --ws-port is active. */
+  /** Localhost WebSocket endpoint and auth discovery file (0600), present while a local core runs. */
   wsDiscovery: string
   turnsDir: string
   /** Each turn's engine's private work folder (homes, configs): handed back and removed on the next start if a core died. */

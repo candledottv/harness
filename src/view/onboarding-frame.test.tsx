@@ -7,6 +7,7 @@ import { join } from "node:path"
 import { testRender } from "@opentui/react/test-utils"
 import { act } from "react"
 import { prefixedKey } from "../../test/core-fixture"
+import { DEVICE_USER_CODE, DEVICE_VERIFICATION_URI } from "../../test/fake-device-api"
 import { CLOCK, SceneSession } from "../../test/frame-scenes"
 import { freshState, onboardingProgress, type OnboardingFacts, type OnboardingView } from "../setup/onboarding"
 import { App } from "./app"
@@ -64,11 +65,11 @@ class ConnectSession extends SceneSession {
       return {
         flowId: "flow_1",
         agent: "agent-a",
-        userCode: "WXYZ-4821",
-        verificationUri: "https://alpha.candle.tv/device",
-        verificationUriComplete: "https://alpha.candle.tv/device?code=WXYZ-4821",
+        userCode: DEVICE_USER_CODE,
+        verificationUri: DEVICE_VERIFICATION_URI,
+        verificationUriComplete: DEVICE_VERIFICATION_URI,
         expiresIn: 600,
-        interval: 2,
+        interval: 5,
         opened: true,
       } as T
     }

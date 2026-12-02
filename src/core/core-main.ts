@@ -241,10 +241,10 @@ export interface CoreOptions {
   /** Track 1 OAuth device-flow seams (default PRODUCTION_API + global fetch + OS browser open). */
   oauthApiUrl?: string
   oauthFetch?: typeof fetch
-  openBrowser?: (url: string) => boolean
-  /** Optional localhost WebSocket port alongside core.sock (0 picks a free port; env CANDLE_HARNESS_WS_PORT). */
+  openBrowser?: (url: string) => boolean | Promise<boolean>
+  /** The WebSocket port alongside core.sock (env CANDLE_HARNESS_WS_PORT). Unset, a local core takes a free loopback port, whatever the host given, and a cloud runner 8080. */
   wsPort?: number
-  /** Optional WebSocket bind host (defaults to 127.0.0.1, or 0.0.0.0 in cloudWs mode). */
+  /** The WebSocket's bind host for a port that was given (127.0.0.1 unless set, :: in cloudWs mode). */
   wsHost?: string
   /** Cloud runner mode (--cloud-ws): gateway multi-view attach, RAM-only keys, WebAuthn approvals, no pane/PTY methods. */
   cloudWs?: boolean
@@ -2281,11 +2281,13 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       pnl: pnlFigure(),
     })
 
-    const wsPort = opts.wsPort ?? parseWsPort(opts.env.CANDLE_HARNESS_WS_PORT) ?? (cloudWs ? 8080 : undefined)
-    const wsHost = opts.wsHost ?? (opts.env.CANDLE_HARNESS_WS_HOST?.trim() || undefined)
+    const wsPortGiven = opts.wsPort ?? parseWsPort(opts.env.CANDLE_HARNESS_WS_PORT)
+    const wsPort = wsPortGiven ?? (cloudWs ? 8080 : 0)
+    // The desktop app finds every local core by ws.json, so one is always published; a port nobody asked for stays on loopback.
+    const wsHost = wsPortGiven === undefined && !cloudWs ? undefined : (opts.wsHost ?? (opts.env.CANDLE_HARNESS_WS_HOST?.trim() || undefined))
     server = new CoreServer({
       socketPath: paths.socket,
-      ...(wsPort !== undefined ? { wsPort } : {}),
+      wsPort,
       ...(wsHost !== undefined ? { wsHost } : {}),
       ...(cloudWs ? { cloudWs: true } : {}),
       ...(gatewaySecret !== undefined ? { gatewaySecret } : {}),
@@ -3639,7 +3641,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       return view
     })
     // OAuth device flow (Track 1 singleConsent) and in-process key paste/list/scoped provisioning.
-    const oauthFlows = new Map<string, { deviceCode: string; agent: string; expiresAt: number }>()
+    const oauthFlows = new Map<string, { deviceCode: string; agent: string; expiresAt: number; polling?: boolean }>()
     const finishConnectedOnboarding = async (targetAgent: string) => {
       const held = await onboarding.open()
       const stamp = new Date(now()).toISOString()
@@ -3671,17 +3673,16 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
           ...(opts.oauthApiUrl ? { apiUrl: opts.oauthApiUrl } : {}),
           ...(opts.oauthFetch ? { fetchFn: opts.oauthFetch } : {}),
           ...(typeof params.clientName === "string" ? { clientName: params.clientName } : {}),
-          agent,
         })
         const flowId = randomBytes(12).toString("base64url")
         oauthFlows.set(flowId, { deviceCode: started.deviceCode, agent, expiresAt: now() + started.expiresIn * 1000 })
         const urlToOpen = started.verificationUriComplete ?? started.verificationUri
-        const opened = (opts.openBrowser ?? openBrowserUrl)(urlToOpen)
+        const opened = await (opts.openBrowser ?? ((url: string) => openBrowserUrl(url, opts.env)))(urlToOpen)
         await j.append({ type: "oauth.started", agent, by: call.client.clientId })
         return {
           flowId,
           agent,
-          ...(started.userCode ? { userCode: started.userCode } : {}),
+          userCode: started.userCode,
           verificationUri: started.verificationUri,
           ...(started.verificationUriComplete ? { verificationUriComplete: started.verificationUriComplete } : {}),
           expiresIn: started.expiresIn,
@@ -3698,41 +3699,45 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       if (typeof params.flowId !== "string" || !params.flowId) throw invalidParams("flowId is required.")
       const flow = oauthFlows.get(params.flowId)
       if (!flow) throw refused("UNKNOWN_OAUTH_FLOW", "That OAuth sign-in flow was not found or already finished.")
+      // Candle answers an approval once, and making and storing its key can outlast the poll interval: an overlapping poll waits.
+      if (flow.polling) return { status: "pending" }
       if (now() > flow.expiresAt) {
         oauthFlows.delete(params.flowId)
         return { status: "expired", message: "That sign-in code expired. Start Sign in with Candle again." }
       }
-      let poll
+      const requestedAgent = params.agent !== undefined ? resolveTargetAgent(params.agent) : undefined
+      flow.polling = true
+      let settled = false
       try {
-        poll = await pollOAuthDeviceToken({
+        const poll = await pollOAuthDeviceToken({
           ...(opts.oauthApiUrl ? { apiUrl: opts.oauthApiUrl } : {}),
           deviceCode: flow.deviceCode,
           ...(opts.oauthFetch ? { fetchFn: opts.oauthFetch } : {}),
+        }).catch((error: unknown) => {
+          throw refused("OAUTH_POLL_FAILED", error instanceof Error ? error.message : String(error))
         })
-      } catch (error) {
-        throw refused("OAUTH_POLL_FAILED", error instanceof Error ? error.message : String(error))
-      }
-      if (poll.status === "pending") return poll
-      oauthFlows.delete(params.flowId)
-      if (poll.status !== "authorized") return poll
-      redactor.add(poll.apiKey)
-      const check = validateKeyPaste(poll.apiKey)
-      if (!check.ok) throw refused(check.code, check.message)
-      const requestedAgent = params.agent !== undefined ? resolveTargetAgent(params.agent) : undefined
-      const suggestedAgent = poll.agent && isAgentName(poll.agent) && !config.agents[poll.agent] ? poll.agent : undefined
-      const agent = requestedAgent ?? suggestedAgent ?? (!config.agents[flow.agent] ? flow.agent : freeAgentName(new Set(Object.keys(config.agents))))
-      if (cloudWs) {
-        const injected = await injectInMemoryKey(agent, check.key, { replace: true, by: call.client.clientId })
+        settled = poll.status !== "pending"
+        if (poll.status !== "authorized") return poll
+        redactor.add(poll.apiKey)
+        const check = validateKeyPaste(poll.apiKey)
+        if (!check.ok) throw refused(check.code, check.message)
+        const agent = requestedAgent ?? (!config.agents[flow.agent] ? flow.agent : freeAgentName(new Set(Object.keys(config.agents))))
+        if (cloudWs) {
+          const injected = await injectInMemoryKey(agent, check.key, { replace: true, by: call.client.clientId })
+          await finishConnectedOnboarding(agent)
+          await j.append({ type: "key.added", agent, keyPrefix: injected.prefix, source: "oauth", storage: "memory", by: call.client.clientId })
+          return { status: "authorized", agent, prefix: injected.prefix, stored: true, storage: "memory" }
+        }
+        const stored = await storeNewAgentKey(paths, agent, check.key)
+        if (!stored.ok) throw refused("KEY_NOT_STORED", stored.why)
+        await addAgent(agent, { by: "oauth" })
         await finishConnectedOnboarding(agent)
-        await j.append({ type: "key.added", agent, keyPrefix: injected.prefix, source: "oauth", storage: "memory", by: call.client.clientId })
-        return { status: "authorized", agent, prefix: injected.prefix, stored: true, storage: "memory" }
+        await j.append({ type: "key.added", agent, keyPrefix: stored.prefix, source: "oauth", by: call.client.clientId })
+        return { status: "authorized", agent, prefix: stored.prefix, stored: true }
+      } finally {
+        flow.polling = false
+        if (settled) oauthFlows.delete(params.flowId)
       }
-      const stored = await storeNewAgentKey(paths, agent, check.key)
-      if (!stored.ok) throw refused("KEY_NOT_STORED", stored.why)
-      await addAgent(agent, { by: "oauth" })
-      await finishConnectedOnboarding(agent)
-      await j.append({ type: "key.added", agent, keyPrefix: stored.prefix, source: "oauth", by: call.client.clientId })
-      return { status: "authorized", agent, prefix: stored.prefix, stored: true }
     })
     s.handle("keys.paste", async (params, call) => {
       mainViewOnly(call, "Connecting an agent key")

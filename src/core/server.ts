@@ -404,7 +404,7 @@ export class CoreServer {
     return [...this.connections.values()].flatMap((connection) => (connection.client ? [{ ...connection.client }] : []))
   }
 
-  /** Returns the active WebSocket address if `--ws-port` / `--cloud-ws` enabled it. */
+  /** The WebSocket's address, once it listens. */
   wsAddress(): { port: number; url: string } | undefined {
     const port = this.wsServer?.port
     if (port === undefined) return undefined

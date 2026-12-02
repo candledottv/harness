@@ -8,7 +8,7 @@
                  │  live key to trade; or explore 1 Research right away.                              │                 
                  │                                                                                    │                 
                  │  ▸ ⠋ Waiting for Candle approval in browser…                     restart sign-in   │                 
-                 │    https://alpha.candle.tv/device?code=WXYZ-4821   ⧉ code WXYZ-4821   ⧉ link       │                 
+                 │    https://alpha.candle.tv/dev/agent/device   ⧉ code WXYZ-4821   ⧉ link            │                 
                  │    2. Live key                                          paste cndl_live_… · no s…  │                 
                  │                                                                                    │                 
                  │    3. Explore 1 Research                Esc · browse signals first without a key   │                 
@@ -40,7 +40,7 @@
 7: ffffff/0a0a0a×17 32fe9f/111113×1 ffffff/111113×2 dde2ea/111113×52 ffffff/111113×30 32fe9f/111113×1 ffffff/0a0a0a×17
 8: ffffff/0a0a0a×17 32fe9f/111113×1 ffffff/111113×84 32fe9f/111113×1 ffffff/0a0a0a×17
 9: ffffff/0a0a0a×17 32fe9f/111113×1 ffffff/111113×2 32fe9f/1d2430×2 f5a524/1d2430×41 ffffff/1d2430×21 959dab/1d2430×16 ffffff/111113×2 32fe9f/111113×1 ffffff/0a0a0a×17
-10: ffffff/0a0a0a×17 32fe9f/111113×1 ffffff/111113×2 959dab/111113×49 6cb6ff/16263a×18 ffffff/111113×1 6cb6ff/16263a×8 ffffff/111113×6 32fe9f/111113×1 ffffff/0a0a0a×17
+10: ffffff/0a0a0a×17 32fe9f/111113×1 ffffff/111113×2 959dab/111113×44 6cb6ff/16263a×18 ffffff/111113×1 6cb6ff/16263a×8 ffffff/111113×11 32fe9f/111113×1 ffffff/0a0a0a×17
 11: ffffff/0a0a0a×17 32fe9f/111113×1 ffffff/111113×2 32fe9f/111113×2 dde2ea/111113×13 f6f8fb/1d2430×38 959dab/111113×27 ffffff/111113×2 32fe9f/111113×1 ffffff/0a0a0a×17
 12: ffffff/0a0a0a×17 32fe9f/111113×1 ffffff/111113×84 32fe9f/111113×1 ffffff/0a0a0a×17
 13: ffffff/0a0a0a×17 32fe9f/111113×1 ffffff/111113×2 32fe9f/111113×2 6cb6ff/111113×21 ffffff/111113×16 959dab/111113×41 ffffff/111113×2 32fe9f/111113×1 ffffff/0a0a0a×17
