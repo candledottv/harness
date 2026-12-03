@@ -174,7 +174,7 @@ describe("publish-linux-repo.sh", () => {
     expect(existsSync(olderHarnessX64)).toBe(true)
     expect(existsSync(siblingArchCliArm64)).toBe(true)
 
-    // New candle-harness packages are staged in the shared R2 layout.
+    // New candle-harness packages are staged in the shared repository layout.
     const stagedDebAmd64 = join(stage, "apt", "pool", "main", "c", "candle-harness", debName(version, "amd64"))
     const stagedDebArm64 = join(stage, "apt", "pool", "main", "c", "candle-harness", debName(version, "arm64"))
     const stagedRpmX64 = join(stage, "rpm", "x86_64", rpmName(version, "x86_64"))

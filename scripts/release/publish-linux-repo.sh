@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Builds and publishes the shared static APT (.deb), RPM (.rpm), and Arch Linux pacman (.pkg.tar.zst)
-# repositories for https://pkg.candle.tv on Cloudflare R2.
+# repositories for https://pkg.candle.tv on S3-compatible object storage.
 #
 # Usage:
 #   scripts/release/publish-linux-repo.sh <version> <dist dir> [--stage-only <output dir>]
 #
 # Guarded cleanly when PKG_R2_BUCKET or PKG_GPG_PRIVATE_KEY is unset (exits 0 with a notice), so
-# releases never fail before R2 and GPG secrets are provisioned. When --stage-only <output dir> is
+# releases never fail before bucket and GPG secrets are provisioned. When --stage-only <output dir> is
 # passed, stages packages, setup scripts, and unsigned Arch pacman repo DBs locally without touching
-# R2 or GPG (preserving any pre-existing sibling packages in the target directory).
+# remote storage or GPG (preserving any pre-existing sibling packages in the target directory).
 set -euo pipefail
 
 if [ "$#" -lt 2 ]; then
@@ -448,7 +448,7 @@ for arch in x86_64 aarch64; do
   cp "${arch_dir}/candle.files.tar.gz.sig" "${arch_dir}/candle.files.sig"
 done
 
-# Sync static APT, RPM, and Arch trees to Cloudflare R2 (never --delete so older versions/siblings stay live).
+# Sync static APT, RPM, and Arch trees to the remote bucket (never --delete so older versions/siblings stay live).
 aws s3 sync "${repo_root}/apt/" "s3://${PKG_R2_BUCKET}/apt/" --endpoint-url "$PKG_R2_ENDPOINT"
 aws s3 sync "${repo_root}/rpm/" "s3://${PKG_R2_BUCKET}/rpm/" --endpoint-url "$PKG_R2_ENDPOINT"
 aws s3 sync "${repo_root}/arch/" "s3://${PKG_R2_BUCKET}/arch/" --endpoint-url "$PKG_R2_ENDPOINT"
