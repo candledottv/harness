@@ -265,13 +265,15 @@ done
 if [ -n "$windows_candle" ]; then echo "Skipping Windows' candle at ${windows_candle}: on WSL the Candle Harness needs the Linux CLI."; fi
 candle_version=""
 candle_native=0
+candle_manager=""
 if [ -n "$candle_path" ]; then
   candle_version="$(version_of "$candle_path")"
-  # Homebrew's and npm's candle are theirs to update, and their folders aren't for candle-harness.
+  # Homebrew's, system package managers', and npm's candle are theirs to update, and their folders aren't for candle-harness.
   candle_real="$candle_path"
   if [ -L "$candle_path" ]; then candle_real="$(readlink "$candle_path")"; fi
   case "$candle_real" in
-    */Cellar/*|/opt/homebrew/*|/home/linuxbrew/*) ;; # scrub-ok: Homebrew on Linux installs there
+    */Cellar/*|/opt/homebrew/*|/home/linuxbrew/*) candle_manager="homebrew" ;; # scrub-ok: Homebrew on Linux installs there
+    /usr/bin/*|/usr/sbin/*|/bin/*) candle_manager="system" ;;
     # npm's candle is a script run by node.
     *) head -n 1 "$candle_path" 2>/dev/null | grep -q '^#!.*node' || candle_native=1 ;;
   esac
@@ -360,7 +362,13 @@ elif [ -z "$candle_version" ] || ! at_least "$candle_version" "$CLI_MIN_VERSION"
     fi
   fi
   if [ -z "$candle_version" ] || ! at_least "$candle_version" "$CLI_MIN_VERSION"; then
-    cli_note="Update the Candle CLI to ${CLI_VERSION} before running the Candle Harness: run this installer again with --yes."
+    if [ "$candle_manager" = "homebrew" ]; then
+      cli_note="Update the Candle CLI to ${CLI_VERSION} with \`brew upgrade candledottv/tap/candle\` before running the Candle Harness."
+    elif [ "$candle_manager" = "system" ]; then
+      cli_note="Update the Candle CLI to ${CLI_VERSION} through your system package manager (apt, dnf, or pacman/AUR) before running the Candle Harness."
+    else
+      cli_note="Update the Candle CLI to ${CLI_VERSION} before running the Candle Harness: run this installer again with --yes."
+    fi
   fi
 else
   echo "The Candle CLI ${candle_version} is already installed, at ${candle_path}."
@@ -469,7 +477,16 @@ fi
 
 other="$(command -v candle-harness 2>/dev/null || true)"
 if [ -n "$other" ] && [ "$other" != "$BIN_DIR/candle-harness" ]; then
-  echo "Note: another candle-harness comes first on PATH, at ${other}. Remove it, or put ${BIN_DIR} ahead of it."
+  other_real="$other"
+  if [ -L "$other" ]; then other_real="$(readlink "$other")"; fi
+  case "$other_real" in
+    */Cellar/*|/opt/homebrew/*|/home/linuxbrew/*) # scrub-ok: Homebrew on Linux installs there
+      echo "Note: another candle-harness comes first on PATH, at ${other} (managed by Homebrew; prefer \`brew upgrade candledottv/tap/candle-harness\`). Remove it, or put ${BIN_DIR} ahead of it." ;;
+    /usr/bin/*|/usr/sbin/*|/bin/*)
+      echo "Note: another candle-harness comes first on PATH, at ${other} (managed by your system package manager; prefer apt, dnf, or pacman/AUR). Remove it, or put ${BIN_DIR} ahead of it." ;;
+    *)
+      echo "Note: another candle-harness comes first on PATH, at ${other}. Remove it, or put ${BIN_DIR} ahead of it." ;;
+  esac
 fi
 other_tui="$(command -v candle-tui 2>/dev/null || true)"
 if [ -n "$other_tui" ] && [ "$other_tui" != "$BIN_DIR/candle-tui" ]; then

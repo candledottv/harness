@@ -11,11 +11,11 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { commitDefine, NO_AUTOLOAD, versionDefine } from "./commit"
 import { testCopy } from "./install-switch"
-import { MIN_CANDLE_CLI } from "../src/setup/doctor"
 
 const ROOT = join(import.meta.dir, "..")
 const SCRIPT = readFileSync(join(ROOT, "install.sh"), "utf8")
-const CLI_TAG = `cli-v${MIN_CANDLE_CLI}`
+const CLI_TAG = /^CLI_TAG='([^']+)'/m.exec(SCRIPT)![1]!
+const CLI_PIN_VERSION = CLI_TAG.replace(/^cli-v/, "")
 const PLATFORM = `${process.platform}-${process.arch === "arm64" ? "arm64" : "x64"}`
 const CANDLE = `candle-${PLATFORM}`
 const HARNESS = `candle-harness-${PLATFORM}`
@@ -103,7 +103,7 @@ test("the shipped script, with no candle and a yes: Candle's CLI from GitHub, pi
   const first = run(s, ["--from", s.release, "--yes"])
   expect(first.code).toBe(1)
   const local = join(s.home, ".local", "bin")
-  expect(first.out).toContain(`Installed the Candle CLI ${MIN_CANDLE_CLI} to ${local}/candle, checked against the SHA-256s this installer carries for Candle's release.`)
+  expect(first.out).toContain(`Installed the Candle CLI ${CLI_PIN_VERSION} to ${local}/candle, checked against the SHA-256s this installer carries for Candle's release.`)
   expect(first.out).toContain("has no signature")
   expect(sha256(join(local, "candle"))).toBe(latest.assets[PLATFORM]?.sha256 ?? "")
   expect(existsSync(join(local, "candle-fido2"))).toBe(true)
@@ -118,11 +118,11 @@ test("the shipped script, with no candle and a yes: Candle's CLI from GitHub, pi
 test("the real candle verify: a release signed as the pinned identity installs", async () => {
   const cache = await candleFiles()
   const s = scene()
-  releaseOf(s.release, join(cache, CANDLE), join(cache, `${CANDLE}.sigstore.json`), MIN_CANDLE_CLI, CLI_TAG)
+  releaseOf(s.release, join(cache, CANDLE), join(cache, `${CANDLE}.sigstore.json`), CLI_PIN_VERSION, CLI_TAG)
   const r = run(s, ["--from", s.release, "--bin-dir", "~/bin"], { script: asCandlesRelease, path: [candleOnPath(s.dir, cache)] })
   expect(r.out).toContain(`signature checked by candle verify`)
   expect(r.code).toBe(0)
-  expect(r.out).toContain(`\n${MIN_CANDLE_CLI}\n`)
+  expect(r.out).toContain(`\n${CLI_PIN_VERSION}\n`)
 }, 300_000)
 
 test("the real candle verify: the same file presented as another tag is refused, nothing installed", async () => {
@@ -140,7 +140,7 @@ test("the real candle verify: a signed file from elsewhere is refused by the pin
   const s = scene()
   // Candle's own signed binary, offered as the Candle Harness's: its latest.json names the version, so candle
   // verify with no --identity would take Candle's identity from it and pass.
-  releaseOf(s.release, join(cache, CANDLE), join(cache, `${CANDLE}.sigstore.json`), MIN_CANDLE_CLI, `v${MIN_CANDLE_CLI}`)
+  releaseOf(s.release, join(cache, CANDLE), join(cache, `${CANDLE}.sigstore.json`), CLI_PIN_VERSION, `v${CLI_PIN_VERSION}`)
   const lax = spawnSync(join(cache, CANDLE), ["verify", join(s.release, HARNESS), "--bundle", join(s.release, `${HARNESS}.sigstore.json`)], {
     encoding: "utf8",
     env: { HOME: s.home, PATH: "/usr/bin:/bin", CANDLE_NO_UPDATE_NOTIFIER: "1" },
@@ -148,6 +148,6 @@ test("the real candle verify: a signed file from elsewhere is refused by the pin
   expect(lax.status).toBe(0)
   const r = run(s, ["--from", s.release, "--bin-dir", "~/bin"], { path: [candleOnPath(s.dir, cache)] })
   expect(r.code).toBe(1)
-  expect(r.out).toContain(`isn't signed by https://github.com/candledottv/harness/.github/workflows/release.yaml@refs/tags/v${MIN_CANDLE_CLI}`)
+  expect(r.out).toContain(`isn't signed by https://github.com/candledottv/harness/.github/workflows/release.yaml@refs/tags/v${CLI_PIN_VERSION}`)
   expect(existsSync(join(s.home, "bin"))).toBe(false)
 }, 300_000)

@@ -110,18 +110,31 @@ jobs:
       - name: Candle's API routes the device sign-in's paths
         # A 404 fails the release. The bodies are ones the API refuses: no device code is made.
         run: bun scripts/device-paths-check.ts
+      - name: Install RPM packaging tool
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends rpm
       - name: Build the release folder
         env:
           TAG: ${{ steps.tag.outputs.tag }}
         run: bun scripts/build.ts --release "$TAG"
-      - name: Smoke the runner's own binary
+      - name: Smoke the runner's own binary and packages
         env:
           TAG: ${{ steps.tag.outputs.tag }}
           VERSION: ${{ steps.tag.outputs.version }}
         run: |
-          bin="dist/release/${TAG}/candle-harness-linux-x64"
+          set -euo pipefail
+          dir="dist/release/${TAG}"
+          bin="${dir}/candle-harness-linux-x64"
           "$bin" --version | tee /dev/stderr | grep -q "^candle-harness ${VERSION} ("
           "$bin" help | grep -q "doctor"
+          tar -tzf "${dir}/candle-harness-${VERSION}-linux-x64.tar.gz" | grep -qx "candle-harness"
+          dpkg-deb --info "${dir}/candle-harness_${VERSION}_amd64.deb" | grep -q "Version: ${VERSION}"
+          dpkg-deb --contents "${dir}/candle-harness_${VERSION}_amd64.deb" | grep -q "./usr/bin/candle-harness"
+          dpkg-deb --info "${dir}/candle-harness_${VERSION}_arm64.deb" | grep -q "Architecture: arm64"
+          rpm -qpi "${dir}/candle-harness-${VERSION}-1.x86_64.rpm" | grep -q "Version.*: ${VERSION}"
+          rpm -qpl "${dir}/candle-harness-${VERSION}-1.x86_64.rpm" | grep -qx "/usr/bin/candle-harness"
+          rpm -qpl "${dir}/candle-harness-${VERSION}-1.aarch64.rpm" | grep -qx "/usr/bin/candle-harness"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: unsigned
@@ -149,9 +162,11 @@ jobs:
           path: release
       - name: Check the folder is the build's, whole
         working-directory: release
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
         run: |
           set -euo pipefail
-          expected="SHA256SUMS candle-harness-darwin-arm64 candle-harness-darwin-x64 candle-harness-linux-arm64 candle-harness-linux-x64 install.sh latest.json"
+          expected="SHA256SUMS candle-harness-${VERSION}-1.aarch64.rpm candle-harness-${VERSION}-1.x86_64.rpm candle-harness-${VERSION}-darwin-arm64.tar.gz candle-harness-${VERSION}-darwin-x64.tar.gz candle-harness-${VERSION}-linux-arm64.tar.gz candle-harness-${VERSION}-linux-x64.tar.gz candle-harness-darwin-arm64 candle-harness-darwin-x64 candle-harness-linux-arm64 candle-harness-linux-x64 candle-harness_${VERSION}_amd64.deb candle-harness_${VERSION}_arm64.deb install.sh latest.json"
           [ "$(ls -A | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')" = "${expected}" ] || { echo "the folder holds $(ls -A), not ${expected}"; exit 1; }
           # The artifact hop must not change a byte, and install.sh must be the tagged commit's.
           sha256sum -c SHA256SUMS
@@ -162,17 +177,21 @@ jobs:
           cosign-release: "v2.5.2"
       - name: Sign every file (keyless)
         working-directory: release
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
         run: |
-          for f in candle-harness-darwin-arm64 candle-harness-darwin-x64 candle-harness-linux-arm64 candle-harness-linux-x64 install.sh SHA256SUMS latest.json; do
+          for f in candle-harness-darwin-arm64 candle-harness-darwin-x64 candle-harness-linux-arm64 candle-harness-linux-x64 candle-harness-${VERSION}-darwin-arm64.tar.gz candle-harness-${VERSION}-darwin-x64.tar.gz candle-harness-${VERSION}-linux-arm64.tar.gz candle-harness-${VERSION}-linux-x64.tar.gz candle-harness_${VERSION}_amd64.deb candle-harness_${VERSION}_arm64.deb candle-harness-${VERSION}-1.x86_64.rpm candle-harness-${VERSION}-1.aarch64.rpm install.sh SHA256SUMS latest.json; do
             cosign sign-blob --yes --new-bundle-format --bundle "${f}.sigstore.json" "${f}"
           done
       - name: Verify with cosign
         working-directory: release
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
         run: |
           # The exact identity this run signed as: a tag build's ends @refs/tags/v<version>, a rehearsal's
           # @refs/heads/<branch>.
           identity="https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yaml@${GITHUB_REF}"
-          files="candle-harness-darwin-arm64 candle-harness-darwin-x64 candle-harness-linux-arm64 candle-harness-linux-x64 install.sh SHA256SUMS latest.json"
+          files="candle-harness-darwin-arm64 candle-harness-darwin-x64 candle-harness-linux-arm64 candle-harness-linux-x64 candle-harness-${VERSION}-darwin-arm64.tar.gz candle-harness-${VERSION}-darwin-x64.tar.gz candle-harness-${VERSION}-linux-arm64.tar.gz candle-harness-${VERSION}-linux-x64.tar.gz candle-harness_${VERSION}_amd64.deb candle-harness_${VERSION}_arm64.deb candle-harness-${VERSION}-1.x86_64.rpm candle-harness-${VERSION}-1.aarch64.rpm install.sh SHA256SUMS latest.json"
           for f in $files; do
             cosign verify-blob --new-bundle-format --bundle "${f}.sigstore.json" --certificate-identity "${identity}" --certificate-oidc-issuer "${ISSUER}" "${f}"
           done
@@ -181,6 +200,7 @@ jobs:
         with:
           subject-path: |
             release/candle-harness-*
+            release/candle-harness_*
             release/install.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -212,10 +232,12 @@ jobs:
           cosign-release: "v2.5.2"
       - name: Verify with Candle's candle verify
         working-directory: release
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
         run: |
           set -euo pipefail
           identity="https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yaml@${GITHUB_REF}"
-          files="candle-harness-darwin-arm64 candle-harness-darwin-x64 candle-harness-linux-arm64 candle-harness-linux-x64 install.sh SHA256SUMS latest.json"
+          files="candle-harness-darwin-arm64 candle-harness-darwin-x64 candle-harness-linux-arm64 candle-harness-linux-x64 candle-harness-${VERSION}-darwin-arm64.tar.gz candle-harness-${VERSION}-darwin-x64.tar.gz candle-harness-${VERSION}-linux-arm64.tar.gz candle-harness-${VERSION}-linux-x64.tar.gz candle-harness_${VERSION}_amd64.deb candle-harness_${VERSION}_arm64.deb candle-harness-${VERSION}-1.x86_64.rpm candle-harness-${VERSION}-1.aarch64.rpm install.sh SHA256SUMS latest.json"
           # Candle's CLI at the version install.sh pins, checked against install.sh's own SHA-256 for it and,
           # by cosign, against Candle's signature as its release workflow on that tag, before it's trusted as
           # a verifier. Then the same check install.sh makes, run by the same verifier users have.
@@ -270,6 +292,10 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          path: source
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: release
@@ -296,3 +322,69 @@ jobs:
           gh release create "$TAG" --draft --verify-tag --title "Candle Harness ${VERSION}" --generate-notes
           gh release upload "$TAG" ./*
           gh release edit "$TAG" --draft=false --latest
+      - name: Check Homebrew tap token
+        id: tap_token
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          if [ -n "${TAP_TOKEN}" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::HOMEBREW_TAP_TOKEN is not set; skipping Homebrew tap bump"
+          fi
+      - name: Checkout homebrew-tap
+        if: steps.tap_token.outputs.present == 'true'
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: candledottv/homebrew-tap
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          path: tap-checkout
+      - name: Bump Homebrew tap
+        if: steps.tap_token.outputs.present == 'true'
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          bash source/scripts/release/bump-tap.sh "${VERSION}" release tap-checkout "${GITHUB_REPOSITORY}"
+      - name: Check AUR deploy key
+        id: aur_key
+        env:
+          AUR_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        run: |
+          if [ -n "${AUR_KEY}" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::AUR_SSH_PRIVATE_KEY is not set; skipping AUR candle-harness-bin publish"
+          fi
+      - name: Setup Bun for AUR package generator
+        if: steps.aur_key.outputs.present == 'true'
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+      - name: Publish AUR candle-harness-bin
+        if: steps.aur_key.outputs.present == 'true'
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          key_file="${RUNNER_TEMP}/aur_deploy_key"
+          known_hosts="${RUNNER_TEMP}/aur_known_hosts"
+          trap 'rm -f "$key_file" "$known_hosts"' EXIT
+          umask 077
+          printf '%s\n' "${AUR_SSH_PRIVATE_KEY}" > "$key_file"
+          chmod 600 "$key_file"
+          ssh-keyscan -H aur.archlinux.org > "$known_hosts" 2>/dev/null
+          export GIT_SSH_COMMAND="ssh -i ${key_file} -o IdentitiesOnly=yes -o UserKnownHostsFile=${known_hosts} -o StrictHostKeyChecking=yes"
+          git clone ssh://aur@aur.archlinux.org/candle-harness-bin.git aur-checkout
+          bun source/scripts/release/write-aur-pkgbuild.ts "${VERSION}" release aur-checkout "${GITHUB_REPOSITORY}"
+          cd aur-checkout
+          git add PKGBUILD .SRCINFO
+          if git diff --cached --quiet; then
+            echo "AUR candle-harness-bin already at ${VERSION}"
+            exit 0
+          fi
+          git -c user.name="candle-release-bot" -c user.email="release-bot@candle.tv" commit -m "candle-harness-bin ${VERSION}"
+          git push origin HEAD
+          echo "AUR candle-harness-bin bumped to ${VERSION}"

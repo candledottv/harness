@@ -6,6 +6,7 @@ import { copyFileSync, mkdirSync, rmSync, statSync } from "node:fs"
 import { assertNoAutoload, hostPlatform } from "./autoload-check"
 import { buildCommit, commitDefine, NO_AUTOLOAD, PRODUCTION_DEFINE, SHIPPED_DEFINE, versionDefine } from "./commit"
 import { binaryName, BUN_VERSION, PLATFORMS, releaseVersion, writeReleaseFiles } from "./release-files"
+import { packReleasePackages } from "./release/pack"
 import { checkedRuntime } from "./runtimes"
 
 const releaseAt = process.argv.indexOf("--release")
@@ -45,6 +46,7 @@ for (const { platform, out } of builds) {
 }
 
 if (tag !== undefined && version !== undefined) {
+  packReleasePackages(outdir, version, { licensePath: "LICENSE" })
   copyFileSync("install.sh", `${outdir}/install.sh`)
   const { sums } = writeReleaseFiles(outdir, version)
   process.stdout.write(sums)

@@ -86,6 +86,7 @@ import { answers } from "../shared/socket-path"
 import { COMMIT, VERSION } from "../version"
 import { relativeEntries } from "../shared/exec-path"
 import { runningCoreVersion, staleCoreWords } from "./core-version"
+import { detectInstallChannel, type InstallChannelDeps, upgradeCommand, upgradeHint } from "./install-channel"
 import { buildNames, renameCommand, short, walletName } from "../core/wallet-names"
 import { resolveGroups } from "../core/wallet-groups"
 import { WalletsFileStore } from "../core/wallets-file"
@@ -141,6 +142,10 @@ export interface DoctorOptions {
   platform?: NodeJS.Platform
   /** Tests only: this binary's own version, to compare with the running core's. */
   version?: string
+  /** Tests only: this binary's executable path, to check how candle-harness is installed. */
+  execPath?: string
+  /** Tests only: filesystem/PATH hooks for install-channel detection. */
+  installChannel?: InstallChannelDeps
 }
 
 /** The CLI's message when the login keychain is locked, as recorded over SSH. It gives no hint itself. */
@@ -184,6 +189,7 @@ export async function runDoctor(opts: DoctorOptions): Promise<Check[]> {
     return checks
   }
   add({ area: "paths", state: "ok", text: `the core's socket path is ${Buffer.byteLength(p.socket)} bytes, under the ${SOCKET_PATH_MAX_BYTES}-byte limit` })
+  add(installCheck(opts.execPath ?? process.execPath, opts.installChannel))
   for (const check of pathChecks(env.PATH)) add(check)
   for (const check of rootChecks(opts.uid ?? process.getuid?.(), opts.platform ?? process.platform)) add(check)
   if (losesNextReply(env)) {
@@ -257,7 +263,7 @@ export async function runDoctor(opts: DoctorOptions): Promise<Check[]> {
     add({ area: "candle", state: "skip", text: `the candle CLI and the engines weren't run: config.toml names them, and ${unsafe.path} ${unsafe.why}`, fix: unsafe.fix })
     return handsOff()
   }
-  const cliOk = await checkCandleCli(config, env, redactor, add)
+  const cliOk = await checkCandleCli(config, env, redactor, add, opts.execPath ?? process.execPath, opts.installChannel)
   if (config) for (const check of await profileChecks(config, env, online && cliOk)) add(check)
   // Every engine at once: Claude Code's own checks, then the others through their own
   // adapters, each whether or not an agent is on it; only an engine an agent is on gets a one-word turn.
@@ -492,9 +498,36 @@ function checkKeyFile(p: Paths, agent: string, add: (c: Check) => void): string 
   return key
 }
 
-async function checkCandleCli(config: Config | undefined, env: Record<string, string | undefined>, redactor: Redactor, add: (c: Check) => void): Promise<boolean> {
+/** How this candle-harness binary is installed, and the matching upgrade command (never suggesting install.sh for Homebrew or /usr/bin). */
+export function installCheck(execPath: string = process.execPath, deps?: InstallChannelDeps): Check {
+  const info = detectInstallChannel(execPath, deps)
+  const cmd = upgradeCommand("candle-harness", info)
+  if (info.channel === "homebrew") {
+    return { area: "paths", state: "ok", text: `candle-harness is installed via Homebrew (${info.path}); update with \`${cmd}\`` }
+  }
+  if (info.channel === "system") {
+    return {
+      area: "paths",
+      state: "ok",
+      text: cmd
+        ? `candle-harness is managed by your system package manager (${info.path}); update with \`${cmd}\``
+        : `candle-harness is managed by your system package manager (${info.path}); update through apt, dnf, or pacman/AUR`,
+    }
+  }
+  return { area: "paths", state: "ok", text: `candle-harness is a standalone install (${info.path}); update with \`${cmd}\`` }
+}
+
+async function checkCandleCli(
+  config: Config | undefined,
+  env: Record<string, string | undefined>,
+  redactor: Redactor,
+  add: (c: Check) => void,
+  harnessExecPath: string = process.execPath,
+  channelDeps?: InstallChannelDeps,
+): Promise<boolean> {
   const route = config?.candle.mcp.route ?? "cli"
   const cliPath = config?.candle.cliPath ?? "candle"
+  const resolvedCliPath = cliPath.includes("/") ? cliPath : (Bun.which(cliPath, { PATH: env.PATH ?? "" }) ?? cliPath)
   // The package route runs Candle's MCP server without the CLI; the agent's CLI reads still need it.
   const missingState: CheckState = route === "package" ? "warn" : "fail"
   if (route === "package") {
@@ -517,18 +550,20 @@ async function checkCandleCli(config: Config | undefined, env: Record<string, st
     return false
   }
   if (!versionAtLeast(version, MIN_CANDLE_CLI)) {
-    add({ area: "candle", state: missingState, text: `the candle CLI is ${version}; the Candle Harness needs ${MIN_CANDLE_CLI} or later`, fix: "Run `candle update`." })
+    const cliChannel = detectInstallChannel(resolvedCliPath, channelDeps)
+    add({ area: "candle", state: missingState, text: `the candle CLI is ${version}; the Candle Harness needs ${MIN_CANDLE_CLI} or later`, fix: upgradeHint("candle", cliChannel) })
     return false
   }
   // The table of what the agent may run was read from the CLI's source at one version. A newer CLI runs,
   // and what the table doesn't hold is refused.
   const table = SOURCE.source.cliVersion
   if (!versionAtLeast(table, version)) {
+    const harnessChannel = detectInstallChannel(harnessExecPath, channelDeps)
     add({
       area: "candle",
       state: "warn",
       text: `the candle CLI is ${version}; the Candle Harness was checked against ${table}, so commands newer than that are refused`,
-      fix: `Everything in ${table} still works. A candle-harness release checked against ${version} adds the rest.`,
+      fix: `Everything in ${table} still works. A candle-harness release checked against ${version} adds the rest. ${upgradeHint("candle-harness", harnessChannel)}`,
     })
     return true
   }
