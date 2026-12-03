@@ -652,7 +652,7 @@ describe("Hacc in the core", () => {
       expect(JSON.stringify(stream)).not.toContain(AGENT_KEY)
       // Personal signals, for harnesses too.
       expect((await harness.request("subscribe", { topics: ["signals:mine"] })).error).toBeUndefined()
-      expect(c.core.journal.rows().some((r) => r.type === "hacc.stream" && r.event === "opened")).toBe(true)
+      await until(() => c.core.journal.rows().some((r) => r.type === "hacc.stream" && r.event === "opened"))
     } finally {
       hacc.stop()
     }

@@ -674,7 +674,7 @@ describe("a code bot's exits the core holds", () => {
     const plan = s.positions.sellPlan(s.positions.get(id)!, { holding: 3_000_000n, byAmount: true })
     expect(plan).toEqual({ by: "none", words: expect.stringContaining("This bot sells none of it: the wallet's this token is yours to sell.") })
     s.exits.flatten({ name: "scalper", kind: "code", agent: "momentum" }, { how: "view" })
-    await Bun.sleep(10)
+    for (let waited = 0; s.positions.get(id)?.closedAt === undefined && waited < 5000; waited += 5) await Bun.sleep(5)
     expect(s.sent).toHaveLength(0)
     expect(s.positions.get(id)?.closedAt).toBeDefined()
     expect(String(s.rows("bot.position_left")[0]!.words)).toContain("within a minute of it")

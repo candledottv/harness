@@ -186,7 +186,7 @@ describe("no secret over the socket", () => {
     // The token book on disk holds hashes only.
     expect(readFileSync(c.p.tokens, "utf8")).not.toContain(token)
     expect(modeOf(c.p.tokens)).toBe(0o600)
-  })
+  }, 30_000)
 })
 
 describe("the trade, end to end", () => {

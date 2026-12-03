@@ -320,6 +320,7 @@ describe("memory through the core, on every engine", () => {
     expect(prompts.pi).toContain("history:<date, token or words> with harness_history")
     expect(prompts.pi).toContain("skill:<name> with skill_read")
     // Each turn's change is journalled as the agent's, and Activity says it.
+    await until(() => c.core.journal.rows().filter((r) => r.type === "memory.change").length >= ids.length)
     const changes = c.core.journal.rows().filter((r) => r.type === "memory.change")
     expect(changes.map((r) => (r as unknown as { added: string[] }).added)).toEqual(ids.map((id) => [`- ${id}: written on ${id}`]))
     expect(changes.every((r) => r.agent === "momentum" && r.by === "agent")).toBe(true)

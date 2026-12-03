@@ -12,6 +12,7 @@ export const UNIX_ONLY: Record<string, string> = {
   "src/core/research-run-stop.test.ts": "research_run runs its program in the hold",
   "src/core/supervisor.test.ts": "a code bot runs in a process group of its own and is watched with ps",
   "src/core/supervisor-core.test.ts": "a code bot runs in a process group of its own and is watched with ps",
+  "src/core/trade-path.bench.test.ts": "its bar is Unix's fsync: two of them in 50 ms, where one FlushFileBuffers on windows-latest takes most of it, and its TEE stand-in is a /bin/sh script",
   "src/core/system-tools.test.ts": "ps and git, the Unix tools the core runs for code bots",
   "src/core/system-tool-paths.test.ts": "ps and git, the Unix tools the core runs for code bots",
   "src/shared/child.test.ts": "its children are /bin/sh scripts, signalled as process groups",
