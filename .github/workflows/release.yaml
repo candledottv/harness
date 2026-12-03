@@ -126,15 +126,15 @@ jobs:
           set -euo pipefail
           dir="dist/release/${TAG}"
           bin="${dir}/candle-harness-linux-x64"
-          "$bin" --version | tee /dev/stderr | grep -q "^candle-harness ${VERSION} ("
-          "$bin" help | grep -q "doctor"
-          tar -tzf "${dir}/candle-harness-${VERSION}-linux-x64.tar.gz" | grep -qx "candle-harness"
-          dpkg-deb --info "${dir}/candle-harness_${VERSION}_amd64.deb" | grep -q "Version: ${VERSION}"
-          dpkg-deb --contents "${dir}/candle-harness_${VERSION}_amd64.deb" | grep -q "./usr/bin/candle-harness"
-          dpkg-deb --info "${dir}/candle-harness_${VERSION}_arm64.deb" | grep -q "Architecture: arm64"
-          rpm -qpi "${dir}/candle-harness-${VERSION}-1.x86_64.rpm" | grep -q "Version.*: ${VERSION}"
-          rpm -qpl "${dir}/candle-harness-${VERSION}-1.x86_64.rpm" | grep -qx "/usr/bin/candle-harness"
-          rpm -qpl "${dir}/candle-harness-${VERSION}-1.aarch64.rpm" | grep -qx "/usr/bin/candle-harness"
+          "$bin" --version | tee /dev/stderr | grep "^candle-harness ${VERSION} (" >/dev/null
+          "$bin" help | grep "doctor" >/dev/null
+          tar -tzf "${dir}/candle-harness-${VERSION}-linux-x64.tar.gz" | grep -x "candle-harness" >/dev/null
+          dpkg-deb --info "${dir}/candle-harness_${VERSION}_amd64.deb" | grep "Version: ${VERSION}" >/dev/null
+          dpkg-deb --contents "${dir}/candle-harness_${VERSION}_amd64.deb" | grep "./usr/bin/candle-harness" >/dev/null
+          dpkg-deb --info "${dir}/candle-harness_${VERSION}_arm64.deb" | grep "Architecture: arm64" >/dev/null
+          rpm -qpi "${dir}/candle-harness-${VERSION}-1.x86_64.rpm" | grep "Version.*: ${VERSION}" >/dev/null
+          rpm -qpl "${dir}/candle-harness-${VERSION}-1.x86_64.rpm" | grep -x "/usr/bin/candle-harness" >/dev/null
+          rpm -qpl "${dir}/candle-harness-${VERSION}-1.aarch64.rpm" | grep -x "/usr/bin/candle-harness" >/dev/null
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: unsigned
