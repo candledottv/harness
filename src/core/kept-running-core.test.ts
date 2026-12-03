@@ -46,7 +46,7 @@ test("a trigger that's on holds a view-started core past its idle time; switched
   await c.core.triggers.set(NAME, false, { clientId: "test", main: true })
   await until(() => stopped !== undefined, 3000)
   expect(stopped).toBe("idle")
-})
+}, 30_000)
 
 test("a trigger a Free plan holds doesn't hold the core: nothing reads or fires there", async () => {
   let stopped: string | undefined

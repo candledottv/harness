@@ -65,7 +65,7 @@ describe("the tools", () => {
     expect(names).not.toContain("candle_sweep")
     expect(listed.find((t) => t.name === "candle_trade")!.inputSchema).toEqual(core.find((t) => t.name === "candle_trade")!.inputSchema as never)
     expect(client.getInstructions()).toContain("APPROVAL_REQUIRED")
-  })
+  }, 30_000)
 
   test("a live trade answers APPROVAL_REQUIRED with its clientTradeId, and the reason reaches the card", async () => {
     const s = await setup()

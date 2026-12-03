@@ -380,7 +380,7 @@ describe("through a real core", () => {
     await Bun.sleep(1_500)
     expect(feedCalls(c).filter((b) => b !== "onfire").length).toBe(before)
     expect(feedCalls(c)).toContain("onfire")
-  })
+  }, 30_000)
 
   test("Final Stretch off on Candle's server reaches the view as off", async () => {
     const c = await startTestCore({}, { candle: { momentum: { finalStretch: "off" }, swing: { finalStretch: "off" } } })

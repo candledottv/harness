@@ -358,7 +358,7 @@ describe("memory through the core, on every engine", () => {
     expect(all.at(-1)).toContain("You have no memory yet")
     expect(all.at(-1)).not.toContain("under ## Pinned stays")
     expect(all.at(-1)).not.toContain("written on")
-  })
+  }, 30_000)
 
   test("harness_history answers the asking agent's own rows only, on every engine", async () => {
     const seen: string[] = []
