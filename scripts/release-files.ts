@@ -1,6 +1,6 @@
-// What a release holds besides its binaries: deterministic tarballs, .deb/.rpm packages, SHA256SUMS and
-// latest.json, written over exactly the release's assets. install.sh reads SHA256SUMS and latest.json, and
-// the release workflow signs every file.
+// What a release holds besides its binaries: deterministic tarballs, .deb/.rpm/.pkg.tar.zst packages,
+// SHA256SUMS and latest.json, written over exactly the release's assets. install.sh reads SHA256SUMS
+// and latest.json, and the release workflow signs every file.
 import { createHash } from "node:crypto"
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
@@ -23,10 +23,18 @@ export const LINUX_RPM_ARCHES = [
 ] as const
 export type RpmArch = (typeof LINUX_RPM_ARCHES)[number]["rpmArch"]
 
+/** Linux Arch pacman architecture names paired with their platform binary. */
+export const LINUX_PACMAN_ARCHES = [
+  { platform: "linux-x64", pacmanArch: "x86_64" },
+  { platform: "linux-arm64", pacmanArch: "aarch64" },
+] as const
+export type PacmanArch = (typeof LINUX_PACMAN_ARCHES)[number]["pacmanArch"]
+
 export const binaryName = (platform: string) => `candle-harness-${platform}`
 export const tarballName = (version: string, platform: string) => `candle-harness-${version}-${platform}.tar.gz`
 export const debName = (version: string, debArch: string) => `candle-harness_${version}_${debArch}.deb`
 export const rpmName = (version: string, rpmArch: string) => `candle-harness-${version}-1.${rpmArch}.rpm`
+export const pacmanName = (version: string, pacmanArch: string) => `candle-harness-${version}-1-${pacmanArch}.pkg.tar.zst`
 
 /**
  * The Bun every release is built with. `bun build --compile` embeds a Bun runtime in each binary, fetched
@@ -62,6 +70,7 @@ export function releaseAssets(version: string): string[] {
     ...PLATFORMS.map((platform) => tarballName(version, platform)),
     ...LINUX_DEB_ARCHES.map(({ debArch }) => debName(version, debArch)),
     ...LINUX_RPM_ARCHES.map(({ rpmArch }) => rpmName(version, rpmArch)),
+    ...LINUX_PACMAN_ARCHES.map(({ pacmanArch }) => pacmanName(version, pacmanArch)),
     "install.sh",
   ].sort()
 }
@@ -91,6 +100,7 @@ export function writeReleaseFiles(dir: string, version: string): { sums: string;
   const packages = {
     deb: Object.fromEntries(LINUX_DEB_ARCHES.map(({ debArch }) => [debArch, fileEntry(dir, debName(version, debArch))])),
     rpm: Object.fromEntries(LINUX_RPM_ARCHES.map(({ rpmArch }) => [rpmArch, fileEntry(dir, rpmName(version, rpmArch))])),
+    pacman: Object.fromEntries(LINUX_PACMAN_ARCHES.map(({ pacmanArch }) => [pacmanArch, fileEntry(dir, pacmanName(version, pacmanArch))])),
   }
   const latest = `${JSON.stringify({ version, tag: `v${version}`, assets, tarballs, packages, installer: { name: "install.sh", sha256: sha256(join(dir, "install.sh")) } }, null, 2)}\n`
   writeFileSync(join(dir, "SHA256SUMS"), sums)

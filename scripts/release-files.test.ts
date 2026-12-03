@@ -10,7 +10,9 @@ import {
   binaryName,
   debName,
   LINUX_DEB_ARCHES,
+  LINUX_PACMAN_ARCHES,
   LINUX_RPM_ARCHES,
+  pacmanName,
   PLATFORMS,
   releaseAssets,
   releaseVersion,
@@ -43,7 +45,7 @@ test("a release tag is v and three numbers, and nothing else", () => {
   for (const bad of ["1.2.3", "v1.2", "v1.2.3-rc1", "cli-v1.2.3", "v1.2.3 ", "V1.2.3"]) expect(() => releaseVersion(bad)).toThrow()
 })
 
-test("SHA256SUMS checks with sha256sum, and latest.json names the version, the tag, each binary, tarball, deb and rpm", () => {
+test("SHA256SUMS checks with sha256sum, and latest.json names the version, the tag, each binary, tarball, deb, rpm, and pacman pkg", () => {
   const dir = folder("1.2.3")
   writeReleaseFiles(dir, "1.2.3")
   const check = spawnSync("sha256sum", ["-c", "SHA256SUMS"], { cwd: dir, encoding: "utf8" })
@@ -67,6 +69,47 @@ test("SHA256SUMS checks with sha256sum, and latest.json names the version, the t
     expect(latest.packages.rpm[rpmArch].name).toBe(rpmName("1.2.3", rpmArch))
     expect(sums).toContain(`${latest.packages.rpm[rpmArch].sha256}  ${rpmName("1.2.3", rpmArch)}\n`)
   }
+  for (const { pacmanArch } of LINUX_PACMAN_ARCHES) {
+    expect(latest.packages.pacman[pacmanArch].name).toBe(pacmanName("1.2.3", pacmanArch))
+    expect(sums).toContain(`${latest.packages.pacman[pacmanArch].sha256}  ${pacmanName("1.2.3", pacmanArch)}\n`)
+  }
+})
+
+test("release.yaml sign, verify, and publish steps stay consistent with releaseAssets", () => {
+  const workflow = Bun.YAML.parse(readFileSync(join(ROOT, ".github", "workflows", "release.yaml"), "utf8")) as {
+    jobs: Record<string, { steps: { name?: string; run?: string }[] }>
+  }
+  const version = "1.2.3"
+  const cOrder = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
+  const expectedAll = [...releaseAssets(version), "SHA256SUMS", "latest.json"].sort(cOrder)
+
+  const signSteps = workflow.jobs.sign?.steps ?? []
+  const checkStep = signSteps.find((s) => s.name === "Check the folder is the build's, whole")?.run ?? ""
+  const expectedMatch = /expected="([^"]+)"/.exec(checkStep)
+  expect(expectedMatch?.[1]).toBeDefined()
+  const workflowExpected = expectedMatch![1]!.replaceAll("${VERSION}", version).split(" ")
+  expect(workflowExpected).toEqual(expectedAll)
+
+  const signStep = signSteps.find((s) => s.name === "Sign every file (keyless)")?.run ?? ""
+  const signMatch = /for f in ([^;]+); do/.exec(signStep)
+  expect(signMatch?.[1]).toBeDefined()
+  expect(signMatch![1]!.replaceAll("${VERSION}", version).split(" ").sort(cOrder)).toEqual(expectedAll)
+
+  const cosignStep = signSteps.find((s) => s.name === "Verify with cosign")?.run ?? ""
+  const cosignMatch = /files="([^"]+)"/.exec(cosignStep)
+  expect(cosignMatch?.[1]).toBeDefined()
+  expect(cosignMatch![1]!.replaceAll("${VERSION}", version).split(" ").sort(cOrder)).toEqual(expectedAll)
+
+  const verifyStep = (workflow.jobs.verify?.steps ?? []).find((s) => s.name === "Verify with Candle's candle verify")?.run ?? ""
+  const verifyMatch = /files="([^"]+)"/.exec(verifyStep)
+  expect(verifyMatch?.[1]).toBeDefined()
+  expect(verifyMatch![1]!.replaceAll("${VERSION}", version).split(" ").sort(cOrder)).toEqual(expectedAll)
+
+  const publishSteps = workflow.jobs.publish?.steps ?? []
+  const repoIdx = publishSteps.findIndex((s) => s.name === "Publish static APT, RPM, and Arch pacman repositories")
+  const aurIdx = publishSteps.findIndex((s) => s.name === "Publish AUR candle-harness-bin")
+  expect(repoIdx).toBeGreaterThanOrEqual(0)
+  expect(aurIdx).toBeGreaterThan(repoIdx)
 })
 
 test("a folder holding anything but the release's assets is refused, since every file in it is published", () => {
