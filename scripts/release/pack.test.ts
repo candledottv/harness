@@ -4,8 +4,18 @@ import { createHash } from "node:crypto"
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { binaryName, debName, PLATFORMS, rpmName, tarballName } from "../release-files"
-import { packDeb, packReleasePackages, packRpm, packTarball, renderDebControl, renderRpmSpec } from "./pack"
+import { binaryName, debName, pacmanName, PLATFORMS, rpmName, tarballName } from "../release-files"
+import {
+  packDeb,
+  packPacman,
+  packReleasePackages,
+  packRpm,
+  packTarball,
+  renderDebControl,
+  renderPacmanMtree,
+  renderPacmanPkginfo,
+  renderRpmSpec,
+} from "./pack"
 
 const ROOT = join(import.meta.dir, "..", "..")
 const LICENSE = join(ROOT, "LICENSE")
@@ -181,7 +191,7 @@ printf 'rpm-payload-%s' "$arch" > "\${topdir}/RPMS/candle-harness-1.2.3-1.\${arc
     }
   })
 
-  test("packReleasePackages produces all four tarballs, two debs, and two rpms", () => {
+  test("packReleasePackages produces all four tarballs, two debs, two rpms, and two pacman pkgs", () => {
     const dir = tempDir("chrn-pack-all-")
     for (const platform of PLATFORMS) {
       writeFileSync(join(dir, binaryName(platform)), `#!/bin/sh\necho ${platform}\n`, { mode: 0o755 })
@@ -210,5 +220,89 @@ printf 'rpm-%s' "$arch" > "\${topdir}/RPMS/candle-harness-2.3.4-1.\${arch}.rpm"
     expect(existsSync(join(dir, debName("2.3.4", "arm64")))).toBe(true)
     expect(existsSync(join(dir, rpmName("2.3.4", "x86_64")))).toBe(true)
     expect(existsSync(join(dir, rpmName("2.3.4", "aarch64")))).toBe(true)
+    expect(existsSync(join(dir, pacmanName("2.3.4", "x86_64")))).toBe(true)
+    expect(existsSync(join(dir, pacmanName("2.3.4", "aarch64")))).toBe(true)
+  })
+})
+
+describe("Arch .pkg.tar.zst packaging", () => {
+  test("renders .PKGINFO metadata and rejects invalid version, arch, or size", () => {
+    const pkginfo = renderPacmanPkginfo({ version: "1.2.3", arch: "x86_64", installedSizeBytes: 8192 })
+    expect(pkginfo).toContain("pkgname = candle-harness\n")
+    expect(pkginfo).toContain("pkgbase = candle-harness\n")
+    expect(pkginfo).toContain("pkgver = 1.2.3-1\n")
+    expect(pkginfo).toContain("arch = x86_64\n")
+    expect(pkginfo).toContain("size = 8192\n")
+    expect(pkginfo).toContain("license = MIT\n")
+    expect(pkginfo).toContain("url = https://candle.tv\n")
+    expect(pkginfo).toContain("packager = Candle <support@candle.tv>\n")
+    expect(() => renderPacmanPkginfo({ version: "v1.2.3", arch: "x86_64", installedSizeBytes: 10 })).toThrow()
+    expect(() => renderPacmanPkginfo({ version: "1.2.3", arch: "x86_64", installedSizeBytes: 0 })).toThrow()
+  })
+
+  test("renders .MTREE with accurate sizes and sha256 digests", () => {
+    const pkginfo = new TextEncoder().encode("pkgname = candle-harness\n")
+    const binary = new TextEncoder().encode("#!/bin/sh\necho hi\n")
+    const license = new TextEncoder().encode("MIT\n")
+    const mtree = renderPacmanMtree({ pkginfo, binary, license })
+    expect(mtree.startsWith("#mtree\n")).toBe(true)
+    expect(mtree).toContain(`./.PKGINFO time=0.0 size=${pkginfo.byteLength} sha256digest=${createHash("sha256").update(pkginfo).digest("hex")}\n`)
+    expect(mtree).toContain(`./usr/bin/candle-harness time=0.0 size=${binary.byteLength} sha256digest=${createHash("sha256").update(binary).digest("hex")}\n`)
+    expect(mtree).toContain(
+      `./usr/share/licenses/candle-harness/LICENSE time=0.0 size=${license.byteLength} sha256digest=${createHash("sha256").update(license).digest("hex")}\n`,
+    )
+  })
+
+  test("packs a deterministic .pkg.tar.zst preserving binary bytes intact, verified by pacman when present", () => {
+    const dir = tempDir("chrn-pack-pacman-")
+    const bin = join(dir, "candle-harness-linux-x64")
+    // Include an unstripped-style trailer to verify zero stripping occurs.
+    const payload = "#!/bin/sh\necho candle-harness 1.2.3\n# BUN_TRAILER_SENTINEL_BYTES\n"
+    writeFileSync(bin, payload, { mode: 0o755 })
+    const first = join(dir, pacmanName("1.2.3", "x86_64"))
+    const second = join(dir, "second.pkg.tar.zst")
+
+    packPacman({ binaryPath: bin, licensePath: LICENSE, version: "1.2.3", arch: "x86_64", outPath: first })
+    packPacman({ binaryPath: bin, licensePath: LICENSE, version: "1.2.3", arch: "x86_64", outPath: second })
+
+    expect(sha256(first)).toBe(sha256(second))
+
+    const list = spawnSync("tar", ["--zstd", "-tf", first], { encoding: "utf8" })
+    expect(list.status).toBe(0)
+    const entries = list.stdout.trim().split("\n")
+    expect(entries).toContain(".PKGINFO")
+    expect(entries).toContain(".MTREE")
+    expect(entries).toContain("usr/bin/candle-harness")
+    expect(entries).toContain("usr/share/licenses/candle-harness/LICENSE")
+
+    const extractedBin = spawnSync("tar", ["--zstd", "-xOf", first, "usr/bin/candle-harness"], { encoding: "utf8" })
+    expect(extractedBin.status).toBe(0)
+    expect(extractedBin.stdout).toBe(payload)
+
+    const pkginfo = spawnSync("tar", ["--zstd", "-xOf", first, ".PKGINFO"], { encoding: "utf8" })
+    expect(pkginfo.status).toBe(0)
+    expect(pkginfo.stdout).toContain("pkgname = candle-harness\n")
+    expect(pkginfo.stdout).toContain("pkgver = 1.2.3-1\n")
+    expect(pkginfo.stdout).toContain("arch = x86_64\n")
+
+    const mtreeGz = spawnSync("tar", ["--zstd", "-xOf", first, ".MTREE"])
+    expect(mtreeGz.status).toBe(0)
+    const mtree = spawnSync("gzip", ["-dc"], { input: mtreeGz.stdout, encoding: "utf8" })
+    expect(mtree.status).toBe(0)
+    expect(mtree.stdout.startsWith("#mtree\n")).toBe(true)
+    expect(mtree.stdout).toContain("./usr/bin/candle-harness ")
+    expect(mtree.stdout).toContain("./usr/share/licenses/candle-harness/LICENSE ")
+
+    if (Bun.which("pacman")) {
+      const info = spawnSync("pacman", ["-Qpi", first], { encoding: "utf8" })
+      expect(info.status).toBe(0)
+      expect(info.stdout).toContain("Name            : candle-harness")
+      expect(info.stdout).toContain("Version         : 1.2.3-1")
+      expect(info.stdout).toContain("Architecture    : x86_64")
+      const files = spawnSync("pacman", ["-Qpl", first], { encoding: "utf8" })
+      expect(files.status).toBe(0)
+      expect(files.stdout).toContain("candle-harness /usr/bin/candle-harness")
+      expect(files.stdout).toContain("candle-harness /usr/share/licenses/candle-harness/LICENSE")
+    }
   })
 })
