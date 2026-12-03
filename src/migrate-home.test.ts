@@ -102,6 +102,25 @@ test("nothing to copy: no old folder, a named home, or the new folder already th
   expect(readdirSync(both.to)).toEqual([])
 })
 
+test("CANDLE_HARNESS_HOME naming the default home, however spelled, copies and retires as if unset", async () => {
+  for (const spell of [(to: string) => to, (to: string) => `${to}/`, (to: string) => `${to}//./`]) {
+    const { env, from, to } = oldMachine()
+    const launched = { HOME: `${env.HOME}/`, CANDLE_HARNESS_HOME: spell(to) }
+    expect(await migrateHome(launched, { isAlive: () => false })).toEqual({ kind: "copied", from, to })
+    expect(readFileSync(join(to, "state", "keys", "momentum.key"), "utf8")).toBe("cndl_live_fake\n")
+    expect(await retireOldHome(launched, { now: NOW, isAlive: () => false })).toEqual({ kind: "renamed", from, to: `${from}.migrated-2026-11-06` })
+  }
+
+  const other = oldMachine()
+  for (const named of [{ CANDLE_HARNESS_HOME: join(other.env.HOME, "elsewhere") }, { CANDLE_HARNESS_HOME: ".config/candle/harness" }, { CANDLE_HARNESS_HOME: other.to, CANDLE_TUI_HOME: other.from }]) {
+    expect(await migrateHome({ ...other.env, ...named }, { isAlive: () => false })).toEqual({ kind: "none" })
+  }
+  expect(existsSync(other.to)).toBe(false)
+  expect((await migrateHome(other.env, { isAlive: () => false })).kind).toBe("copied")
+  expect(await retireOldHome({ ...other.env, CANDLE_HARNESS_HOME: join(other.env.HOME, "elsewhere") }, { now: NOW, isAlive: () => false })).toEqual({ kind: "none" })
+  expect(existsSync(other.from)).toBe(true)
+})
+
 test("0.2's CANDLE_TUI_HOME is still read when CANDLE_HARNESS_HOME isn't set; the new name wins", () => {
   const home = mkdtempSync(join(tmpdir(), "chm-"))
   homes.push(home)

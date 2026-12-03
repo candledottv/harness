@@ -7,13 +7,13 @@
 // running on it, it's left exactly as it is.
 //
 // Nothing is copied when a home is named (CANDLE_HARNESS_HOME, or 0.2's CANDLE_TUI_HOME, which paths()
-// still reads), when the new folder already exists, or when there's no old one. A 0.2 core still running
+// still reads), unless the name is the default home itself (a launcher spelling it out), when the new folder already exists, or when there's no old one. A 0.2 core still running
 // on the old folder is writing its journal, so the copy waits until it's quit. The copy is made beside the
 // new folder and renamed into place, so a copy cut short never looks like a finished one.
 import { createHash } from "node:crypto"
 import { copyFile, chmod, lstat, mkdir, readdir, readFile, readlink, rename, rm, symlink, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
-import { basename, join } from "node:path"
+import { basename, isAbsolute, join, resolve } from "node:path"
 import { pidIsAlive } from "./shared/lock"
 
 export type HomeMove = { kind: "none" } | { kind: "copied"; from: string; to: string } | { kind: "refused"; from: string; message: string }
@@ -52,6 +52,12 @@ export function oldHome(env: Record<string, string | undefined>): string {
 
 export function newHome(env: Record<string, string | undefined>): string {
   return join(env.HOME ?? homedir(), ".config", "candle", "harness")
+}
+
+/** CANDLE_HARNESS_HOME names a folder other than the default home; one naming the default is as if unset. */
+function namesOtherHome(env: Record<string, string | undefined>): boolean {
+  const named = env.CANDLE_HARNESS_HOME
+  return named !== undefined && !(isAbsolute(named) && resolve(named) === resolve(newHome(env)))
 }
 
 async function kind(path: string): Promise<"dir" | "other" | undefined> {
@@ -115,7 +121,7 @@ async function sweepStaging(to: string, isAlive: (pid: number) => boolean): Prom
 
 /** Copies 0.2's home into the new one on the first start, checked file by file; says what it did. Never touches the old folder. */
 export async function migrateHome(env: Record<string, string | undefined>, opts: { isAlive?: (pid: number) => boolean; afterCopy?: (staging: string) => Promise<void> } = {}): Promise<HomeMove> {
-  if (env.CANDLE_HARNESS_HOME !== undefined || env.CANDLE_TUI_HOME !== undefined) return { kind: "none" }
+  if (namesOtherHome(env) || env.CANDLE_TUI_HOME !== undefined) return { kind: "none" }
   const from = oldHome(env)
   const to = newHome(env)
   await sweepStaging(to, opts.isAlive ?? pidIsAlive)
@@ -160,7 +166,7 @@ export type HomeRetire = { kind: "none" } | { kind: "renamed"; from: string; to:
  * when a 0.2 core is running on it, or when there's no record of a checked copy.
  */
 export async function retireOldHome(env: Record<string, string | undefined>, opts: { now?: () => Date; isAlive?: (pid: number) => boolean } = {}): Promise<HomeRetire> {
-  if (env.CANDLE_HARNESS_HOME !== undefined && env.CANDLE_HARNESS_HOME !== newHome(env)) return { kind: "none" }
+  if (namesOtherHome(env)) return { kind: "none" }
   const from = oldHome(env)
   const recordPath = join(newHome(env), COPY_RECORD)
   let record: { from?: unknown; held?: unknown; retired?: unknown }
