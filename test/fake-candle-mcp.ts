@@ -50,6 +50,8 @@ export interface FakeScript {
   initializeDelayMs?: number
   /** A sell's answer comes this late, as a real fill takes seconds. */
   sellDelayMs?: number
+  /** An operation's read (candle_get_operation) answers this late: a read-back still on its way. */
+  readDelayMs?: number
   tools?: Record<string, Behaviour>
   /** This key's embedded-wallet permission (docs.candle.tv/developers/agent-wallets); `allowed` when unset. */
   embeddedWalletPermission?: "allowed" | "denied"
@@ -719,6 +721,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     return name === "candle_trade" ? text({ clientTradeId: args.clientTradeId, resolved: {}, api: error }, true) : text(error, true)
   }
   if (name === "candle_trade" && args.side === "sell" && (script().sellDelayMs ?? 0) > 0) await Bun.sleep(script().sellDelayMs!)
+  if (name === "candle_get_operation" && (script().readDelayMs ?? 0) > 0) await Bun.sleep(script().readDelayMs!)
   if (name === "candle_trade") {
     const b = breakerAnswer(args)
     if (b && "stop" in b) return text({ clientTradeId: args.clientTradeId, resolved: {}, api: envelopeError("RISK_LIMIT_REACHED", b.stop, false) }, true)

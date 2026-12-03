@@ -29,8 +29,8 @@ const tradesSent = (c: TestCore, agent = "momentum") => {
   return existsSync(file) ? readFileSync(file, "utf8").trim().split("\n").filter((l) => JSON.parse(l).name === "candle_trade").length : 0
 }
 
-async function core(config: NonNullable<Parameters<typeof startTestCore>[1]>["config"] = {}, env: Record<string, string> = {}) {
-  const c = await startTestCore({ env: { ...process.env, ...env } }, { config })
+async function core(config: NonNullable<Parameters<typeof startTestCore>[1]>["config"] = {}, env: Record<string, string> = {}, candle?: Record<string, unknown>) {
+  const c = await startTestCore({ env: { ...process.env, ...env } }, { config, ...(candle ? { candle: { momentum: candle } } : {}) })
   cores.push(c)
   const view = await c.view()
   await view.request("subscribe", { topics: ["autonomy"] })
@@ -99,7 +99,8 @@ describe("the agent's trade on a wallet that trades inside limits", () => {
   })
 
   test("a lost answer: read back under the same id, never sent twice, and the same trade again waits for the person", async () => {
-    const { c, view } = await core({}, { CANDLE_HARNESS_DEBUG_LOSE_NEXT_REPLY: "1" })
+    // Its read-back is held a moment, so the same trade is asked again while the first is still unknown.
+    const { c, view } = await core({}, { CANDLE_HARNESS_DEBUG_LOSE_NEXT_REPLY: "1" }, { readDelayMs: 1500 })
     await view.request("autonomy.set", INSIDE)
     const { client: harness } = await c.harness(view)
     const lost = answer(await harness.request("tools.call", { name: "candle_trade", args: buy() }))
