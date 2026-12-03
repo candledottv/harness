@@ -169,14 +169,17 @@ describe("no secret over the socket", () => {
     viewTokens.push((await readViewToken(c.p.viewToken))!)
     await viewClient.request("subscribe", { topics: ["status", "cards", "operations", "market"] })
     await harnessClient.request("subscribe", { topics: ["cards"] })
-    for (const method of Object.keys(METHOD_ROLES)) {
-      if (method === "core.hello") continue
+    // A view's core.stop and core.drain end the core: they go last, so every other method reaches a running one.
+    const endsTheCore = ["core.stop", "core.drain"]
+    const ask = async (method: string) => {
       await viewClient.request(method, { topics: ["status"], name: "probe" })
       await harnessClient.request(method, { topics: ["status"] })
     }
+    for (const method of Object.keys(METHOD_ROLES)) if (method !== "core.hello" && !endsTheCore.includes(method)) await ask(method)
     await harnessClient.request("tools.call", { name: "candle_get_wallets", args: {} })
     await harnessClient.request("tools.call", { name: "candle_trade", args: { mint: MOON, side: "buy", amount: "0.01" } })
     await until(() => viewClient.events.some((e) => e.topic === "cards" && !e.snapshot))
+    for (const method of endsTheCore) await ask(method)
     const frames = [...viewClient.frames, ...harnessClient.frames]
     expect(frames.length).toBeGreaterThan(40)
     for (const secret of [AGENT_KEY, ...viewTokens]) expect(frames.filter((f) => f.includes(secret))).toEqual([])
