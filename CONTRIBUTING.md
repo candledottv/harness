@@ -17,7 +17,7 @@ bun run build:all   # macOS and Linux, arm64 and x64: dist/candle-harness-<os>-<
 bun run typecheck
 ```
 
-Each binary stands alone: it needs neither Bun nor `node_modules` to run. `bun scripts/build.ts --release v<version>` writes a release folder (the four binaries, `install.sh`, `SHA256SUMS` and `latest.json`) into `dist/release/`, unsigned. A release is built and signed only by `.github/workflows/release.yaml`, from a tag on this repository.
+Each binary stands alone: it needs neither Bun nor `node_modules` to run. `bun scripts/build.ts --release v<version>` writes a release folder (the four binaries `install.sh` installs, the desktop app's `candle-harness-windows-x64.exe`, the packages, `install.sh`, `SHA256SUMS` and `latest.json`) into `dist/release/`, unsigned. A release is built and signed only by `.github/workflows/release.yaml`, from a tag on this repository, and it carries the `.exe` only once the workflow has Authenticode-signed it.
 
 ## Testing
 

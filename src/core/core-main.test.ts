@@ -144,6 +144,22 @@ describe("the lifecycle, for real", () => {
     expect(readFileSync(p.lock, "utf8")).toBe(newer)
   })
 
+  test("a stop that fails partway still lets go of core.lock, the socket and ws.json, and says why it failed", async () => {
+    const c = await startTestCore({ wsPort: 0 })
+    expect(existsSync(c.p.wsDiscovery)).toBe(true)
+    const close = c.core.journal.close.bind(c.core.journal)
+    c.core.journal.close = async () => {
+      throw new Error("the disk went away")
+    }
+    await expect(c.core.stop("test")).rejects.toThrow("the disk went away")
+    expect(existsSync(c.p.lock)).toBe(false)
+    expect(existsSync(c.p.socket)).toBe(false)
+    expect(existsSync(c.p.wsDiscovery)).toBe(false)
+    expect(existsSync(c.p.viewToken)).toBe(false)
+    // Its file is closed after all: Bun fails whatever test is running when an open one is collected.
+    await close()
+  })
+
   test("a second core on the same home is refused while the first runs", async () => {
     const c = await startTestCore()
     cores.push(c)

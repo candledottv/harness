@@ -241,3 +241,20 @@ test("the usage text names --version beside version, since both print it", async
   expect(await main(["status"], unknown.io)).toBe(2)
   expect(unknown.err.join("")).toContain('unknown command "status"')
 })
+
+test("a signal while the core starts stops it once it has: nothing of it is left, core.lock included", async () => {
+  const home = mkdtempSync(join(tmpdir(), "chrn-signal-"))
+  try {
+    const p = paths({ CANDLE_HARNESS_HOME: home })
+    const core = Bun.spawn([process.execPath, join(import.meta.dir, "main.ts"), "core", "--ws-port", "0"], { env: { ...process.env, CANDLE_HARNESS_HOME: home }, stdout: "ignore", stderr: "ignore" })
+    // core.lock is the core's first write: from there until it had started, a signal ended it with the lock still held.
+    for (let waited = 0; !existsSync(p.lock) && waited < 20_000; waited += 5) await Bun.sleep(5)
+    core.kill("SIGTERM")
+    expect(await core.exited).toBe(0)
+    expect(existsSync(p.lock)).toBe(false)
+    expect(existsSync(p.socket)).toBe(false)
+    expect(existsSync(p.wsDiscovery)).toBe(false)
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+}, 30_000)

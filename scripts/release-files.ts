@@ -67,13 +67,21 @@ export function releaseVersion(tag: string): string {
 }
 
 /** The core unversioned assets (raw binaries + install.sh). */
-export const RELEASE_ASSETS: readonly string[] = [...BUILD_PLATFORMS.map(binaryName), "install.sh"].sort()
+export const RELEASE_ASSETS: readonly string[] = [...PLATFORMS.map(binaryName), "install.sh"].sort()
+
+/**
+ * Whether a release folder carries the Windows binary. Only an Authenticode-signed one is published, so a
+ * release made while the release workflow can't sign has none: not as a file, in SHA256SUMS or in latest.json.
+ */
+export type WindowsBinary = { windows: boolean }
+
+const releasePlatforms = ({ windows }: WindowsBinary): readonly BuildPlatform[] => (windows ? BUILD_PLATFORMS : PLATFORMS)
 
 /** Every asset a release folder holds for `version` before SHA256SUMS and latest.json are written beside them. */
-export function releaseAssets(version: string): string[] {
+export function releaseAssets(version: string, binaries: WindowsBinary): string[] {
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`a release version is <major>.<minor>.<patch>, not ${JSON.stringify(version)}`)
   return [
-    ...BUILD_PLATFORMS.map(binaryName),
+    ...releasePlatforms(binaries).map(binaryName),
     ...PLATFORMS.map((platform) => tarballName(version, platform)),
     ...LINUX_DEB_ARCHES.map(({ debArch }) => debName(version, debArch)),
     ...LINUX_RPM_ARCHES.map(({ rpmArch }) => rpmName(version, rpmArch)),
@@ -95,14 +103,14 @@ function fileEntry(dir: string, name: string): { name: string; sha256: string; s
  * Writes SHA256SUMS (sha256sum's own format) and latest.json into `dir`, which must hold exactly
  * `releaseAssets(version)`: a stray file would be summed, signed and published with the release.
  */
-export function writeReleaseFiles(dir: string, version: string): { sums: string; latest: string } {
-  const expected = releaseAssets(version)
+export function writeReleaseFiles(dir: string, version: string, binaries: WindowsBinary): { sums: string; latest: string } {
+  const expected = releaseAssets(version, binaries)
   const present = readdirSync(dir).sort()
   if (present.join("\n") !== expected.join("\n")) {
     throw new Error(`${dir} must hold exactly ${expected.join(", ")}; it holds ${present.join(", ") || "nothing"}`)
   }
   const sums = `${expected.map((name) => `${sha256(join(dir, name))}  ${name}`).join("\n")}\n`
-  const assets = Object.fromEntries(BUILD_PLATFORMS.map((platform) => [platform, fileEntry(dir, binaryName(platform))]))
+  const assets = Object.fromEntries(releasePlatforms(binaries).map((platform) => [platform, fileEntry(dir, binaryName(platform))]))
   const tarballs = Object.fromEntries(PLATFORMS.map((platform) => [platform, fileEntry(dir, tarballName(version, platform))]))
   const packages = {
     deb: Object.fromEntries(LINUX_DEB_ARCHES.map(({ debArch }) => [debArch, fileEntry(dir, debName(version, debArch))])),
@@ -113,4 +121,11 @@ export function writeReleaseFiles(dir: string, version: string): { sums: string;
   writeFileSync(join(dir, "SHA256SUMS"), sums)
   writeFileSync(join(dir, "latest.json"), latest)
   return { sums, latest }
+}
+
+// The release workflow's last word on the folder, once it knows whether the Windows binary was signed.
+if (import.meta.main) {
+  const [dir, version] = process.argv.slice(2)
+  if (!dir || !version) throw new Error("usage: bun scripts/release-files.ts <dir> <version> [--windows]")
+  process.stdout.write(writeReleaseFiles(dir, version, { windows: process.argv.includes("--windows") }).sums)
 }

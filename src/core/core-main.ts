@@ -5073,55 +5073,62 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
 
     const stop = (reason: string): Promise<void> => {
       stopping ??= (async () => {
-        clearInterval(idleTimer)
-        clearInterval(modelsTimer)
-        if (botsSoon) clearTimeout(botsSoon)
-        if (walletsTimer) clearInterval(walletsTimer)
-        await engine.stop()
-        cards.stop()
-        tickets.stop()
-        operations.stop()
-        prices.stop()
-        tokenWatch.stop()
-        feeds.stop()
-        research.stop()
-        emptyAccounts.close()
-        pnl.stop()
-        triggerWatch?.stop()
-        botEntries?.stop()
-        botPositions.flush()
-        keepAwake.stop()
-        triggerFirer?.stop("the core stopped")
-        // A planned stop, said to every view first, so none tells the person the core stopped unexpectedly.
-        await notifier.stop()
-        for (const c of s.clients()) if (c.role === "view") publish("notices", { stopping: reason }, c.clientId)
-        // Each connected code bot hears it too: its connection ends with the core.
-        for (const c of s.clients()) if (c.role === "bot" && c.bot) publish("bot", { kind: "stopping", words: `The core is stopping (${reason}): your connection ends now, and nothing of yours is sent until it's back.` }, c.clientId)
-        // Each supervised code bot's process ends with it, and starts again with the next core.
-        await supervisor?.stopAll(reason).catch(() => {})
-        away.stop()
-        plans.stop()
-        haccChanges.stop()
-        await signals.stop()
-        await botSignals.stop()
-        await s.close()
-        await pool.stop()
-        await pnlSamples.flush()
-        await away.flush()
-        await botEntries?.flush().catch(() => {})
-        await triggerWatch?.flushSkips().catch(() => {})
-        await j.append({ type: "core.stopped", reason }).catch(() => {})
-        await j.close()
-        // A core started while this one was stopping may hold the lock, the socket and the view token by now: only ours go.
-        if (await lock.held()) {
-          await removeSocket(paths.socket)
-          await rm(paths.viewToken, { force: true })
-          await rm(paths.wsDiscovery, { force: true })
+        try {
+          await stopEverything(reason)
+        } finally {
+          // Even after a step above throws: a lock left behind would hold off the next core until it's judged stale.
+          // A core started while this one was stopping may hold the lock, the socket and the view token by now: only ours go.
+          if (await lock.held()) {
+            await removeSocket(paths.socket)
+            await rm(paths.viewToken, { force: true })
+            await rm(paths.wsDiscovery, { force: true })
+          }
+          await lock.release()
         }
-        await lock.release()
         opts.onStopped?.(reason)
       })()
       return stopping
+    }
+    const stopEverything = async (reason: string): Promise<void> => {
+      clearInterval(idleTimer)
+      clearInterval(modelsTimer)
+      if (botsSoon) clearTimeout(botsSoon)
+      if (walletsTimer) clearInterval(walletsTimer)
+      await engine.stop()
+      cards.stop()
+      tickets.stop()
+      operations.stop()
+      prices.stop()
+      tokenWatch.stop()
+      feeds.stop()
+      research.stop()
+      emptyAccounts.close()
+      pnl.stop()
+      triggerWatch?.stop()
+      botEntries?.stop()
+      botPositions.flush()
+      keepAwake.stop()
+      triggerFirer?.stop("the core stopped")
+      // A planned stop, said to every view first, so none tells the person the core stopped unexpectedly.
+      await notifier.stop()
+      for (const c of s.clients()) if (c.role === "view") publish("notices", { stopping: reason }, c.clientId)
+      // Each connected code bot hears it too: its connection ends with the core.
+      for (const c of s.clients()) if (c.role === "bot" && c.bot) publish("bot", { kind: "stopping", words: `The core is stopping (${reason}): your connection ends now, and nothing of yours is sent until it's back.` }, c.clientId)
+      // Each supervised code bot's process ends with it, and starts again with the next core.
+      await supervisor?.stopAll(reason).catch(() => {})
+      away.stop()
+      plans.stop()
+      haccChanges.stop()
+      await signals.stop()
+      await botSignals.stop()
+      await s.close()
+      await pool.stop()
+      await pnlSamples.flush()
+      await away.flush()
+      await botEntries?.flush().catch(() => {})
+      await triggerWatch?.flushSkips().catch(() => {})
+      await j.append({ type: "core.stopped", reason }).catch(() => {})
+      await j.close()
     }
 
     return { server: s, cards, operations, pool, engine, journal: j, wallets, destinations, hacc, plans, signals, pnl, autonomy: autonomyDesk, emptyAccounts, lines, triggers, bots, codeBots, tokens, botEntries: entries, botExits: exits, failedSells, tradePace, routeWaits, watchBeat: async () => void (await triggerWatch?.beat()), botSignals, account, coreId, leases, executionOwner, cloudWs, candleReady, ...(ws ? { wsUrl: ws.url, wsPort: ws.port } : {}), stop }

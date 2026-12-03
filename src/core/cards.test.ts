@@ -678,7 +678,7 @@ describe("approving", () => {
     s.tick(59_900)
     const hold = s.holdExecution()
     const approving = s.book.approve(VIEW, card.cardId, card.cardHash)
-    await Bun.sleep(5)
+    for (let waited = 0; s.book.held(card.opId)?.state !== "approved" && waited < 5000; waited += 5) await Bun.sleep(5)
     s.tick(5_000)
     await s.book.expireDue()
     expect(s.book.held(card.opId)!.state).toBe("approved")

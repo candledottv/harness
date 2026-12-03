@@ -402,7 +402,7 @@ async function runCore(args: string[], io: Io): Promise<number> {
   }
   const stop = await moveOldHome(io)
   if (stop !== undefined) return stop
-  let core
+  let core: Awaited<ReturnType<(typeof import("./core/core-main"))["startCore"]>> | undefined
   // The core's own environment, which the engine and Candle's children inherit parts of: a core started
   // from `candle tui`'s view or by hand gets USER, LOGNAME and SHELL put back the same way.
   restoreLoginEnv(process.env)
@@ -415,6 +415,11 @@ async function runCore(args: string[], io: Io): Promise<number> {
     const { startCore } = await import("./core/core-main")
     let resolveStopped!: (reason: string) => void
     const stopped = new Promise<string>((resolve) => (resolveStopped = resolve))
+    // Windows has no SIGTERM to catch: Ctrl+C is SIGINT, Ctrl+Break SIGBREAK, a closed console SIGHUP, and the desktop app asks by `stop`.
+    const signals = process.platform === "win32" ? (["SIGINT", "SIGBREAK", "SIGHUP"] as const) : (["SIGINT", "SIGTERM", "SIGHUP"] as const)
+    // Caught before the core starts: one that comes while it starts stops it once it has, where the default would end the process holding core.lock.
+    let signalled: NodeJS.Signals | undefined
+    for (const signal of signals) process.on(signal, () => (core ? void core.stop(signal) : (signalled ??= signal)))
     core = await startCore({
       paths: p,
       config,
@@ -425,9 +430,7 @@ async function runCore(args: string[], io: Io): Promise<number> {
       ...(wsHost !== undefined ? { wsHost } : {}),
       onStopped: resolveStopped,
     })
-    // Windows has no SIGTERM to catch: Ctrl+C is SIGINT, Ctrl+Break SIGBREAK, a closed console SIGHUP, and the desktop app asks by `stop`.
-    const signals = process.platform === "win32" ? (["SIGINT", "SIGBREAK", "SIGHUP"] as const) : (["SIGINT", "SIGTERM", "SIGHUP"] as const)
-    for (const signal of signals) process.on(signal, () => void core!.stop(signal))
+    if (signalled) void core.stop(signalled)
     io.err(`candle-harness core ${VERSION} listening at ${p.socket}${core.wsUrl ? ` and ${core.wsUrl}` : ""}\n`)
     await retireOld(io)
     const { losesNextReply, LOSE_NEXT_REPLY_NOTE, operationLogLine } = await import("./core/execute")

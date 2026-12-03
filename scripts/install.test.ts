@@ -286,13 +286,13 @@ describe("a good install", () => {
     expect(r3.out).toContain(`Left ${bin3}/candle-tui as it is: it's a folder`)
   })
 
-  test("a folder as scripts/build.ts --release writes it: install.sh reads its SHA256SUMS and latest.json", () => {
+  test("a folder as the release workflow writes it: install.sh reads its SHA256SUMS and latest.json", () => {
     const s = scene()
     mkdirSync(s.release)
-    for (const name of releaseAssets("2.0.0")) {
+    for (const name of releaseAssets("2.0.0", { windows: false })) {
       writeFileSync(join(s.release, name), name === "install.sh" ? SCRIPT : fakeHarness("2.0.0"))
     }
-    writeReleaseFiles(s.release, "2.0.0")
+    writeReleaseFiles(s.release, "2.0.0", { windows: false })
     writeFileSync(join(s.release, `${ASSET}.sigstore.json`), bundle(fakeHarness("2.0.0"), `${PREFIX}2.0.0`))
     const bin = join(s.home, "bin")
     candleIn(bin)
@@ -788,12 +788,13 @@ describe("what install.sh is pinned to", () => {
     }
     const steps = Object.values(workflow.jobs).flatMap((job) => job.steps)
     for (const { uses } of steps) if (uses) expect(uses).toMatch(/^[\w-]+\/[\w-]+@[0-9a-f]{40}$/)
-    const expectedAll = [...releaseAssets("1.2.3"), "SHA256SUMS", "latest.json"].sort()
+    // Without the .exe, which each list adds only once Authenticode has signed it (scripts/release-files.test.ts).
+    const expectedAll = [...releaseAssets("1.2.3", { windows: false }), "SHA256SUMS", "latest.json"].sort()
     const folderCheck = workflow.jobs.sign?.steps.find((step) => step.run?.includes("expected="))?.run ?? ""
     const expectedFolder = /expected="([^"]+)"/.exec(folderCheck)?.[1]?.replaceAll("${VERSION}", "1.2.3").trim().split(/\s+/)
     expect(expectedFolder).toEqual(expectedAll)
     const signing = steps.find((step) => step.run?.includes("cosign sign-blob"))?.run ?? ""
-    const signed = /for f in ([^;]+);/.exec(signing)?.[1]?.replaceAll("${VERSION}", "1.2.3").trim().split(/\s+/).sort()
+    const signed = /files="([^"]+)"/.exec(signing)?.[1]?.replaceAll("${VERSION}", "1.2.3").trim().split(/\s+/).sort()
     expect(signed).toEqual(expectedAll)
     const cosignVerify = steps.find((step) => step.run?.includes("cosign verify-blob") && step.run?.includes("files="))?.run ?? ""
     const cosignVerified = /files="([^"]+)"/.exec(cosignVerify)?.[1]?.replaceAll("${VERSION}", "1.2.3").trim().split(/\s+/).sort()
@@ -802,7 +803,7 @@ describe("what install.sh is pinned to", () => {
     const candleVerified = /files="([^"]+)"/.exec(candleVerify)?.[1]?.replaceAll("${VERSION}", "1.2.3").trim().split(/\s+/).sort()
     expect(candleVerified).toEqual(expectedAll)
     const publish = workflow.jobs.publish
-    expect(publish?.if).toBe("github.event_name == 'push' && github.repository == 'candledottv/harness'")
+    expect(publish?.if).toBe("${{ !cancelled() && !failure() && github.event_name == 'push' && github.repository == 'candledottv/harness' }}")
     expect(publish?.environment).toBe("production")
     // Homebrew tap and AUR publish skip cleanly when secrets are unset on forks or rehearsals.
     expect(publish?.steps.some((step) => step.run?.includes("skipping Homebrew tap bump"))).toBe(true)
@@ -816,11 +817,32 @@ describe("what install.sh is pinned to", () => {
 
   test("the release identity is held by one job, which runs no project code and signs only a folder it has checked", () => {
     const workflow = Bun.YAML.parse(readFileSync(join(ROOT, ".github", "workflows", "release.yaml"), "utf8")) as {
-      jobs: Record<string, { needs?: string[]; permissions?: Record<string, string>; steps: { uses?: string; run?: string; with?: Record<string, unknown> }[] }>
+      jobs: Record<
+        string,
+        { if?: string; environment?: string; needs?: string[]; permissions?: Record<string, string>; steps: { uses?: string; run?: string; with?: Record<string, unknown> }[] }
+      >
     }
+    // authenticode's token is for Azure's sign-in, but it could be traded for the release identity just the same.
     const holding = Object.entries(workflow.jobs).filter(([, job]) => job.permissions?.["id-token"] !== undefined)
-    expect(holding.map(([name]) => name)).toEqual(["sign"])
+    expect(holding.map(([name]) => name)).toEqual(["authenticode", "sign"])
     expect(workflow.jobs.sign?.permissions).toEqual({ contents: "read", "id-token": "write", attestations: "write" })
+    const authenticode = workflow.jobs.authenticode
+    expect(authenticode?.permissions).toEqual({ contents: "read", "id-token": "write" })
+    expect(authenticode?.environment).toBe("windows-signing")
+    for (const name of ["AZURE_TENANT_ID", "AZURE_CLIENT_ID", "AZURE_SUBSCRIPTION_ID", "AZURE_SIGNING_ENDPOINT", "AZURE_SIGNING_ACCOUNT", "AZURE_SIGNING_PROFILE"]) {
+      expect(authenticode?.if).toContain(`vars.${name} != ''`)
+    }
+    for (const step of authenticode?.steps ?? []) {
+      // No checkout, no bun, nothing started from what the build made, nothing restored from a cache.
+      expect(step.uses ?? "").not.toMatch(/checkout|setup-bun|cache/)
+      expect(step.run ?? "").not.toMatch(/\bbun\b|& \$|Start-Process|candle-harness-windows-x64\.exe'? (--|core|stop)/)
+      expect(JSON.stringify(step.with ?? {})).not.toMatch(/secret|password|certificate-path/)
+      if (step.uses?.startsWith("azure/artifact-signing-action@")) expect(step.with?.["cache-dependencies"]).toBe(false)
+    }
+    const signs = (authenticode?.steps ?? []).findIndex((step) => step.uses?.startsWith("azure/artifact-signing-action@"))
+    const checks = (authenticode?.steps ?? []).findIndex((step) => step.run?.includes("Get-AuthenticodeSignature") && step.run.includes("'Valid'"))
+    expect(signs).toBeGreaterThan(0)
+    expect(checks).toBeGreaterThan(signs)
     // The install, typecheck, tests and build run with read access only.
     expect(workflow.jobs.build?.permissions).toEqual({ contents: "read" })
     expect(workflow.jobs.build?.steps.some((step) => step.run?.includes("bun test"))).toBe(true)
@@ -848,7 +870,7 @@ describe("what install.sh is pinned to", () => {
     const verifyJob = workflow.jobs.verify as { if?: string; needs?: string[]; permissions?: Record<string, string>; steps: { run?: string }[] } | undefined
     expect(verifyJob?.permissions).toEqual({ contents: "read" })
     expect(verifyJob?.needs).toContain("sign")
-    expect(verifyJob?.if).toBeUndefined()
+    expect(verifyJob?.if).toBe("${{ !cancelled() && !failure() }}")
     // The candle it verifies with is checked by cosign against Candle's own signature before it's run.
     const verify = verifyJob?.steps.find((step) => step.run?.includes('/candle/candle" verify'))?.run ?? ""
     const cosignCandle = verify.indexOf('--certificate-identity "${cli_identity}"')

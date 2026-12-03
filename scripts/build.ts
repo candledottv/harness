@@ -48,7 +48,7 @@ for (const { platform, out } of builds) {
 if (tag !== undefined && version !== undefined) {
   packReleasePackages(outdir, version, { licensePath: "LICENSE" })
   copyFileSync("install.sh", `${outdir}/install.sh`)
-  const { sums } = writeReleaseFiles(outdir, version)
+  const { sums } = writeReleaseFiles(outdir, version, { windows: true })
   process.stdout.write(sums)
   console.log(`${outdir}: ${tag}, unsigned`)
 }
