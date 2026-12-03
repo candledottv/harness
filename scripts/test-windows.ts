@@ -1,10 +1,10 @@
 // The tests the Windows CI job runs: the core's, the cloud core's DST among them, its shared code's, the MCP
-// shim's, the paths' and `stop`'s. A file named in UNIX_ONLY tests what is Unix's by nature, and isn't run there.
+// shim's, the paths', `stop`'s and the test guard's. A file named in UNIX_ONLY tests what is Unix's by nature, and isn't run there.
 // Usage: bun scripts/test-windows.ts [bun test flags]
 import { readdirSync } from "node:fs"
 import { join } from "node:path"
 
-export const WINDOWS_SCOPE = ["src/core", "src/shared", "src/mcp", "src/paths.test.ts", "src/setup/stop.test.ts"]
+export const WINDOWS_SCOPE = ["src/core", "src/shared", "src/mcp", "src/paths.test.ts", "src/setup/stop.test.ts", "test/no-outside.test.ts"]
 
 export const UNIX_ONLY: Record<string, string> = {
   "src/core/hold.test.ts": "the hold is Linux's seccomp and Landlock and macOS's seatbelt, which Windows has no twin of",
