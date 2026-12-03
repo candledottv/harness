@@ -10,6 +10,7 @@ import { type Paths, paths } from "../src/paths"
 import { PROTOCOL_VERSION } from "../src/shared/rpc"
 import { readViewToken } from "../src/core/tokens"
 import { connectTestClient, type TestClient } from "./core-test-client"
+import { DEVICE_API, fakeDeviceApi } from "./fake-device-api"
 
 export const AGENT_KEY = `cndl_live_${"q".repeat(40)}`
 export const SWING_KEY = `cndl_live_${"w".repeat(40)}`
@@ -75,6 +76,8 @@ export async function testHome(prefix = "/tmp/chrn-h-"): Promise<{ home: string;
 export interface TestCore {
   core: RunningCore
   p: Paths
+  /** Each link the core asked its opener to show, when the test left startTestCore's own. */
+  opened: readonly string[]
   connect(): Promise<TestClient>
   hello(token: string, extra?: Record<string, unknown>): Promise<{ client: TestClient; response: Awaited<ReturnType<TestClient["request"]>> }>
   /** A view; `clientName` as a popped view names itself ("candle-harness view --pane wallets"). */
@@ -114,7 +117,24 @@ export async function startTestCore(opts: Partial<CoreOptions> = {}, home: TestH
   // No test core reads the chain: a stopped wallet's balance is unread unless a test gives one.
   const chainBalance = async () => ({ error: "not read in tests", readAt: Date.now() })
   // No test core runs code bots' commands unless the test asks: most connect a bot themselves, with a token of their own.
-  const core = await startCore({ paths: p, config: testConfig(candle, home.config), env: process.env, headless: true, chainBalance, supervise: false, ...opts })
+  // No test core opens a browser or asks Candle for a sign-in code: its opener records the link, and its device routes are fakes.
+  const opened: string[] = []
+  const deviceApi = fakeDeviceApi([])
+  const core = await startCore({
+    paths: p,
+    config: testConfig(candle, home.config),
+    env: process.env,
+    headless: true,
+    chainBalance,
+    supervise: false,
+    oauthApiUrl: DEVICE_API,
+    oauthFetch: deviceApi.fetch,
+    openBrowser: (url) => {
+      opened.push(url)
+      return true
+    },
+    ...opts,
+  })
   await core.candleReady
   const clients: TestClient[] = []
   const connect = async () => {
@@ -142,6 +162,7 @@ export async function startTestCore(opts: Partial<CoreOptions> = {}, home: TestH
   return {
     core,
     p,
+    opened,
     connect,
     hello,
     view,

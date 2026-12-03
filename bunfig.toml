@@ -6,3 +6,5 @@ exact = true
 # `bun test <file>` (silently, exit 0). Run them with: bun run test:live <file>
 # dist/ is build output, which can hold a whole copy of the repo with its own tests.
 pathIgnorePatterns = ["**/*.live.test.ts", "dist/**"]
+# No test opens a browser or reaches Candle's servers: test/no-outside.ts refuses it, and fails the test that tried.
+preload = ["./test/no-outside.ts"]
