@@ -9,7 +9,7 @@ import { tmpdir } from "node:os"
 import { join, relative } from "node:path"
 import { MIN_CANDLE_CLI } from "../src/setup/doctor"
 import { testCopy, testRelease } from "./install-switch"
-import { binaryName, PLATFORMS, RELEASE_ASSETS, writeReleaseFiles } from "./release-files"
+import { binaryName, PLATFORMS, releaseAssets, writeReleaseFiles } from "./release-files"
 
 const ROOT = join(import.meta.dir, "..")
 const SHIPPED = readFileSync(join(ROOT, "install.sh"), "utf8")
@@ -289,8 +289,9 @@ describe("a good install", () => {
   test("a folder as scripts/build.ts --release writes it: install.sh reads its SHA256SUMS and latest.json", () => {
     const s = scene()
     mkdirSync(s.release)
-    for (const platform of PLATFORMS) writeFileSync(join(s.release, binaryName(platform)), fakeHarness("2.0.0"))
-    writeFileSync(join(s.release, "install.sh"), SCRIPT)
+    for (const name of releaseAssets("2.0.0")) {
+      writeFileSync(join(s.release, name), name === "install.sh" ? SCRIPT : fakeHarness("2.0.0"))
+    }
     writeReleaseFiles(s.release, "2.0.0")
     writeFileSync(join(s.release, `${ASSET}.sigstore.json`), bundle(fakeHarness("2.0.0"), `${PREFIX}2.0.0`))
     const bin = join(s.home, "bin")
@@ -783,16 +784,31 @@ describe("what install.sh is pinned to", () => {
   test("the workflow: every action pinned by commit, every release file signed, publishing only from a tag in candledottv/harness", () => {
     const text = readFileSync(join(ROOT, ".github", "workflows", "release.yaml"), "utf8")
     const workflow = Bun.YAML.parse(text) as {
-      jobs: Record<string, { if?: string; environment?: string; permissions?: Record<string, string>; steps: { uses?: string; run?: string }[] }>
+      jobs: Record<string, { if?: string; environment?: string; permissions?: Record<string, string>; steps: { uses?: string; run?: string; if?: string }[] }>
     }
     const steps = Object.values(workflow.jobs).flatMap((job) => job.steps)
     for (const { uses } of steps) if (uses) expect(uses).toMatch(/^[\w-]+\/[\w-]+@[0-9a-f]{40}$/)
+    const expectedAll = [...releaseAssets("1.2.3"), "SHA256SUMS", "latest.json"].sort()
+    const folderCheck = workflow.jobs.sign?.steps.find((step) => step.run?.includes("expected="))?.run ?? ""
+    const expectedFolder = /expected="([^"]+)"/.exec(folderCheck)?.[1]?.replaceAll("${VERSION}", "1.2.3").trim().split(/\s+/)
+    expect(expectedFolder).toEqual(expectedAll)
     const signing = steps.find((step) => step.run?.includes("cosign sign-blob"))?.run ?? ""
-    const signed = /for f in ([^;]+);/.exec(signing)?.[1]?.trim().split(/\s+/).sort()
-    expect(signed).toEqual([...RELEASE_ASSETS, "SHA256SUMS", "latest.json"].sort())
+    const signed = /for f in ([^;]+);/.exec(signing)?.[1]?.replaceAll("${VERSION}", "1.2.3").trim().split(/\s+/).sort()
+    expect(signed).toEqual(expectedAll)
+    const cosignVerify = steps.find((step) => step.run?.includes("cosign verify-blob") && step.run?.includes("files="))?.run ?? ""
+    const cosignVerified = /files="([^"]+)"/.exec(cosignVerify)?.[1]?.replaceAll("${VERSION}", "1.2.3").trim().split(/\s+/).sort()
+    expect(cosignVerified).toEqual(expectedAll)
+    const candleVerify = workflow.jobs.verify?.steps.find((step) => step.run?.includes('/candle/candle" verify'))?.run ?? ""
+    const candleVerified = /files="([^"]+)"/.exec(candleVerify)?.[1]?.replaceAll("${VERSION}", "1.2.3").trim().split(/\s+/).sort()
+    expect(candleVerified).toEqual(expectedAll)
     const publish = workflow.jobs.publish
     expect(publish?.if).toBe("github.event_name == 'push' && github.repository == 'candledottv/harness'")
     expect(publish?.environment).toBe("production")
+    // Homebrew tap and AUR publish skip cleanly when secrets are unset on forks or rehearsals.
+    expect(publish?.steps.some((step) => step.run?.includes("skipping Homebrew tap bump"))).toBe(true)
+    expect(publish?.steps.some((step) => step.run?.includes("bump-tap.sh") && step.if === "steps.tap_token.outputs.present == 'true'")).toBe(true)
+    expect(publish?.steps.some((step) => step.run?.includes("skipping AUR candle-harness-bin publish"))).toBe(true)
+    expect(publish?.steps.some((step) => step.run?.includes("write-aur-pkgbuild.ts") && step.if === "steps.aur_key.outputs.present == 'true'")).toBe(true)
     expect(workflow.jobs.build?.permissions?.contents).toBe("read")
     // A rehearsal's version reaches the shell through env, never pasted into the script.
     for (const { run } of steps) expect(run ?? "").not.toContain("${{")

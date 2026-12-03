@@ -1,13 +1,32 @@
-// What a release holds besides its binaries: SHA256SUMS and latest.json, written
-// over exactly the release's assets. install.sh reads both, and the release workflow signs every file.
+// What a release holds besides its binaries: deterministic tarballs, .deb/.rpm packages, SHA256SUMS and
+// latest.json, written over exactly the release's assets. install.sh reads SHA256SUMS and latest.json, and
+// the release workflow signs every file.
 import { createHash } from "node:crypto"
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
 /** The platforms a release carries, as install.sh names them from `uname`. */
 export const PLATFORMS = ["darwin-arm64", "darwin-x64", "linux-arm64", "linux-x64"] as const
+export type Platform = (typeof PLATFORMS)[number]
+
+/** Linux .deb architecture names paired with their platform binary. */
+export const LINUX_DEB_ARCHES = [
+  { platform: "linux-x64", debArch: "amd64" },
+  { platform: "linux-arm64", debArch: "arm64" },
+] as const
+export type DebArch = (typeof LINUX_DEB_ARCHES)[number]["debArch"]
+
+/** Linux .rpm architecture names paired with their platform binary. */
+export const LINUX_RPM_ARCHES = [
+  { platform: "linux-x64", rpmArch: "x86_64" },
+  { platform: "linux-arm64", rpmArch: "aarch64" },
+] as const
+export type RpmArch = (typeof LINUX_RPM_ARCHES)[number]["rpmArch"]
 
 export const binaryName = (platform: string) => `candle-harness-${platform}`
+export const tarballName = (version: string, platform: string) => `candle-harness-${version}-${platform}.tar.gz`
+export const debName = (version: string, debArch: string) => `candle-harness_${version}_${debArch}.deb`
+export const rpmName = (version: string, rpmArch: string) => `candle-harness-${version}-1.${rpmArch}.rpm`
 
 /**
  * The Bun every release is built with. `bun build --compile` embeds a Bun runtime in each binary, fetched
@@ -18,7 +37,7 @@ export const binaryName = (platform: string) => `candle-harness-${platform}`
  * The workflow reads these lines with sed: keep each on one line, as written.
  */
 export const BUN_VERSION = "1.4.4"
-export const BUN_RUNTIMES: Record<(typeof PLATFORMS)[number], string> = {
+export const BUN_RUNTIMES: Record<Platform, string> = {
   "darwin-arm64": "0a2237cdcfa0d16ef501d9acca9f0026309ef348bea7393a64e8d1e3609565cc",
   "darwin-x64": "c35307c7d45d65c5a385a58c4a6cb0bb9499e4e626abdee207c177a77ba666ab",
   "linux-arm64": "354c2b049c716aca07b2e5cddb887928ac58950675d1258bb6312083917793b6",
@@ -32,30 +51,48 @@ export function releaseVersion(tag: string): string {
   return match[1]
 }
 
-/** The assets a release folder holds before SHA256SUMS and latest.json are written beside them. */
+/** The core unversioned assets (raw binaries + install.sh). */
 export const RELEASE_ASSETS: readonly string[] = [...PLATFORMS.map(binaryName), "install.sh"].sort()
+
+/** Every asset a release folder holds for `version` before SHA256SUMS and latest.json are written beside them. */
+export function releaseAssets(version: string): string[] {
+  if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`a release version is <major>.<minor>.<patch>, not ${JSON.stringify(version)}`)
+  return [
+    ...PLATFORMS.map(binaryName),
+    ...PLATFORMS.map((platform) => tarballName(version, platform)),
+    ...LINUX_DEB_ARCHES.map(({ debArch }) => debName(version, debArch)),
+    ...LINUX_RPM_ARCHES.map(({ rpmArch }) => rpmName(version, rpmArch)),
+    "install.sh",
+  ].sort()
+}
 
 function sha256(path: string): string {
   return createHash("sha256").update(readFileSync(path)).digest("hex")
 }
 
+function fileEntry(dir: string, name: string): { name: string; sha256: string; size: number } {
+  const path = join(dir, name)
+  return { name, sha256: sha256(path), size: statSync(path).size }
+}
+
 /**
  * Writes SHA256SUMS (sha256sum's own format) and latest.json into `dir`, which must hold exactly
- * RELEASE_ASSETS: a stray file would be summed, signed and published with the release.
+ * `releaseAssets(version)`: a stray file would be summed, signed and published with the release.
  */
 export function writeReleaseFiles(dir: string, version: string): { sums: string; latest: string } {
+  const expected = releaseAssets(version)
   const present = readdirSync(dir).sort()
-  if (present.join("\n") !== RELEASE_ASSETS.join("\n")) {
-    throw new Error(`${dir} must hold exactly ${RELEASE_ASSETS.join(", ")}; it holds ${present.join(", ") || "nothing"}`)
+  if (present.join("\n") !== expected.join("\n")) {
+    throw new Error(`${dir} must hold exactly ${expected.join(", ")}; it holds ${present.join(", ") || "nothing"}`)
   }
-  const sums = `${RELEASE_ASSETS.map((name) => `${sha256(join(dir, name))}  ${name}`).join("\n")}\n`
-  const assets = Object.fromEntries(
-    PLATFORMS.map((platform) => {
-      const name = binaryName(platform)
-      return [platform, { name, sha256: sha256(join(dir, name)), size: statSync(join(dir, name)).size }]
-    }),
-  )
-  const latest = `${JSON.stringify({ version, tag: `v${version}`, assets, installer: { name: "install.sh", sha256: sha256(join(dir, "install.sh")) } }, null, 2)}\n`
+  const sums = `${expected.map((name) => `${sha256(join(dir, name))}  ${name}`).join("\n")}\n`
+  const assets = Object.fromEntries(PLATFORMS.map((platform) => [platform, fileEntry(dir, binaryName(platform))]))
+  const tarballs = Object.fromEntries(PLATFORMS.map((platform) => [platform, fileEntry(dir, tarballName(version, platform))]))
+  const packages = {
+    deb: Object.fromEntries(LINUX_DEB_ARCHES.map(({ debArch }) => [debArch, fileEntry(dir, debName(version, debArch))])),
+    rpm: Object.fromEntries(LINUX_RPM_ARCHES.map(({ rpmArch }) => [rpmArch, fileEntry(dir, rpmName(version, rpmArch))])),
+  }
+  const latest = `${JSON.stringify({ version, tag: `v${version}`, assets, tarballs, packages, installer: { name: "install.sh", sha256: sha256(join(dir, "install.sh")) } }, null, 2)}\n`
   writeFileSync(join(dir, "SHA256SUMS"), sums)
   writeFileSync(join(dir, "latest.json"), latest)
   return { sums, latest }

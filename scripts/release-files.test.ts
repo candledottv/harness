@@ -5,7 +5,19 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { pin, withPins } from "./pin-cli"
-import { BUN_VERSION, binaryName, PLATFORMS, RELEASE_ASSETS, releaseVersion, writeReleaseFiles } from "./release-files"
+import {
+  BUN_VERSION,
+  binaryName,
+  debName,
+  LINUX_DEB_ARCHES,
+  LINUX_RPM_ARCHES,
+  PLATFORMS,
+  releaseAssets,
+  releaseVersion,
+  rpmName,
+  tarballName,
+  writeReleaseFiles,
+} from "./release-files"
 
 const ROOT = join(import.meta.dir, "..")
 const dirs: string[] = []
@@ -13,10 +25,10 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
-function folder(): string {
+function folder(version = "1.2.3"): string {
   const dir = mkdtempSync(join(tmpdir(), "chrn-release-"))
   dirs.push(dir)
-  for (const name of RELEASE_ASSETS) writeFileSync(join(dir, name), `${name}\n`)
+  for (const name of releaseAssets(version)) writeFileSync(join(dir, name), `${name}\n`)
   return dir
 }
 
@@ -31,18 +43,29 @@ test("a release tag is v and three numbers, and nothing else", () => {
   for (const bad of ["1.2.3", "v1.2", "v1.2.3-rc1", "cli-v1.2.3", "v1.2.3 ", "V1.2.3"]) expect(() => releaseVersion(bad)).toThrow()
 })
 
-test("SHA256SUMS checks with sha256sum, and latest.json names the version, the tag and each binary's sum", () => {
-  const dir = folder()
+test("SHA256SUMS checks with sha256sum, and latest.json names the version, the tag, each binary, tarball, deb and rpm", () => {
+  const dir = folder("1.2.3")
   writeReleaseFiles(dir, "1.2.3")
   const check = spawnSync("sha256sum", ["-c", "SHA256SUMS"], { cwd: dir, encoding: "utf8" })
   expect(check.status).toBe(0)
-  expect(check.stdout.trim().split("\n")).toHaveLength(RELEASE_ASSETS.length)
+  expect(check.stdout.trim().split("\n")).toHaveLength(releaseAssets("1.2.3").length)
   const latest = JSON.parse(readFileSync(join(dir, "latest.json"), "utf8"))
+  const sums = readFileSync(join(dir, "SHA256SUMS"), "utf8")
   expect(latest.version).toBe("1.2.3")
   expect(latest.tag).toBe("v1.2.3")
   for (const platform of PLATFORMS) {
     expect(latest.assets[platform].name).toBe(binaryName(platform))
-    expect(readFileSync(join(dir, "SHA256SUMS"), "utf8")).toContain(`${latest.assets[platform].sha256}  ${binaryName(platform)}\n`)
+    expect(sums).toContain(`${latest.assets[platform].sha256}  ${binaryName(platform)}\n`)
+    expect(latest.tarballs[platform].name).toBe(tarballName("1.2.3", platform))
+    expect(sums).toContain(`${latest.tarballs[platform].sha256}  ${tarballName("1.2.3", platform)}\n`)
+  }
+  for (const { debArch } of LINUX_DEB_ARCHES) {
+    expect(latest.packages.deb[debArch].name).toBe(debName("1.2.3", debArch))
+    expect(sums).toContain(`${latest.packages.deb[debArch].sha256}  ${debName("1.2.3", debArch)}\n`)
+  }
+  for (const { rpmArch } of LINUX_RPM_ARCHES) {
+    expect(latest.packages.rpm[rpmArch].name).toBe(rpmName("1.2.3", rpmArch))
+    expect(sums).toContain(`${latest.packages.rpm[rpmArch].sha256}  ${rpmName("1.2.3", rpmArch)}\n`)
   }
 })
 

@@ -1,0 +1,40 @@
+class CandleHarness < Formula
+  desc "Trading terminal for Candle with your coding agent built in"
+  homepage "https://candle.tv"
+  version "__VERSION__"
+  license "MIT"
+
+  on_macos do
+    # The darwin binaries require macOS 13 (Ventura) or later. Kept inside on_macos so Homebrew
+    # preserves Linux support (Formula#supports_linux? stays true).
+    depends_on macos: :ventura
+
+    on_arm do
+      url "https://github.com/__RELEASE_REPOSITORY__/releases/download/v__VERSION__/candle-harness-__VERSION__-darwin-arm64.tar.gz"
+      sha256 "__SHA_darwin_arm64__"
+    end
+    on_intel do
+      url "https://github.com/__RELEASE_REPOSITORY__/releases/download/v__VERSION__/candle-harness-__VERSION__-darwin-x64.tar.gz"
+      sha256 "__SHA_darwin_x64__"
+    end
+  end
+
+  on_linux do
+    on_arm do
+      url "https://github.com/__RELEASE_REPOSITORY__/releases/download/v__VERSION__/candle-harness-__VERSION__-linux-arm64.tar.gz"
+      sha256 "__SHA_linux_arm64__"
+    end
+    on_intel do
+      url "https://github.com/__RELEASE_REPOSITORY__/releases/download/v__VERSION__/candle-harness-__VERSION__-linux-x64.tar.gz"
+      sha256 "__SHA_linux_x64__"
+    end
+  end
+
+  def install
+    bin.install "candle-harness"
+  end
+
+  test do
+    assert_match version.to_s, shell_output("#{bin}/candle-harness --version")
+  end
+end
