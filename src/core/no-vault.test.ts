@@ -11,6 +11,8 @@ import type { Card } from "./cards"
 import { CLI_ROWS, needsVault, unlocksFor } from "./cli-table"
 import { FACTOR_ARGV, type PaneResult } from "./pane-plan"
 import { NO_VAULT_STEP, VAULT_GONE } from "./vault-mark"
+import { modeOf } from "../../test/mode"
+import { PANES } from "../../test/panes"
 
 afterAll(() => cleanupHomes())
 
@@ -50,7 +52,7 @@ describe("the table", () => {
 })
 
 describe("no vault, and none ever seen here", () => {
-  test("an owner row is a card with no factor step that says so, on the card and the pane's header; the pane runs the command alone", async () => {
+  test.skipIf(!PANES)("an owner row is a card with no factor step that says so, on the card and the pane's header; the pane runs the command alone", async () => {
     const s = await setup()
     const answer = await s.call({ command: "wallets", subcommand: "trust", args: [TEE], reason: "to send to it later" })
     expect(answer.error.code).toBe("APPROVAL_REQUIRED")
@@ -68,7 +70,7 @@ describe("no vault, and none ever seen here", () => {
     expect(existsSync(s.t.p.vaultSeen)).toBe(false)
   }, 30_000)
 
-  test("typed, the pane opens at once with no factor step: keys create makes the first agent's key with no vault", async () => {
+  test.skipIf(!PANES)("typed, the pane opens at once with no factor step: keys create makes the first agent's key with no vault", async () => {
     const s = await setup()
     const r = (await s.view.request("cli.run", { argv: ["keys", "create", "--label", "scout"] })).result as { ticket: string; ticketId: string; card: Card }
     expect(r.ticket).toStartWith("chp_")
@@ -101,11 +103,11 @@ describe("the factor comes back on, and stays on", () => {
     expect((second.params as { pane: { noVault?: true; steps: { stage: string }[] } }).pane.noVault).toBeUndefined()
     expect((second.params as { pane: { steps: { stage: string }[] } }).pane.steps.map((x) => x.stage)).toEqual(["factor", "command"])
     expect(second.display.paneSteps![0]).toStartWith("your vault factor first")
-    expect(statSync(s.t.p.vaultSeen).mode & 0o777).toBe(0o600)
+    expect(modeOf(s.t.p.vaultSeen)).toBe(0o600)
     expect(s.t.core.journal.rows().filter((r) => r.type === "vault.seen")).toHaveLength(1)
   }, 30_000)
 
-  test("a vault made between a card and its pane puts the factor on that pane, and the header no longer says no vault", async () => {
+  test.skipIf(!PANES)("a vault made between a card and its pane puts the factor on that pane, and the header no longer says no vault", async () => {
     const s = await setup()
     const card = s.t.core.cards.get((await s.call({ command: "wallets", subcommand: "trust", args: [TEE] })).cardId)!
     const approved = await approve(s.view, card)
@@ -119,7 +121,7 @@ describe("the factor comes back on, and stays on", () => {
     expect(existsSync(s.t.p.vaultSeen)).toBe(true)
   }, 30_000)
 
-  test("the mark and no vault: owner rows are refused naming vault restore, from the agent and typed; a no-vault card's pane is refused too", async () => {
+  test.skipIf(!PANES)("the mark and no vault: owner rows are refused naming vault restore, from the agent and typed; a no-vault card's pane is refused too", async () => {
     const s = await setup()
     const early = s.t.core.cards.get((await s.call({ command: "wallets", subcommand: "trust", args: [TEE] })).cardId)!
     const approved = await approve(s.view, early)

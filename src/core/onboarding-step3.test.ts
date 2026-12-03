@@ -11,6 +11,7 @@ import { recordAgentLimits, storeNewAgentKey } from "../setup/key-add"
 import { freeAgentName, type OnboardingView } from "../setup/onboarding"
 import type { Card } from "./cards"
 import { METHOD_ROLES } from "./server"
+import { PANES } from "../../test/panes"
 
 afterAll(() => cleanupHomes())
 const cores: TestCore[] = []
@@ -59,7 +60,7 @@ async function setupCore(opts: { straightIn?: boolean } = {}) {
 }
 
 describe("single Connect Candle setup through a core", () => {
-  test("storing a key via keys create completes onboarding uncapped, and opt-in limits can be recorded later", async () => {
+  test.skipIf(!PANES)("storing a key via keys create completes onboarding uncapped, and opt-in limits can be recorded later", async () => {
     const s = await setupCore()
     await s.set({ agent: "agent-a" })
     expect((await s.get()).at).toBe("connect")

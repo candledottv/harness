@@ -12,6 +12,7 @@ import { fakeGrok } from "../../test/fake-grok"
 import { fakeOpenCode } from "../../test/fake-opencode"
 import { fakePi } from "../../test/fake-pi"
 import { aliasesChecks, budgetWords, type Check, layoutsChecks, nameChecks, onboardingChecks, themeChecks, doctorCommand, formatReport, outOfCredit, quickDoctor, runDoctor, signInTurnArgs, UNLOCK_KEYCHAIN, utcMidnightHere } from "./doctor"
+import { TMP } from "../../test/tmp"
 
 /** Made-up keys of the real shape (a kind, then 43 characters), built so no key-shaped text sits in the source. */
 const LIVE = ["cndl", "live", ""].join("_")
@@ -1283,7 +1284,7 @@ describe("hands off and the last session", () => {
 
 describe("wallet names", () => {
   test("wallets.toml's problems by line, a name left unused, and a Candle label taken by address only, each with its fix", async () => {
-    const home = mkdtempSync("/tmp/chrn-doc-names-")
+    const home = mkdtempSync(join(TMP, "chrn-doc-names-"))
     const p = paths({ CANDLE_HARNESS_HOME: home })
     mkdirSync(p.stateDir, { recursive: true, mode: 0o700 })
     const EMB = "Embd3333333333333333333333333333333333333333"
@@ -1301,7 +1302,7 @@ describe("wallet names", () => {
   })
 
   test("wallet groups: how many and what's in them, a group named like a wallet, and a listed wallet it can't find", async () => {
-    const home = mkdtempSync("/tmp/chrn-doc-groups-")
+    const home = mkdtempSync(join(TMP, "chrn-doc-groups-"))
     const p = paths({ CANDLE_HARNESS_HOME: home })
     mkdirSync(p.stateDir, { recursive: true, mode: 0o700 })
     const EMB = "Embd3333333333333333333333333333333333333333"
@@ -1321,7 +1322,7 @@ describe("wallet names", () => {
 
 describe("onboarding and the CLI profile", () => {
   test("onboarding's state from its file alone: not run, unreadable, where it stopped, and finished", async () => {
-    const home = mkdtempSync("/tmp/chrn-doc-onb-")
+    const home = mkdtempSync(join(TMP, "chrn-doc-onb-"))
     dirs.push(home)
     const p = paths({ CANDLE_HARNESS_HOME: home })
     mkdirSync(p.stateDir, { recursive: true, mode: 0o700 })

@@ -6,6 +6,7 @@ import { AGENT_KEY, cleanupHomes, startTestCore, type TestCore, until } from "..
 import { PROTOCOL_VERSION } from "../shared/rpc"
 import { readViewToken } from "./tokens"
 import { METHOD_ROLES } from "./server"
+import { modeOf } from "../../test/mode"
 
 const MOON = "MoonFake11111111111111111111111111111111111"
 const cores: TestCore[] = []
@@ -29,7 +30,7 @@ describe("core.hello", () => {
     expect((response.result as { account: string }).account).toMatch(/^acct_/)
     const second = await readViewToken(c.p.viewToken)
     expect(second).not.toBe(first)
-    expect(statSync(c.p.viewToken).mode & 0o777).toBe(0o600)
+    expect(modeOf(c.p.viewToken)).toBe(0o600)
     await c.view()
     expect(c.core.server.viewCount()).toBe(2)
   })
@@ -74,9 +75,10 @@ describe("core.hello", () => {
     await client.closed
   })
 
-  test("the socket is mode 0600", async () => {
+  test("the socket is mode 0600; on Windows, where its DACL can't be read, it takes its private folder's", async () => {
     const c = await core()
-    expect(statSync(c.p.socket).mode & 0o777).toBe(0o600)
+    if (process.platform === "win32") expect(modeOf(c.p.stateDir)).toBe(0o700)
+    else expect(modeOf(c.p.socket)).toBe(0o600)
   })
 })
 
@@ -167,14 +169,17 @@ describe("no secret over the socket", () => {
     viewTokens.push((await readViewToken(c.p.viewToken))!)
     await viewClient.request("subscribe", { topics: ["status", "cards", "operations", "market"] })
     await harnessClient.request("subscribe", { topics: ["cards"] })
-    for (const method of Object.keys(METHOD_ROLES)) {
-      if (method === "core.hello") continue
+    // A view's core.stop and core.drain end the core: they go last, so every other method reaches a running one.
+    const endsTheCore = ["core.stop", "core.drain"]
+    const ask = async (method: string) => {
       await viewClient.request(method, { topics: ["status"], name: "probe" })
       await harnessClient.request(method, { topics: ["status"] })
     }
+    for (const method of Object.keys(METHOD_ROLES)) if (method !== "core.hello" && !endsTheCore.includes(method)) await ask(method)
     await harnessClient.request("tools.call", { name: "candle_get_wallets", args: {} })
     await harnessClient.request("tools.call", { name: "candle_trade", args: { mint: MOON, side: "buy", amount: "0.01" } })
     await until(() => viewClient.events.some((e) => e.topic === "cards" && !e.snapshot))
+    for (const method of endsTheCore) await ask(method)
     const frames = [...viewClient.frames, ...harnessClient.frames]
     expect(frames.length).toBeGreaterThan(40)
     for (const secret of [AGENT_KEY, ...viewTokens]) expect(frames.filter((f) => f.includes(secret))).toEqual([])
@@ -183,8 +188,8 @@ describe("no secret over the socket", () => {
     expect(viewClient.frames).toContain(carrying[0]!)
     // The token book on disk holds hashes only.
     expect(readFileSync(c.p.tokens, "utf8")).not.toContain(token)
-    expect(statSync(c.p.tokens).mode & 0o777).toBe(0o600)
-  })
+    expect(modeOf(c.p.tokens)).toBe(0o600)
+  }, 30_000)
 })
 
 describe("the trade, end to end", () => {

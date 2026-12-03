@@ -8,6 +8,7 @@ import { cleanupHomes, prefixedKey, startTestCore, type TestCore, type TestHomeO
 import type { TestClient } from "../../test/core-test-client"
 import type { AwayView } from "./away"
 import type { Paths } from "../paths"
+import { modeOf } from "../../test/mode"
 
 const cores: TestCore[] = []
 afterEach(async () => {
@@ -97,7 +98,7 @@ test("the main view opens on a past session's gap: the turn that ran on, the tra
       return false
     }
   })
-  expect(statSync(c.p.awayState).mode & 0o777).toBe(0o600)
+  expect(modeOf(c.p.awayState)).toBe(0o600)
 
   // A second view, while the first is open, shows the same one: no new gap.
   const second = await c.view()

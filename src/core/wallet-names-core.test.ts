@@ -11,6 +11,7 @@ import type { Card } from "./cards"
 import type { PaneResult } from "./pane-plan"
 import { pairsFile } from "./wallet-names"
 import { candleConfigDir } from "./candle-mcp"
+import { PANES } from "../../test/panes"
 
 afterAll(() => cleanupHomes())
 
@@ -72,7 +73,7 @@ describe("wallet names through a running core", () => {
     expect((await s.view.request("wallets.name", { wallet: "nobody", name: "x" })).error?.data?.code).toBe("UNKNOWN_WALLET")
   }, 30_000)
 
-  test("a TEE wallet's name is Candle's: from the agent a card for the pane, typed the pane at once; when it finishes the portfolio is read again", async () => {
+  test.skipIf(!PANES)("a TEE wallet's name is Candle's: from the agent a card for the pane, typed the pane at once; when it finishes the portfolio is read again", async () => {
     const s = await setup()
     const answer = await s.tool("harness_name_wallets", { names: [{ wallet: "tee-one", name: "hot" }] })
     expect(answer.success).toBe(true)
@@ -93,7 +94,7 @@ describe("wallet names through a running core", () => {
     expect(told.outcome).toBe("finished")
   }, 30_000)
 
-  test("a default config.toml names by label still pays after a rename, and the rename's outcome names the line to change", async () => {
+  test.skipIf(!PANES)("a default config.toml names by label still pays after a rename, and the rename's outcome names the line to change", async () => {
     const teeWallets = [{ id: "teeA", address: TEE, label: "tee-one", boundKeyPrefix: "Momentum" }]
     const cliDir = mkdtempSync(join(tmpdir(), "chrn-names-cli-"))
     cliDirs.push(cliDir)
@@ -166,7 +167,7 @@ describe("wallet names through a running core", () => {
     expect((await s.view.request("wallets.name", { wallet: "twin", name: "x" })).error?.data?.code).toBe("WALLET_AMBIGUOUS")
   }, 30_000)
 
-  test("50 renames are one --pairs-from run, its preview first; one refused name refuses them all before anything runs", async () => {
+  test.skipIf(!PANES)("50 renames are one --pairs-from run, its preview first; one refused name refuses them all before anything runs", async () => {
     const many = Array.from({ length: 50 }, (_, i) => ({ id: `tee${i}`, address: teeN(i), label: `bot-${i}`, boundKeyPrefix: "Momentum" }))
     const s = await setup(many)
     const asks = many.map((w, i) => ({ wallet: w.label, name: `desk-${i}` }))

@@ -10,6 +10,8 @@ import { DEVICE_API, DEVICE_CODE, DEVICE_TOKEN, DEVICE_USER_CODE, DEVICE_VERIFIC
 import { parseConfig } from "../config"
 import type { CoreOptions } from "./core-main"
 import { pollOAuthDeviceToken, startOAuthDeviceFlow } from "./oauth"
+import { TMP } from "../../test/tmp"
+import { modeOf } from "../../test/mode"
 
 afterAll(() => cleanupHomes())
 const cores: TestCore[] = []
@@ -28,7 +30,8 @@ describe("OAuth device flow and inline key connect RPCs", () => {
   const expectNeverSeen = (t: TestCore, view: TestClient, secrets: string[], keptIn?: string) => {
     const sent = JSON.stringify(view.frames)
     for (const secret of secrets) expect(sent).not.toContain(secret)
-    for (const file of filesUnder(dirname(t.p.stateDir))) {
+    // fake-candle-seen.json is the fake Candle's own record of the environment it was given, the agent's key with it.
+    for (const file of filesUnder(dirname(t.p.stateDir)).filter((f) => !f.endsWith("fake-candle-seen.json"))) {
       const bytes = readFileSync(file)
       for (const secret of secrets) expect({ file, holds: bytes.includes(secret) }).toEqual({ file, holds: file === keptIn })
     }
@@ -66,7 +69,7 @@ describe("OAuth device flow and inline key connect RPCs", () => {
     expect(await poll()).toEqual({ status: "authorized", agent: "agent-a", prefix: "OauthKey", stored: true })
 
     expect(readFileSync(t.p.keyFile("agent-a"), "utf8")).toBe(`${liveKey}\n`)
-    expect(statSync(t.p.keyFile("agent-a")).mode & 0o777).toBe(0o600)
+    expect(modeOf(t.p.keyFile("agent-a"))).toBe(0o600)
     expect(parseConfig(readFileSync(t.p.configFile, "utf8"), t.p.configFile).config.agents["agent-a"]!.limits).toBeUndefined()
 
     await until(() => t.core.pool.agents().includes("agent-a"))
@@ -110,8 +113,9 @@ describe("OAuth device flow and inline key connect RPCs", () => {
     await expect(startOAuthDeviceFlow({ apiUrl: DEVICE_API, clientName: "candle-desktop", fetchFn: fakeDeviceApi([]).fetch })).rejects.toThrow('clientName may not contain "candle"')
   })
 
-  test("a browser opener that's missing or can't run is reported as not opened, and the core goes on", async () => {
-    const bin = mkdtempSync("/tmp/chrn-opener-")
+  // Windows opens with System32's rundll32, which is always there: run there, this would open the browser.
+  test.skipIf(process.platform === "win32")("a browser opener that's missing or can't run is reported as not opened, and the core goes on", async () => {
+    const bin = mkdtempSync(join(TMP, "chrn-opener-"))
     try {
       const { view } = await signIn(fakeDeviceApi([]), { openBrowser: undefined, env: { ...process.env, PATH: bin } })
       const opened = async () => ((await view.request("auth.startOAuth", {})).result as { opened: boolean }).opened
@@ -142,7 +146,7 @@ describe("OAuth device flow and inline key connect RPCs", () => {
     const ok = (await view.request("keys.paste", { key: `  ${liveKey}  ` })).result as Record<string, unknown>
     expect(ok).toEqual({ ok: true, agent: "agent-a", prefix: "PasteLiv", stored: true })
     expect(readFileSync(t.p.keyFile("agent-a"), "utf8")).toBe(`${liveKey}\n`)
-    expect(statSync(t.p.keyFile("agent-a")).mode & 0o777).toBe(0o600)
+    expect(modeOf(t.p.keyFile("agent-a"))).toBe(0o600)
     expect(parseConfig(readFileSync(t.p.configFile, "utf8"), t.p.configFile).config.agents["agent-a"]!.limits).toBeUndefined()
     expect(JSON.stringify(view.frames)).not.toContain(liveKey)
     expect(readFileSync(t.p.journal, "utf8")).not.toContain(liveKey)

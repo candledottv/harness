@@ -4,7 +4,7 @@
 import { afterAll, afterEach, describe, expect, test } from "bun:test"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { basename, join } from "node:path"
 import { cleanupHomes, prefixedKey, startTestCore, type TestCore, until } from "../../test/core-fixture"
 import { Redactor } from "../shared/redact"
 import type { AgentStatus } from "./agent-status"
@@ -224,7 +224,7 @@ describe("image upload's path", () => {
     writeFileSync(join(b.research, "big.png"), Buffer.concat([PNG, Buffer.alloc(10 * 1024 * 1024)]))
     writeFileSync(join(b.research, "notes.png"), "just text")
     const cases: [string, string][] = [
-      [`../../../${outside.split("/").pop()}/secret.png`, "is outside it"],
+      [`../../../${basename(outside)}/secret.png`, "is outside it"],
       [join(outside, "secret.png"), "is outside it"],
       ["link.png", "is outside it"],
       ["folder", "isn't a file"],

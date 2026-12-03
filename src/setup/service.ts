@@ -262,7 +262,7 @@ export async function serviceCommand(args: string[], io: { out(text: string): vo
   }
   const file = serviceFile(d)
   if (!file) {
-    io.err("The login service runs on macOS (launchd) and Linux (systemd). Here, run `candle-harness core` in tmux or screen to keep the core up.\n")
+    io.err(d.platform === "win32" ? "The login service runs on macOS (launchd) and Linux (systemd). On Windows the Candle desktop app starts a core when it opens; or run `candle-harness core` in a terminal and leave it open.\n" : "The login service runs on macOS (launchd) and Linux (systemd). Here, run `candle-harness core` in tmux or screen to keep the core up.\n")
     return 1
   }
   const p = pathsOf(d.env)

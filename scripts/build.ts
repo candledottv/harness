@@ -5,7 +5,7 @@ import { $ } from "bun"
 import { copyFileSync, mkdirSync, rmSync, statSync } from "node:fs"
 import { assertNoAutoload, hostPlatform } from "./autoload-check"
 import { buildCommit, commitDefine, NO_AUTOLOAD, PRODUCTION_DEFINE, SHIPPED_DEFINE, versionDefine } from "./commit"
-import { binaryName, BUN_VERSION, PLATFORMS, releaseVersion, writeReleaseFiles } from "./release-files"
+import { binaryName, BUILD_PLATFORMS, BUN_VERSION, releaseVersion, writeReleaseFiles } from "./release-files"
 import { packReleasePackages } from "./release/pack"
 import { checkedRuntime } from "./runtimes"
 
@@ -30,8 +30,8 @@ if (tag !== undefined) {
   mkdirSync(outdir, { recursive: true })
 }
 const builds = all
-  ? PLATFORMS.map((platform) => ({ platform, out: `${outdir}/${binaryName(platform)}` }))
-  : [{ platform: undefined, out: "dist/candle-harness" }]
+  ? BUILD_PLATFORMS.map((platform) => ({ platform, out: `${outdir}/${binaryName(platform)}` }))
+  : [{ platform: undefined, out: `dist/candle-harness${process.platform === "win32" ? ".exe" : ""}` }]
 const versionFlag = version === undefined ? [] : versionDefine(version)
 
 for (const { platform, out } of builds) {
@@ -48,7 +48,7 @@ for (const { platform, out } of builds) {
 if (tag !== undefined && version !== undefined) {
   packReleasePackages(outdir, version, { licensePath: "LICENSE" })
   copyFileSync("install.sh", `${outdir}/install.sh`)
-  const { sums } = writeReleaseFiles(outdir, version)
+  const { sums } = writeReleaseFiles(outdir, version, { windows: true })
   process.stdout.write(sums)
   console.log(`${outdir}: ${tag}, unsigned`)
 }

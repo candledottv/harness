@@ -6,6 +6,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { COPY_RECORD, migrateHome, newHome, oldHome, retireOldHome } from "./migrate-home"
 import { paths } from "./paths"
+import { modeOf } from "../test/mode"
 
 const homes: string[] = []
 afterAll(() => {
@@ -51,9 +52,9 @@ test("the first start copies 0.2's folder in, modes kept, and leaves the old one
   expect(readFileSync(join(to, "config.toml"), "utf8")).toBe(`[agents.momentum]\n`)
   expect(readFileSync(join(to, "state", "keys", "momentum.key"), "utf8")).toBe(beforeKey)
   expect(readFileSync(join(to, "state", "journal.jsonl"), "utf8")).toContain("core.started")
-  expect(statSync(join(to, "state", "keys", "momentum.key")).mode & 0o777).toBe(0o600)
-  expect(statSync(join(to, "state")).mode & 0o777).toBe(0o700)
-  expect(statSync(join(to, "state", "keys")).mode & 0o777).toBe(0o700)
+  expect(modeOf(join(to, "state", "keys", "momentum.key"))).toBe(0o600)
+  expect(modeOf(join(to, "state"))).toBe(0o700)
+  expect(modeOf(join(to, "state", "keys"))).toBe(0o700)
   expect(readFileSync(join(to, "research", "momentum", "latest.md"), "utf8")).toBe("mine\n")
   // The old core's lock and socket stay with the old folder.
   expect(existsSync(join(to, "state", "core.lock"))).toBe(false)
@@ -61,7 +62,7 @@ test("the first start copies 0.2's folder in, modes kept, and leaves the old one
   // Nothing in the old folder moved, went or changed; the copy's record holds what it held.
   expect(tree(from)).toEqual(before)
   expect(Object.keys(JSON.parse(readFileSync(join(to, COPY_RECORD), "utf8")).held)).toContain("state/keys/momentum.key")
-  expect(statSync(join(to, COPY_RECORD)).mode & 0o777).toBe(0o600)
+  expect(modeOf(join(to, COPY_RECORD))).toBe(0o600)
   expect(readFileSync(join(from, "state", "keys", "momentum.key"), "utf8")).toBe(beforeKey)
   // No copy left half-made beside it.
   expect(readdirSync(join(env.HOME, ".config", "candle")).sort()).toEqual(["harness", "tui"])
@@ -188,7 +189,7 @@ test("an old folder with only config.toml: copied, its state folder made private
   mkdirSync(from, { recursive: true })
   writeFileSync(join(from, "config.toml"), `[agents.momentum]\n`, { mode: 0o600 })
   expect(await migrateHome(env, { isAlive: () => false })).toEqual({ kind: "copied", from, to })
-  expect(statSync(join(to, "state")).mode & 0o777).toBe(0o700)
+  expect(modeOf(join(to, "state"))).toBe(0o700)
   expect(existsSync(join(to, COPY_RECORD))).toBe(true)
   expect(readdirSync(from)).toEqual(["config.toml"])
   expect((await retireOldHome(env, { now: NOW, isAlive: () => false })).kind).toBe("renamed")
@@ -251,6 +252,6 @@ test("triggers and rules bots come across whole: their files, their state and th
   for (const [at, path] of Object.entries(read)) {
     expect(at.startsWith(to)).toBe(true)
     expect(readFileSync(at, "utf8")).toBe(files[path]!)
-    expect(statSync(at).mode & 0o777).toBe(0o600)
+    expect(modeOf(at)).toBe(0o600)
   }
 })

@@ -1,0 +1,3 @@
+# LF everywhere, a Windows checkout included: text files are imported into the binary as they are (the BIP-39
+# list, prompts, the client source), and a CR in one changes what the binary reads and hashes.
+* text=auto eol=lf

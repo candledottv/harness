@@ -2,11 +2,20 @@ name: Release
 
 # Builds, signs and publishes a Candle Harness release. On a v<major>.<minor>.<patch> tag
 # pushed to candledottv/harness: the tests, a check that Candle's API routes the device sign-in's paths, the
-# four binaries built with the tag's version, a smoke test, SHA256SUMS and latest.json
-# (scripts/build.ts --release), every file signed keyless with Sigstore as this workflow on this tag, each
-# signature checked again by cosign and by Candle's own `candle verify` (what
+# four binaries install.sh installs and the desktop app's Windows .exe, built with the tag's version, a smoke
+# test of each runner's own (scripts/build.ts --release), the .exe signed with Authenticode and started on
+# Windows, SHA256SUMS and latest.json over what's published, every file signed keyless with Sigstore as this
+# workflow on this tag, each signature checked again by cosign and by Candle's own `candle verify` (what
 # install.sh runs), install.sh run against the signed folder, then the tag's GitHub release: made as a
 # draft, filled, and only then published.
+#
+# A Windows binary is published only Authenticode-signed, by Azure Artifact Signing, and signed before
+# SHA256SUMS and the Sigstore bundles are made, so the desktop app bundles it unchanged. The signing reads
+# six repository variables: AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_SUBSCRIPTION_ID, AZURE_SIGNING_ENDPOINT,
+# AZURE_SIGNING_ACCOUNT and AZURE_SIGNING_PROFILE. It signs in to Azure by OpenID Connect as the
+# windows-signing environment (federated credential subject repo:candledottv/harness:environment:windows-signing),
+# so no secret is stored. With none of them set, a release carries no Windows binary, in its files,
+# SHA256SUMS or latest.json, and its run says so; with only some set, it fails.
 #
 # The identity a release is signed as is
 #   https://github.com/candledottv/harness/.github/workflows/release.yaml@refs/tags/v<version>
@@ -27,15 +36,24 @@ name: Release
 # points at one with files missing. A second run on a tag that's already published fails; it replaces
 # nothing.
 #
-# Four jobs before the publish, so the release identity never sits beside the project's own code:
-#   build   runs the install, the typecheck, the tests and the build with read access only, and hands
-#           over the folder unsigned;
-#   sign    alone holds id-token: write. It runs no project code and installs no dependencies: it checks
-#           the folder against its SHA256SUMS and install.sh against the tagged commit's, signs with
-#           cosign, and verifies with cosign. Nothing downloaded is run there;
-#   verify  runs Candle's own `candle verify`, the check install.sh makes, over the signed folder, with
-#           read access only: the downloaded CLI never runs beside the release identity;
-#   install runs install.sh and the binary against the signed folder, with read access only.
+# Seven jobs before the publish, so the release identity never sits beside the project's own code:
+#   build        runs the install, the typecheck, the tests and the build with read access only, and hands
+#                over the folder unsigned;
+#   authenticode signs the .exe with Azure Artifact Signing and checks the signature. It holds id-token: write
+#                for Azure's sign-in, a token that could be traded for the release identity too, so like
+#                sign it runs no project code: it starts nothing it's handed, and restores nothing cached;
+#   windows      starts the .exe that's published on Windows as the desktop app does, with read access only;
+#   assemble     writes SHA256SUMS and latest.json over the folder as published, the signed .exe in it or
+#                no .exe at all, with read access only;
+#   sign         holds id-token: write. It runs no project code and installs no dependencies: it checks
+#                the folder against its SHA256SUMS, the .exe against the one authenticode signed, and
+#                install.sh against the tagged commit's, signs with cosign, and verifies with cosign.
+#                Nothing downloaded is run there;
+#   verify       runs Candle's own `candle verify`, the check install.sh makes, over the signed folder, with
+#                read access only: the downloaded CLI never runs beside the release identity;
+#   install      runs install.sh and the binary against the signed folder, with read access only.
+# authenticode is skipped when signing isn't set up, so every job after it says it runs unless something
+# before it failed or the run was cancelled: a skipped job would otherwise skip all that follow it.
 # A dependency that tampers with the build's own output is still signed: only review or a reproducible
 # build would catch that. What the split stops is code run in the build minting the release identity and
 # signing bytes of its choosing.
@@ -73,7 +91,8 @@ jobs:
       version: ${{ steps.tag.outputs.version }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - name: Bun, checked against its pin
+      - &pinned-bun
+        name: Bun, checked against its pin
         # Bun is the compiler, and the runtime the linux-x64 binary embeds: it's run only once its SHA-256
         # matches scripts/release-files.ts. The other targets' runtimes are checked by scripts/build.ts.
         run: |
@@ -143,14 +162,213 @@ jobs:
           tar --zstd -xOf "${dir}/candle-harness-${VERSION}-1-aarch64.pkg.tar.zst" .PKGINFO | grep -x "arch = aarch64" >/dev/null
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: unsigned
+          name: built
           path: dist/release/${{ steps.tag.outputs.tag }}
+          if-no-files-found: error
+          retention-days: 1
+
+  authenticode:
+    name: Sign the Windows binary (Authenticode)
+    # Runs once any of the six variables is set, and then fails unless all are. Azure trusts this job's
+    # token only from the windows-signing environment. It never starts the .exe: the windows job does.
+    needs: [build]
+    if: vars.AZURE_TENANT_ID != '' || vars.AZURE_CLIENT_ID != '' || vars.AZURE_SUBSCRIPTION_ID != '' || vars.AZURE_SIGNING_ENDPOINT != '' || vars.AZURE_SIGNING_ACCOUNT != '' || vars.AZURE_SIGNING_PROFILE != ''
+    environment: windows-signing
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      sha256: ${{ steps.signed.outputs.sha256 }}
+    steps:
+      - name: Every Azure variable is set
+        shell: pwsh
+        env:
+          TENANT: ${{ vars.AZURE_TENANT_ID }}
+          CLIENT: ${{ vars.AZURE_CLIENT_ID }}
+          SUBSCRIPTION: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          PROFILE_NAME: ${{ vars.AZURE_SIGNING_PROFILE }}
+        run: |
+          $names = [ordered]@{ AZURE_TENANT_ID = $env:TENANT; AZURE_CLIENT_ID = $env:CLIENT; AZURE_SUBSCRIPTION_ID = $env:SUBSCRIPTION; AZURE_SIGNING_ENDPOINT = $env:ENDPOINT; AZURE_SIGNING_ACCOUNT = $env:ACCOUNT; AZURE_SIGNING_PROFILE = $env:PROFILE_NAME }
+          $unset = @($names.Keys | Where-Object { -not $names[$_] })
+          if ($unset.Count -gt 0) { throw "Authenticode signing is half set up: the repository variables $($unset -join ', ') are unset" }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: built
+          path: release
+      - name: The .exe is the build's, and unsigned
+        shell: pwsh
+        working-directory: release
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $line = @(Get-Content SHA256SUMS | Where-Object { $_ -match '^[0-9a-f]{64}  candle-harness-windows-x64\.exe$' })
+          if ($line.Count -ne 1) { throw 'SHA256SUMS names no candle-harness-windows-x64.exe' }
+          $built = $line[0].Substring(0, 64)
+          $here = (Get-FileHash candle-harness-windows-x64.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($here -ne $built) { throw "candle-harness-windows-x64.exe is $here here, not the build's $built" }
+          $before = Get-AuthenticodeSignature candle-harness-windows-x64.exe
+          if ($before.Status -ne 'NotSigned') { throw "the build's .exe already carries a signature ($($before.Status))" }
+      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
+          files: ${{ github.workspace }}\release\candle-harness-windows-x64.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          description: Candle Harness
+          description-url: https://github.com/candledottv/harness
+          # Its tools are fetched fresh each run: nothing restored from a cache runs beside id-token: write.
+          cache-dependencies: false
+          # Only the Azure CLI's sign-in, the one azure/login made above: no secret is ever looked for.
+          exclude-environment-credential: true
+          exclude-workload-identity-credential: true
+          exclude-managed-identity-credential: true
+          exclude-shared-token-cache-credential: true
+          exclude-visual-studio-credential: true
+          exclude-visual-studio-code-credential: true
+          exclude-azure-cli-credential: false
+          exclude-azure-powershell-credential: true
+          exclude-azure-developer-cli-credential: true
+          exclude-interactive-browser-credential: true
+      - name: The signature is valid and timestamped
+        id: signed
+        shell: pwsh
+        working-directory: release
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sig = Get-AuthenticodeSignature candle-harness-windows-x64.exe
+          if ($sig.Status -ne 'Valid') { throw "the signed .exe's signature is $($sig.Status): $($sig.StatusMessage)" }
+          # Artifact Signing's certificates last three days: only a timestamp keeps the signature valid after.
+          if (-not $sig.TimeStamperCertificate) { throw 'the signature carries no timestamp' }
+          "signed by $($sig.SignerCertificate.Subject), timestamped by $($sig.TimeStamperCertificate.Subject)"
+          "sha256=$((Get-FileHash candle-harness-windows-x64.exe -Algorithm SHA256).Hash.ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: authenticode
+          path: release/candle-harness-windows-x64.exe
+          if-no-files-found: error
+          retention-days: 1
+
+  windows:
+    name: Start the Windows binary
+    # The .exe is cross-built on Linux, and nothing above can run it: it's started here on Windows the way
+    # the desktop app starts its sidecar. The signed one when signing is set up, so the bytes started are the
+    # bytes published; otherwise the build's, which is started and then left out of the release. Read access
+    # only: what it runs can mint nothing.
+    needs: [build, authenticode]
+    if: ${{ !cancelled() && !failure() }}
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: built
+          path: release
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        if: needs.authenticode.result == 'success'
+        with:
+          name: authenticode
+          path: signed
+      - name: The signed .exe, checked again where nothing can sign
+        if: needs.authenticode.result == 'success'
+        shell: pwsh
+        env:
+          SIGNED_SHA256: ${{ needs.authenticode.outputs.sha256 }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Copy-Item 'signed\candle-harness-windows-x64.exe' 'release\candle-harness-windows-x64.exe' -Force
+          $here = (Get-FileHash 'release\candle-harness-windows-x64.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($here -ne $env:SIGNED_SHA256) { throw "the signed .exe is $here here, not the $env:SIGNED_SHA256 authenticode made" }
+          $sig = Get-AuthenticodeSignature 'release\candle-harness-windows-x64.exe'
+          if ($sig.Status -ne 'Valid') { throw "the signed .exe's signature is $($sig.Status): $($sig.StatusMessage)" }
+      - name: Version, a core on a loopback WebSocket, and a clean stop
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $bin = Join-Path $PWD 'release\candle-harness-windows-x64.exe'
+          $said = & $bin --version
+          if ($said -notmatch "^candle-harness $([regex]::Escape($env:VERSION)) \(") { throw "the Windows binary says '$said', not version $env:VERSION" }
+          $env:CANDLE_HARNESS_HOME = Join-Path $env:RUNNER_TEMP 'harness-home'
+          $errors = Join-Path $env:RUNNER_TEMP 'core.err'
+          $core = Start-Process -FilePath $bin -ArgumentList 'core','--ws-port','0' -PassThru -NoNewWindow -RedirectStandardError $errors
+          $wsJson = Join-Path $env:CANDLE_HARNESS_HOME 'state\ws.json'
+          $deadline = (Get-Date).AddSeconds(30)
+          while (-not (Test-Path $wsJson)) {
+            if ($core.HasExited -or (Get-Date) -gt $deadline) { Get-Content $errors; throw 'the core published no state\ws.json' }
+            Start-Sleep -Milliseconds 200
+          }
+          $port = (Get-Content $wsJson -Raw | ConvertFrom-Json).port
+          $tcp = New-Object Net.Sockets.TcpClient
+          $tcp.Connect('127.0.0.1', $port)
+          $tcp.Close()
+          & $bin stop
+          if ($LASTEXITCODE -ne 0) { Get-Content $errors; throw "candle-harness stop exited $LASTEXITCODE" }
+          if (-not $core.WaitForExit(20000)) { Get-Content $errors; throw 'the core was asked to stop and is still running' }
+          if (Test-Path $wsJson) { throw 'the stopped core left state\ws.json behind' }
+
+  assemble:
+    name: SHA256SUMS and latest.json over what's published
+    needs: [build, authenticode, windows]
+    if: ${{ !cancelled() && !failure() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - *pinned-bun
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: built
+          path: release
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        if: needs.authenticode.result == 'success'
+        with:
+          name: authenticode
+          path: signed
+      - name: The signed .exe in, or no .exe at all
+        env:
+          SIGNED: ${{ needs.authenticode.result == 'success' }}
+          SIGNED_SHA256: ${{ needs.authenticode.outputs.sha256 }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          (cd release && sha256sum -c --quiet SHA256SUMS)
+          rm release/SHA256SUMS release/latest.json
+          if [ "${SIGNED}" = "true" ]; then
+            [ "$(sha256sum signed/candle-harness-windows-x64.exe | awk '{print $1}')" = "${SIGNED_SHA256}" ] || { echo "the signed .exe isn't the one authenticode made"; exit 1; }
+            mv signed/candle-harness-windows-x64.exe release/candle-harness-windows-x64.exe
+            bun scripts/release-files.ts release "${VERSION}" --windows
+          else
+            rm release/candle-harness-windows-x64.exe
+            echo "::warning title=No Windows binary::This release carries no candle-harness-windows-x64.exe: a Windows binary is published only Authenticode-signed, and none of the repository variables AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_SUBSCRIPTION_ID, AZURE_SIGNING_ENDPOINT, AZURE_SIGNING_ACCOUNT and AZURE_SIGNING_PROFILE is set."
+            bun scripts/release-files.ts release "${VERSION}"
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: unsigned
+          path: release
           if-no-files-found: error
           retention-days: 1
 
   sign:
     name: Sign and verify
-    needs: [build]
+    needs: [build, authenticode, assemble]
+    if: ${{ !cancelled() && !failure() }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -170,10 +388,17 @@ jobs:
         working-directory: release
         env:
           VERSION: ${{ needs.build.outputs.version }}
+          WINDOWS: ${{ needs.authenticode.result == 'success' }}
+          SIGNED_SHA256: ${{ needs.authenticode.outputs.sha256 }}
         run: |
           set -euo pipefail
           expected="SHA256SUMS candle-harness-${VERSION}-1-aarch64.pkg.tar.zst candle-harness-${VERSION}-1-x86_64.pkg.tar.zst candle-harness-${VERSION}-1.aarch64.rpm candle-harness-${VERSION}-1.x86_64.rpm candle-harness-${VERSION}-darwin-arm64.tar.gz candle-harness-${VERSION}-darwin-x64.tar.gz candle-harness-${VERSION}-linux-arm64.tar.gz candle-harness-${VERSION}-linux-x64.tar.gz candle-harness-darwin-arm64 candle-harness-darwin-x64 candle-harness-linux-arm64 candle-harness-linux-x64 candle-harness_${VERSION}_amd64.deb candle-harness_${VERSION}_arm64.deb install.sh latest.json"
+          if [ "${WINDOWS}" = "true" ]; then expected="$(printf '%s\n' ${expected} candle-harness-windows-x64.exe | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"; fi
           [ "$(ls -A | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')" = "${expected}" ] || { echo "the folder holds $(ls -A), not ${expected}"; exit 1; }
+          # The only .exe signed here is the one Authenticode signed.
+          if [ "${WINDOWS}" = "true" ]; then
+            [ "$(sha256sum candle-harness-windows-x64.exe | awk '{print $1}')" = "${SIGNED_SHA256}" ] || { echo "candle-harness-windows-x64.exe isn't the one authenticode signed"; exit 1; }
+          fi
           # The artifact hop must not change a byte, and install.sh must be the tagged commit's.
           sha256sum -c SHA256SUMS
           cmp install.sh ../source/install.sh
@@ -186,7 +411,10 @@ jobs:
         env:
           VERSION: ${{ needs.build.outputs.version }}
         run: |
-          for f in candle-harness-darwin-arm64 candle-harness-darwin-x64 candle-harness-linux-arm64 candle-harness-linux-x64 candle-harness-${VERSION}-darwin-arm64.tar.gz candle-harness-${VERSION}-darwin-x64.tar.gz candle-harness-${VERSION}-linux-arm64.tar.gz candle-harness-${VERSION}-linux-x64.tar.gz candle-harness_${VERSION}_amd64.deb candle-harness_${VERSION}_arm64.deb candle-harness-${VERSION}-1.x86_64.rpm candle-harness-${VERSION}-1.aarch64.rpm candle-harness-${VERSION}-1-x86_64.pkg.tar.zst candle-harness-${VERSION}-1-aarch64.pkg.tar.zst install.sh SHA256SUMS latest.json; do
+          set -euo pipefail
+          files="candle-harness-darwin-arm64 candle-harness-darwin-x64 candle-harness-linux-arm64 candle-harness-linux-x64 candle-harness-${VERSION}-darwin-arm64.tar.gz candle-harness-${VERSION}-darwin-x64.tar.gz candle-harness-${VERSION}-linux-arm64.tar.gz candle-harness-${VERSION}-linux-x64.tar.gz candle-harness_${VERSION}_amd64.deb candle-harness_${VERSION}_arm64.deb candle-harness-${VERSION}-1.x86_64.rpm candle-harness-${VERSION}-1.aarch64.rpm candle-harness-${VERSION}-1-x86_64.pkg.tar.zst candle-harness-${VERSION}-1-aarch64.pkg.tar.zst install.sh SHA256SUMS latest.json"
+          if [ -e candle-harness-windows-x64.exe ]; then files="${files} candle-harness-windows-x64.exe"; fi
+          for f in ${files}; do
             cosign sign-blob --yes --new-bundle-format --bundle "${f}.sigstore.json" "${f}"
           done
       - name: Verify with cosign
@@ -198,6 +426,7 @@ jobs:
           # @refs/heads/<branch>.
           identity="https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yaml@${GITHUB_REF}"
           files="candle-harness-darwin-arm64 candle-harness-darwin-x64 candle-harness-linux-arm64 candle-harness-linux-x64 candle-harness-${VERSION}-darwin-arm64.tar.gz candle-harness-${VERSION}-darwin-x64.tar.gz candle-harness-${VERSION}-linux-arm64.tar.gz candle-harness-${VERSION}-linux-x64.tar.gz candle-harness_${VERSION}_amd64.deb candle-harness_${VERSION}_arm64.deb candle-harness-${VERSION}-1.x86_64.rpm candle-harness-${VERSION}-1.aarch64.rpm candle-harness-${VERSION}-1-x86_64.pkg.tar.zst candle-harness-${VERSION}-1-aarch64.pkg.tar.zst install.sh SHA256SUMS latest.json"
+          if [ -e candle-harness-windows-x64.exe ]; then files="${files} candle-harness-windows-x64.exe"; fi
           for f in $files; do
             cosign verify-blob --new-bundle-format --bundle "${f}.sigstore.json" --certificate-identity "${identity}" --certificate-oidc-issuer "${ISSUER}" "${f}"
           done
@@ -220,6 +449,7 @@ jobs:
     # Runs on a release and on a rehearsal alike. It holds read access only: the CLI it downloads and runs
     # can mint nothing and publish nothing.
     needs: [build, sign]
+    if: ${{ !cancelled() && !failure() }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -244,6 +474,7 @@ jobs:
           set -euo pipefail
           identity="https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yaml@${GITHUB_REF}"
           files="candle-harness-darwin-arm64 candle-harness-darwin-x64 candle-harness-linux-arm64 candle-harness-linux-x64 candle-harness-${VERSION}-darwin-arm64.tar.gz candle-harness-${VERSION}-darwin-x64.tar.gz candle-harness-${VERSION}-linux-arm64.tar.gz candle-harness-${VERSION}-linux-x64.tar.gz candle-harness_${VERSION}_amd64.deb candle-harness_${VERSION}_arm64.deb candle-harness-${VERSION}-1.x86_64.rpm candle-harness-${VERSION}-1.aarch64.rpm candle-harness-${VERSION}-1-x86_64.pkg.tar.zst candle-harness-${VERSION}-1-aarch64.pkg.tar.zst install.sh SHA256SUMS latest.json"
+          if [ -e candle-harness-windows-x64.exe ]; then files="${files} candle-harness-windows-x64.exe"; fi
           # Candle's CLI at the version install.sh pins, checked against install.sh's own SHA-256 for it and,
           # by cosign, against Candle's signature as its release workflow on that tag, before it's trusted as
           # a verifier. Then the same check install.sh makes, run by the same verifier users have.
@@ -265,7 +496,7 @@ jobs:
   install:
     name: Check install.sh's pin, and install from the signed folder
     needs: [build, sign]
-    if: github.event_name == 'push'
+    if: ${{ !cancelled() && !failure() && github.event_name == 'push' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -290,7 +521,7 @@ jobs:
   publish:
     name: Publish the release
     needs: [build, sign, verify, install]
-    if: github.event_name == 'push' && github.repository == 'candledottv/harness'
+    if: ${{ !cancelled() && !failure() && github.event_name == 'push' && github.repository == 'candledottv/harness' }}
     # The production environment waits for a reviewer before this job publishes. It gates this job only:
     # the tag ruleset is what decides who can make a release users will install.
     environment: production

@@ -5,8 +5,10 @@ import { afterAll, expect, test } from "bun:test"
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { type Caffeinated, KeepAwake } from "./keep-awake"
+import { TMP } from "../../test/tmp"
+import { modeOf } from "../../test/mode"
 
-const dir = mkdtempSync("/tmp/chrn-awake-")
+const dir = mkdtempSync(join(TMP, "chrn-awake-"))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 let n = 0
 
@@ -74,7 +76,7 @@ test("the choice last made is kept, 0600, over config.toml's", () => {
   const first = awake({ initial: false, file })
   first.k.set(true)
   expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ on: true })
-  expect(statSync(file).mode & 0o777).toBe(0o600)
+  expect(modeOf(file)).toBe(0o600)
   expect(awake({ initial: false, file }).k.view().on).toBe(true)
   writeFileSync(file, "not json")
   expect(awake({ initial: true, file }).k.view().on).toBe(true)

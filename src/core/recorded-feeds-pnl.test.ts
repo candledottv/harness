@@ -7,6 +7,7 @@ import { $ } from "bun"
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { removeWhenFree } from "../../test/tmp"
 import { leftovers } from "../../scripts/scrub-candle-rest"
 import { CandleMcpPool, candleConfigDir, type ToolOutcome } from "./candle-mcp"
 
@@ -194,7 +195,7 @@ describe("the fake answers the lists' and P&L's reads in the real shapes", () =>
     binDir = mkdtempSync(join(tmpdir(), "chrn-fakebin-"))
     await $`bun build --compile ${join(import.meta.dir, "../../test/fake-candle-mcp.ts")} --outfile ${join(binDir, "candle")}`.quiet()
   })
-  afterAll(() => rmSync(binDir, { recursive: true, force: true }))
+  afterAll(() => removeWhenFree(binDir))
   afterEach(async () => {
     await pool?.stop()
     rmSync(stateDir, { recursive: true, force: true })

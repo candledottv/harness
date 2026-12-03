@@ -25,16 +25,23 @@ export interface StopDeps {
   waitMs?: number
 }
 
-const realCommandOf = (pid: number): string | undefined => {
-  const r = spawnSync("ps", ["-o", "args=", "-p", String(pid)], { encoding: "utf8", timeout: 5_000 })
+const realCommandOf = (pid: number, platform: NodeJS.Platform): string | undefined => {
+  const r =
+    platform === "win32"
+      ? spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `(Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}').CommandLine`], { encoding: "utf8", timeout: 15_000 })
+      : spawnSync("ps", ["-o", "args=", "-p", String(pid)], { encoding: "utf8", timeout: 5_000 })
   const text = r.status === 0 ? r.stdout.trim() : ""
   return text || undefined
 }
 
-/** Whether a command line is a Candle Harness core: `candle-harness core`, or a run from source, `… main.ts core`. */
-export function isCoreCommand(args: string): boolean {
-  const words = args.split(/\s+/)
+/**
+ * Whether a command line is a Candle Harness core: `candle-harness core`, or a run from source, `… main.ts core`.
+ * On Windows the program is quoted when its path has a space, has `\` between folders and ends `.exe`.
+ */
+export function isCoreCommand(args: string, platform: NodeJS.Platform = process.platform): boolean {
+  const words = platform === "win32" ? args.replaceAll('"', "").split(/\s+/) : args.split(/\s+/)
   const at = words.indexOf("core")
+  if (platform === "win32") return at > 0 && words.slice(0, at).some((w) => /(^|[\\/])candle-harness(-[\w-]+)?(\.exe)?$/i.test(w) || /(^|[\\/])main\.ts$/i.test(w))
   return at > 0 && words.slice(0, at).some((w) => /(^|\/)candle-harness(-[\w-]+)?$/.test(w) || /(^|\/)main\.ts$/.test(w))
 }
 
@@ -91,7 +98,7 @@ export async function stopCommand(args: string[], io: { out(text: string): void;
       const stopped = Array.isArray(answer.stopped) ? answer.stopped.filter((s): s is string => typeof s === "string") : []
       const gone = await waitFor(async () => !(await answers(p.socket)), waitMs)
       if (!gone) {
-        io.err(`The core${pid ? ` (pid ${pid})` : ""} was asked to stop and is still running after ${Math.round(waitMs / 1000)} s.${pid ? ` \`kill ${pid}\` asks again; \`kill -9 ${pid}\` ends it at once.` : ""}\n`)
+        io.err(`The core${pid ? ` (pid ${pid})` : ""} was asked to stop and is still running after ${Math.round(waitMs / 1000)} s.${pid ? (d.platform === "win32" ? ` \`taskkill /F /PID ${pid}\` ends it at once.` : ` \`kill ${pid}\` asks again; \`kill -9 ${pid}\` ends it at once.`) : ""}\n`)
         return 1
       }
       io.out(`Stopped the Candle Harness core${pid ? ` (pid ${pid})` : ""}.\n${stopped.length ? stopped.map((s) => `  · ${s}\n`).join("") : "  · nothing else was running in it\n"}`)
@@ -108,8 +115,8 @@ export async function stopCommand(args: string[], io: { out(text: string): void;
     io.out("No Candle Harness core is running.\n")
     return 0
   }
-  const command = (d.commandOf ?? realCommandOf)(pid)
-  if (!command || !isCoreCommand(command)) {
+  const command = (d.commandOf ?? ((target: number) => realCommandOf(target, d.platform)))(pid)
+  if (!command || !isCoreCommand(command, d.platform)) {
     io.err(`The lock at ${p.lock} names pid ${pid}, which ${command ? `is \`${command.slice(0, 120)}\`, not a Candle Harness core` : "couldn't be read"}, so nothing was stopped.\n`)
     return 1
   }

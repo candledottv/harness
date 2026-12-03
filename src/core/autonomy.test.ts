@@ -14,6 +14,7 @@ import type { Operation } from "./execute"
 import type { Journal, JournalRow } from "./journal"
 import { readViewToken } from "./tokens"
 import type { FaceClient } from "./tool-face"
+import { modeOf } from "../../test/mode"
 
 const T0 = new Date(2026, 9, 31, 12, 0, 0).getTime()
 /** The fake Candle's embedded wallet (test/fake-candle-mcp.ts). */
@@ -59,7 +60,7 @@ describe("the setting", () => {
     const a = new Autonomy(path)
     expect(a.get(EMBEDDED)).toEqual(ASK)
     expect(await a.set(EMBEDDED, { setting: "inside", perTradeUsd: 1, perDayUsd: 5 }, "v1", T0, "embedded")).toEqual(ASK)
-    expect(statSync(path).mode & 0o777).toBe(0o600)
+    expect(modeOf(path)).toBe(0o600)
     const b = new Autonomy(path)
     expect(b.get(EMBEDDED)).toEqual({ setting: "inside", perTradeUsd: 1, perDayUsd: 5 })
     expect(b.entry(EMBEDDED)).toMatchObject({ name: "embedded", by: "v1" })
@@ -281,7 +282,7 @@ describe("in the core, end to end", () => {
       { by: "Harness", what: "wallet-day", wallet: FAKE_WALLET, words: "Harness · embedded without a card · $5.00 a day · $0.00 used" },
     ])
     expect(c.core.journal.rows().filter((r) => r.type === "autonomy.set")).toMatchObject([{ wallet: FAKE_WALLET, how: "view", from: { setting: "ask" }, to: { setting: "inside" } }])
-    expect(statSync(c.p.autonomyState).mode & 0o777).toBe(0o600)
+    expect(modeOf(c.p.autonomyState)).toBe(0o600)
   })
 
   test("the agent's narrowing card, approved with one press, takes; a restart keeps it", async () => {

@@ -35,7 +35,7 @@
 // the hash each bot was approved as (bots.ts), and one changed here holds its entries until it's approved
 // again. Pausing or stopping one here is always taken.
 import { readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs"
-import { basename, dirname, join, resolve } from "node:path"
+import { basename, dirname, isAbsolute, join, resolve } from "node:path"
 import { keysIn } from "../config-settings"
 import { fileStamp } from "../shared/file-stamp"
 import { canonicalJson } from "../shared/canonical-json"
@@ -106,12 +106,14 @@ export const MAX_OPEN = 100
 const MAX_COMMAND_WORDS = 32
 const MAX_WORD = 512
 
+const WINDOWS = process.platform === "win32"
+
 /** Why a folder can't be a code bot's, or undefined when it can: absolute, with no `..` and nothing a terminal would act on. */
 export function folderProblem(folder: unknown): string | undefined {
   if (typeof folder !== "string" || folder.length === 0) return "folder is the bot's folder, as an absolute path"
   if (folder.length > 1024) return "folder is at most 1024 characters"
-  if (!folder.startsWith("/")) return "folder is an absolute path, starting with /"
-  if (folder.split("/").some((part) => part === ".." || part === ".")) return "folder has no . or .. in it"
+  if (WINDOWS ? !isAbsolute(folder) || /^[\\/]{2}/.test(folder) : !folder.startsWith("/")) return WINDOWS ? "folder is an absolute path on this machine, as C:\\bots is" : "folder is an absolute path, starting with /"
+  if (folder.split(WINDOWS ? /[\\/]/ : "/").some((part) => part === ".." || part === ".")) return "folder has no . or .. in it"
   if (terminalText(folder) !== folder) return "folder has no control or invisible characters"
   return undefined
 }

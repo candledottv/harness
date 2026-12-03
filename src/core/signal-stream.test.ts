@@ -7,6 +7,7 @@ import { until } from "../../test/core-fixture"
 import { HaccClient } from "./hacc"
 import { EventHub } from "./events"
 import { filterKey, type GapRow, isGap, parseSignalFilter, readCursor, type SignalFilter, SignalStream, type SignalStreamDeps, type SignalsData, signalsTopicFilter, type StreamRow, type Timing } from "./signal-stream"
+import { modeOf } from "../../test/mode"
 
 // Built at run time: the scrub refuses key literals, even fake ones.
 const keyA = ["cndl", "live", "a".repeat(32)].join("_")
@@ -214,7 +215,7 @@ test("the cursor is kept in state/signals.json (0600) and read back by the next 
   await until(() => h.stream.cursor()?.id === row.id)
   await h.stream.stop()
   const path = join(dir, "signals.json")
-  expect(statSync(path).mode & 0o777).toBe(0o600)
+  expect(modeOf(path)).toBe(0o600)
   expect(readCursor(path)).toMatchObject({ at: row.created_at, id: row.id })
   const next = make()
   expect(next.stream.leftOff).toMatchObject({ at: row.created_at, id: row.id })

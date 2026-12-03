@@ -15,6 +15,8 @@ import type { EngineId } from "./engine"
 import { barePrompt, traderPrompt } from "./prompt"
 import { presetPrompt, quantPrompt, quantSection } from "./quant-prompt"
 import { CANDLE_SKILL_NAMES as SKILL_NAMES, CANDLE_SKILLS as SKILLS, type Skill } from "./skills"
+import { join } from "node:path"
+import { TMP } from "../../test/tmp"
 
 const cores: TestCore[] = []
 afterEach(async () => {
@@ -112,7 +114,7 @@ describe("the preset per agent", () => {
   test("kept beside the engine: config's start, then the pick, across a restart", async () => {
     const { mkdtempSync } = await import("node:fs")
     const { join } = await import("node:path")
-    const path = join(mkdtempSync("/tmp/chrn-preset-"), "engine.json")
+    const path = join(mkdtempSync(join(TMP, "chrn-preset-")), "engine.json")
     const a = EngineState.open(path, { engine: "claude-code" })
     expect(a.preset("momentum")).toEqual({ preset: "quant", from: "config" })
     expect(a.preset("momentum", "trader")).toEqual({ preset: "trader", from: "config" })

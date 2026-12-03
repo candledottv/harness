@@ -11,6 +11,7 @@ import type { ToolOutcome } from "./candle-mcp"
 import type { HaccAnswer } from "./hacc"
 import type { JournalRow } from "./journal"
 import { lastSessionEnd, type WindowFigure } from "./pnl"
+import { modeOf } from "../../test/mode"
 
 const dirs: string[] = []
 afterAll(() => {
@@ -197,7 +198,7 @@ test("the desk: no summary under 10 minutes or before any close; one past it, ke
   expect(s.outside).toMatchObject({ state: "read", agents: [{ agent: "agent-a", state: "read", fills: [] }] })
   expect(s.signals).toMatchObject({ state: "read", count: 0 })
   await d.flush()
-  expect(statSync(join(dir, "away.json")).mode & 0o777).toBe(0o600)
+  expect(modeOf(join(dir, "away.json"))).toBe(0o600)
   // A restart, or a second view, shows the same one.
   const again = desk([], { clock, dir })
   expect(again.d.view().summary?.id).toBe(s.id)

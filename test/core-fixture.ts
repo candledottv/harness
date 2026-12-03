@@ -1,7 +1,7 @@
 // A core for tests: a temporary home (short, for the socket path), a config with one or two agents,
 // their key files, and the fake Candle MCP server compiled to a binary standing in for `candle`.
 import { $ } from "bun"
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import type { Config } from "../src/config"
 import { candleConfigDir } from "../src/core/candle-mcp"
@@ -11,6 +11,7 @@ import { PROTOCOL_VERSION } from "../src/shared/rpc"
 import { readViewToken } from "../src/core/tokens"
 import { connectTestClient, type TestClient } from "./core-test-client"
 import { DEVICE_API, fakeDeviceApi } from "./fake-device-api"
+import { removeWhenFree, TMP } from "./tmp"
 
 export const AGENT_KEY = `cndl_live_${"q".repeat(40)}`
 export const SWING_KEY = `cndl_live_${"w".repeat(40)}`
@@ -21,9 +22,9 @@ const homes: string[] = []
 /** Compiles the fake Candle once per test file. */
 export async function fakeCandle(): Promise<string> {
   if (fakeBin) return fakeBin
-  const dir = mkdtempSync("/tmp/chrn-bin-")
+  const dir = mkdtempSync(join(TMP, "chrn-bin-"))
   homes.push(dir)
-  fakeBin = join(dir, "candle")
+  fakeBin = join(dir, process.platform === "win32" ? "candle.exe" : "candle")
   await $`bun build --compile ${join(import.meta.dir, "fake-candle.ts")} --outfile ${fakeBin}`.quiet()
   return fakeBin
 }
@@ -58,7 +59,7 @@ export function testConfig(candle: string, overrides: Partial<Config> = {}): Con
 }
 
 /** A fresh home with config.toml and key files written, for a core started in or out of process. */
-export async function testHome(prefix = "/tmp/chrn-h-"): Promise<{ home: string; p: Paths; candle: string }> {
+export async function testHome(prefix = join(TMP, "chrn-h-")): Promise<{ home: string; p: Paths; candle: string }> {
   const candle = await fakeCandle()
   const home = mkdtempSync(prefix)
   homes.push(home)
@@ -68,7 +69,7 @@ export async function testHome(prefix = "/tmp/chrn-h-"): Promise<{ home: string;
   writeFileSync(p.keyFile("swing"), `${SWING_KEY}\n`, { mode: 0o600 })
   writeFileSync(
     p.configFile,
-    `[candle]\ncliPath = "${candle}"\n[agents.momentum.limits]\nperTradeUsd = 10\nperDayUsd = 50\n[agents.swing.limits]\nperTradeUsd = 10\nperDayUsd = 50\n`,
+    `[candle]\ncliPath = ${JSON.stringify(candle)}\n[agents.momentum.limits]\nperTradeUsd = 10\nperDayUsd = 50\n[agents.swing.limits]\nperTradeUsd = 10\nperDayUsd = 50\n`,
   )
   return { home, p, candle }
 }
@@ -184,6 +185,6 @@ export async function until(condition: () => boolean, ms = 5000): Promise<void> 
 }
 
 export function cleanupHomes(): void {
-  for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true })
+  for (const home of homes.splice(0)) removeWhenFree(home)
   fakeBin = undefined
 }

@@ -8,6 +8,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import fixture from "../../test/fixtures/candle-tools.json"
+import { removeWhenFree } from "../../test/tmp"
 import { parseExecutionStatus } from "./agent-status"
 import { joinTee, parseProfileWallets } from "./agent-wallets"
 import { CandleMcpPool, candleConfigDir, type ToolOutcome } from "./candle-mcp"
@@ -160,7 +161,7 @@ describe("the fake answers in the real shapes", () => {
     binDir = mkdtempSync(join(tmpdir(), "chrn-fakebin-"))
     await $`bun build --compile ${join(import.meta.dir, "../../test/fake-candle-mcp.ts")} --outfile ${join(binDir, "candle")}`.quiet()
   })
-  afterAll(() => rmSync(binDir, { recursive: true, force: true }))
+  afterAll(() => removeWhenFree(binDir))
   afterEach(async () => {
     await pool?.stop()
     rmSync(stateDir, { recursive: true, force: true })
@@ -301,7 +302,7 @@ describe("the fake answers the TEE reads in the real shapes", () => {
     binDir = mkdtempSync(join(tmpdir(), "chrn-fakebin-"))
     await $`bun build --compile ${join(import.meta.dir, "../../test/fake-candle-mcp.ts")} --outfile ${join(binDir, "candle")}`.quiet()
   })
-  afterAll(() => rmSync(binDir, { recursive: true, force: true }))
+  afterAll(() => removeWhenFree(binDir))
   afterEach(async () => {
     await pool?.stop()
     rmSync(stateDir, { recursive: true, force: true })

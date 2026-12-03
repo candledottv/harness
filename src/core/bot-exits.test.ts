@@ -132,8 +132,9 @@ async function setup(o: { bots?: BotEntry[]; held?: BotExitsDeps["held"]; holdin
   const settle = async (opId: string, ok: boolean, code = "SWAP_FAILED") => {
     if (ok) await journal.append({ type: "operation.succeeded", mode: "live", agent: "momentum", opId, fill: { side: "sell", mint: MOON, wallet: "embedded", asset: "SOL", tokensRaw: "1000000", assetRaw: "20000000", feeRaw: "0", measured: "chain", assetUsd: 200 } })
     else await journal.append({ type: "operation.failed", mode: "live", agent: "momentum", opId, error: { code, message: "The swap failed." } })
-    // The exit's end is journalled as the outcome's row is noted.
-    await Bun.sleep(5)
+    // The exit's end is journalled as the outcome's row is noted: a row after it, when there is one.
+    const noted = journal.rows().length
+    for (let waited = 0; journal.rows().length === noted && waited < 200; waited += 5) await Bun.sleep(5)
   }
   /** Candle's market read, a moment after anything already filled: a read as a buy fills is the price before it. */
   const price = (usd: number, decimals?: number) => {
@@ -293,7 +294,7 @@ describe("a bot's exit, sold as its own", () => {
     await s.enter()
     const said = s.exits.flatten(bot(), { how: "view" })
     expect(said).toEqual({ said: 'Selling its 2 open positions of "conf" now, as its exits sell. Activity says how each ends.', positions: 2 })
-    await Bun.sleep(10)
+    for (let waited = 0; s.rows("bot.exiting").length < 2 && waited < 5000; waited += 5) await Bun.sleep(5)
     expect(s.rows("bot.exiting").map((r) => r.reason)).toEqual(["flatten", "flatten"])
     expect(s.exits.flatten(bot(), { how: "view" }).said).toBe('"conf" is already selling what it holds.')
   })
@@ -322,7 +323,7 @@ describe("nothing is sold twice, and nothing is lost", () => {
     const id = await s.enter()
     s.price(1, 6)
     void s.exits.check()
-    await Bun.sleep(10)
+    for (let waited = 0; s.rows("bot.exiting").length === 0 && waited < 5000; waited += 5) await Bun.sleep(5)
     expect(s.rows("bot.exiting")).toHaveLength(1)
     const again = s.make()
     s.journal.onAppend((row) => again.note(row))
@@ -576,7 +577,7 @@ describe("a sell that didn't go through", () => {
     await s.enter()
     s.price(2)
     s.exits.flatten(bot(), { how: "view" })
-    await Bun.sleep(5)
+    for (let waited = 0; s.sent.length === 0 && waited < 5000; waited += 5) await Bun.sleep(5)
     expect(s.sent).toHaveLength(1)
     // Removed with its positions sold: the bot goes while its sell is still on its way.
     await s.journal.append({ type: "bot.removed", mode: "live", agent: "momentum", name: "conf", positions: "flatten", by: "view-1" })
@@ -594,10 +595,10 @@ describe("a sell that didn't go through", () => {
     await s.enter()
     s.price(2)
     s.exits.flatten(bot(), { how: "view" })
-    await Bun.sleep(5)
+    for (let waited = 0; s.sent.length === 0 && waited < 5000; waited += 5) await Bun.sleep(5)
     expect(s.sent).toHaveLength(1)
     await s.journal.append({ type: "operation.refused", mode: "live", agent: "momentum", opId: "op-exit-2", error: { code: "PRE_SIGN_FAILED", message: "The built transaction failed the pre-sign safety check (simulation_failed); nothing was signed or sent. Retry to build a fresh one." } })
-    await Bun.sleep(5)
+    for (let waited = 0; s.rows("bot.exit_ended").length === 0 && waited < 5000; waited += 5) await Bun.sleep(5)
     expect(String(s.rows("bot.exit_ended")[0]!.words)).toContain("; it's tried again")
     await s.exits.check()
     expect(s.sent).toHaveLength(2)
@@ -673,7 +674,7 @@ describe("a code bot's exits the core holds", () => {
     const plan = s.positions.sellPlan(s.positions.get(id)!, { holding: 3_000_000n, byAmount: true })
     expect(plan).toEqual({ by: "none", words: expect.stringContaining("This bot sells none of it: the wallet's this token is yours to sell.") })
     s.exits.flatten({ name: "scalper", kind: "code", agent: "momentum" }, { how: "view" })
-    await Bun.sleep(10)
+    for (let waited = 0; s.positions.get(id)?.closedAt === undefined && waited < 5000; waited += 5) await Bun.sleep(5)
     expect(s.sent).toHaveLength(0)
     expect(s.positions.get(id)?.closedAt).toBeDefined()
     expect(String(s.rows("bot.position_left")[0]!.words)).toContain("within a minute of it")
@@ -725,7 +726,7 @@ describe("a code bot's exits the core holds", () => {
     const said = s.exits.flatten({ name: "scalper", kind: "code", agent: "momentum" }, { how: "view" }).said
     expect(said).toContain("Selling its open position")
     expect(said).toContain("One position is being sold by the bot itself already, so that sell is left to finish.")
-    await Bun.sleep(20)
+    for (let waited = 0; s.sent.length === 0 && waited < 5000; waited += 5) await Bun.sleep(5)
     expect(s.sent).toHaveLength(1)
     expect(s.rows("bot.exiting")).toMatchObject([{ kind: "code", position: a, reason: "flatten", words: expect.stringContaining("you flattened it") }])
     expect(s.sent[0]!.client.bot).toMatchObject({ kind: "code", reason: "flatten", slippageBps: 300 })

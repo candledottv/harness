@@ -6,6 +6,7 @@ import { chmodSync, statSync } from "node:fs"
 import { chmod, lstat, mkdir } from "node:fs/promises"
 import { homedir } from "node:os"
 import { isAbsolute, join } from "node:path"
+import { type AclOps, sidName, windowsAcl } from "./shared/win-acl"
 
 /** macOS's sun_path holds 104 bytes with its terminating NUL, so a usable path is at most 103. */
 export const SOCKET_PATH_MAX_BYTES = 104
@@ -236,7 +237,8 @@ export function paths(env: Record<string, string | undefined> = process.env): Pa
  * refused, since another user could have planted a socket or key file there. One
  * that's only readable by others is ours, so it's tightened to 0700.
  */
-export async function ensureStateDir(p: Paths): Promise<void> {
+export async function ensureStateDir(p: Paths, acl: AclOps = windowsAcl): Promise<void> {
+  if (process.platform === "win32") return ensureStateDirWindows(p, acl)
   await mkdir(p.stateDir, { recursive: true, mode: 0o700 })
   const info = await lstat(p.stateDir)
   if (info.isSymbolicLink()) throw new UnsafeStateDir(p.stateDir, "is a symlink")
@@ -258,7 +260,8 @@ export async function ensureStateDir(p: Paths): Promise<void> {
  * fine. Someone else's, or one anyone can write, is a problem: another user could have put their own
  * program there. One of ours that's only group-writable is tightened, as a private-group umask leaves them.
  */
-export function configProblem(p: Paths): { path: string; why: string; fix: string } | undefined {
+export function configProblem(p: Paths, acl: AclOps = windowsAcl): { path: string; why: string; fix: string } | undefined {
+  if (process.platform === "win32") return configProblemWindows(p, acl)
   const uid = typeof process.getuid === "function" ? process.getuid() : undefined
   for (const path of [p.configDir, p.configFile, p.layoutsFile, p.walletsFile, p.triggersFile, p.botsFile]) {
     let info
@@ -273,6 +276,48 @@ export function configProblem(p: Paths): { path: string; why: string; fix: strin
     const mode = info.mode & 0o777
     if (mode & 0o002) return { path, why: `is writable by anyone (mode ${mode.toString(8)})`, fix: `Check what's in it, then run \`chmod o-w ${path}\`.` }
     if (mode & 0o020) chmodSync(path, mode & ~0o020)
+  }
+  return undefined
+}
+
+/**
+ * ensureStateDir on Windows, where there's no mode: the state folder and any missing parents are made with a
+ * private DACL, and one already there must be ours, with no entry letting anyone else write; one others may
+ * only read is made private.
+ */
+export async function ensureStateDirWindows(p: Paths, acl: AclOps): Promise<void> {
+  acl.mkdirPrivate(p.stateDir)
+  const info = await lstat(p.stateDir)
+  if (info.isSymbolicLink()) throw new UnsafeStateDir(p.stateDir, "is a symlink")
+  if (!info.isDirectory()) throw new UnsafeStateDir(p.stateDir, "isn't a folder")
+  const seen = acl.verdictOf(p.stateDir, true)
+  if (seen.foreignOwner) throw new UnsafeStateDir(p.stateDir, `belongs to another user (${sidName(seen.foreignOwner)})`)
+  if (seen.othersWrite) throw new UnsafeStateDir(p.stateDir, `is writable by others (its ACL lets ${sidName(seen.othersWrite)} write)`)
+  if (seen.othersAccess) acl.makePrivate(p.stateDir, true)
+  const problem = configProblemWindows(p, acl)
+  if (problem) throw new UnsafeConfigDir(problem.path, problem.why, problem.fix)
+}
+
+/** configProblem on Windows: someone else's, or one an ACL entry lets anyone else write, is a problem. */
+export function configProblemWindows(p: Paths, acl: AclOps): { path: string; why: string; fix: string } | undefined {
+  for (const path of [p.configDir, p.configFile, p.layoutsFile, p.walletsFile, p.triggersFile, p.botsFile]) {
+    let info
+    try {
+      info = statSync(path)
+    } catch {
+      continue
+    }
+    const folder = path === p.configDir
+    if (folder ? !info.isDirectory() : !info.isFile()) return { path, why: folder ? "isn't a folder" : "isn't a file", fix: `Move ${path} aside.` }
+    const seen = acl.verdictOf(path, folder)
+    if (seen.foreignOwner) return { path, why: "belongs to another user", fix: `Move ${path} aside, and check what's in it before using it again.` }
+    if (seen.othersWrite) {
+      return {
+        path,
+        why: `is writable by others (its ACL lets ${sidName(seen.othersWrite)} write)`,
+        fix: `Check what's in it, then take that away: \`icacls "${path}" /inheritance:d\` and \`icacls "${path}" /remove:g *${seen.othersWrite}\`.`,
+      }
+    }
   }
   return undefined
 }

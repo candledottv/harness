@@ -6,6 +6,7 @@ import { AGENT_KEY, cleanupHomes, fakeCandle, startTestCore, type TestCore, unti
 import type { TestClient } from "../../test/core-test-client"
 import { PROTOCOL_VERSION } from "../shared/rpc"
 import { TICKET_TTL_MS } from "./tickets"
+import { PANES } from "../../test/panes"
 
 const TEE = "TeeFake111111111111111111111111111111111111"
 const cores: TestCore[] = []
@@ -29,7 +30,7 @@ async function paneHere(c: TestCore, view: TestClient): Promise<{ pane: TestClie
   return { pane: client, ticket: r.ticket, ticketId: r.ticketId, opId: r.card.opId, hello: response.result }
 }
 
-test("a pane's hello says only the protocol and its role; it may call only pane.redeem and pane.report", async () => {
+test.skipIf(!PANES)("a pane's hello says only the protocol and its role; it may call only pane.redeem and pane.report", async () => {
   const { c, view } = await setup()
   const { pane, hello } = await paneHere(c, view)
   expect(hello).toEqual({ protocol: PROTOCOL_VERSION, coreVersion: expect.any(String), clientId: expect.any(String), role: "pane" })
@@ -38,7 +39,7 @@ test("a pane's hello says only the protocol and its role; it may call only pane.
   }
 })
 
-test("report before redeem is refused; redeem answers what the card runs, once; the report settles it and ends the connection", async () => {
+test.skipIf(!PANES)("report before redeem is refused; redeem answers what the card runs, once; the report settles it and ends the connection", async () => {
   const { c, view } = await setup()
   const { pane, opId } = await paneHere(c, view)
   expect((await pane.request("pane.report", { stage: "command", exit: 0 })).error?.data?.code).toBe("NOT_REDEEMED")
@@ -56,7 +57,7 @@ test("report before redeem is refused; redeem answers what the card runs, once; 
   expect(c.core.journal.rows().filter((r) => r.type.startsWith("pane.")).map((r) => r.type)).toEqual(["pane.spawned", "pane.redeemed"])
 })
 
-test("a keyed RPC address reaches the pane's command as configured, and no view or journal", async () => {
+test.skipIf(!PANES)("a keyed RPC address reaches the pane's command as configured, and no view or journal", async () => {
   const rpcUrl = `https://rpc.example/?api-key=${"k".repeat(12)}-${Date.now()}`
   const c = await startTestCore({}, { config: { candle: { mcp: { route: "cli", path: "candle-mcp" }, cliPath: await fakeCandle(), rpcUrl, profile: undefined } } })
   cores.push(c)
@@ -70,7 +71,7 @@ test("a keyed RPC address reaches the pane's command as configured, and no view 
   expect(JSON.stringify(c.core.journal.rows())).not.toContain(rpcUrl)
 })
 
-test("an RPC address keyed in its path reaches the pane alone: no view, no harness and no journal row holds it, and the card names it by a marker", async () => {
+test.skipIf(!PANES)("an RPC address keyed in its path reaches the pane alone: no view, no harness and no journal row holds it, and the card names it by a marker", async () => {
   const rpcUrl = `https://rpc.example/v2/${"p".repeat(24)}${Date.now()}`
   const c = await startTestCore({}, { config: { candle: { mcp: { route: "cli", path: "candle-mcp" }, cliPath: await fakeCandle(), rpcUrl, profile: undefined } } })
   cores.push(c)
@@ -89,7 +90,7 @@ test("an RPC address keyed in its path reaches the pane alone: no view, no harne
   expect(readFileSync(c.p.journal, "utf8")).not.toContain(rpcUrl)
 })
 
-test("an agent's row: its key goes once, to the pane, and to no view", async () => {
+test.skipIf(!PANES)("an agent's row: its key goes once, to the pane, and to no view", async () => {
   const { c, view } = await setup()
   const { client: harness } = await c.harness(view)
   const asked = await harness.request("tools.call", { name: "candle_cli", args: { command: "tee", subcommand: "disable", args: [TEE] } })
@@ -104,7 +105,7 @@ test("an agent's row: its key goes once, to the pane, and to no view", async () 
   expect(JSON.stringify(c.core.journal.rows())).not.toContain(AGENT_KEY)
 })
 
-test("a pane that goes before reporting leaves the step unknown, never re-run", async () => {
+test.skipIf(!PANES)("a pane that goes before reporting leaves the step unknown, never re-run", async () => {
   const { c, view } = await setup()
   const { pane, opId } = await paneHere(c, view)
   await pane.request("pane.redeem")

@@ -6,13 +6,14 @@ import { join } from "node:path"
 import { paths } from "../paths"
 import { layoutsChecks } from "../setup/doctor"
 import { fileStore } from "../core/workspace-store"
+import { TMP } from "../../test/tmp"
 
 const homes: string[] = []
 afterEach(() => {
   for (const h of homes.splice(0)) rmSync(h, { recursive: true, force: true })
 })
 const home = () => {
-  const h = mkdtempSync("/tmp/chrn-lay-")
+  const h = mkdtempSync(join(TMP, "chrn-lay-"))
   homes.push(h)
   const p = paths({ CANDLE_HARNESS_HOME: h })
   mkdirSync(p.stateDir, { recursive: true })

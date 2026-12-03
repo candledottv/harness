@@ -83,6 +83,7 @@ import { isTestName, sharedWithWords } from "../shared/bot-name"
 import { Redactor } from "../shared/redact"
 import { terminalText } from "../shared/terminal-text"
 import { answers } from "../shared/socket-path"
+import { sidName, windowsAcl } from "../shared/win-acl"
 import { COMMIT, VERSION } from "../version"
 import { relativeEntries } from "../shared/exec-path"
 import { runningCoreVersion, staleCoreWords } from "./core-version"
@@ -451,6 +452,17 @@ function checkStateDir(p: Paths, add: (c: Check) => void): boolean {
   }
   if (info.isSymbolicLink()) return fail("is a symlink", `Replace it with a real folder: \`rm ${p.stateDir}\`, and the core makes it again.`)
   if (!info.isDirectory()) return fail("isn't a folder", `Move it aside, and the core makes the folder.`)
+  if (process.platform === "win32") {
+    const seen = windowsAcl.verdictOf(p.stateDir, true)
+    if (seen.foreignOwner) return fail(`belongs to another user (${sidName(seen.foreignOwner)})`, `Move it aside, and the core makes a new one.`)
+    if (seen.othersWrite) return fail(`is writable by others (its ACL lets ${sidName(seen.othersWrite)} write)`, `Move it aside, and the core makes a private one.`)
+    if (seen.othersAccess) {
+      add({ area: "state", state: "warn", text: `${p.stateDir} is readable by others (its ACL lets ${sidName(seen.othersAccess)} in); the core makes it private when it starts` })
+      return true
+    }
+    add({ area: "state", state: "ok", text: `${p.stateDir} is private (only you, SYSTEM and Administrators)` })
+    return true
+  }
   if (typeof process.getuid === "function" && info.uid !== process.getuid()) return fail("belongs to another user", `Move it aside, and the core makes a new one.`)
   const mode = info.mode & 0o777
   if (mode & 0o022) return fail(`is writable by others (mode ${mode.toString(8)})`, `Run \`chmod 700 ${p.stateDir}\`.`)
@@ -476,7 +488,8 @@ function checkKeyFile(p: Paths, agent: string, add: (c: Check) => void): string 
     add({ area: "key", state: "fail", text: `${file} isn't a plain file`, fix: `Remove it, then ${addKey.charAt(0).toLowerCase()}${addKey.slice(1)}` })
     return undefined
   }
-  if (typeof process.getuid === "function" && info.uid !== process.getuid()) {
+  const seen = process.platform === "win32" ? windowsAcl.verdictOf(file, false) : undefined
+  if (seen ? seen.foreignOwner !== undefined : typeof process.getuid === "function" && info.uid !== process.getuid()) {
     add({ area: "key", state: "fail", text: `${file} belongs to another user`, fix: `Remove it, then ${addKey.charAt(0).toLowerCase()}${addKey.slice(1)}` })
     return undefined
   }
@@ -487,7 +500,10 @@ function checkKeyFile(p: Paths, agent: string, add: (c: Check) => void): string 
     add({ area: "key", state: "fail", text: `${file} doesn't hold a Candle agent key`, fix: addKey })
     return undefined
   }
-  if (mode & 0o077) {
+  if (seen) {
+    if (seen.othersAccess) add({ area: "key", state: "fail", text: `${file} can be read by others (its ACL lets ${sidName(seen.othersAccess)} in)`, fix: `Remove it, then ${addKey.charAt(0).toLowerCase()}${addKey.slice(1)}` })
+    else add({ area: "key", state: "ok", text: `${agent}: key ${key.slice(0, 10)}${prefix}…, private (only you, SYSTEM and Administrators)` })
+  } else if (mode & 0o077) {
     add({ area: "key", state: "fail", text: `${file} can be read by others (mode ${mode.toString(8)})`, fix: `Run \`chmod 600 ${file}\`.` })
   } else {
     add({ area: "key", state: "ok", text: `${agent}: key ${key.slice(0, 10)}${prefix}…, private (0600)` })

@@ -14,6 +14,7 @@ import { DOCTOR_CLIENT } from "./client"
 import { startCore } from "./core-main"
 import { readViewToken } from "./tokens"
 import { botChecks } from "../setup/doctor"
+import { modeOf } from "../../test/mode"
 
 const DEFINITION = {
   chain: "solana",
@@ -148,7 +149,7 @@ test("a restart keeps every bot as it was, and the file 0600 beside config.toml"
   const main = await c.view()
   await main.request("bots.pause", { name: "swing-tickers" })
   const before = c.core.bots.view()
-  expect(statSync(c.p.botsFile).mode & 0o777).toBe(0o600)
+  expect(modeOf(c.p.botsFile)).toBe(0o600)
   const p = c.p
   cores.splice(0)
   await c.close()

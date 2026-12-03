@@ -10,6 +10,7 @@ import { type FakeHacc, startFakeHacc } from "../../test/fake-hacc"
 import { parseConfig } from "../config"
 import { PROTOCOL_VERSION } from "../shared/rpc"
 import { readViewToken } from "./tokens"
+import { modeOf } from "../../test/mode"
 
 const TRADER_KEY = prefixedKey("WsTradeK")
 const MOON = "MoonFake11111111111111111111111111111111111"
@@ -126,7 +127,7 @@ describe("decoupled Core WebSocket listener & end-to-end JSON-RPC client", () =>
     expect(c.core.wsPort).toBeGreaterThan(0)
     expect(c.core.wsUrl).toBe(`ws://127.0.0.1:${c.core.wsPort}`)
     expect(existsSync(c.p.wsDiscovery)).toBe(true)
-    expect(statSync(c.p.wsDiscovery).mode & 0o777).toBe(0o600)
+    expect(modeOf(c.p.wsDiscovery)).toBe(0o600)
 
     const initial = JSON.parse(readFileSync(c.p.wsDiscovery, "utf8")) as WsDiscovery
     expect(initial).toEqual({
@@ -261,7 +262,7 @@ describe("decoupled Core WebSocket listener & end-to-end JSON-RPC client", () =>
     expect(pastedRes.error).toBeUndefined()
     const pasted = pastedRes.result as Record<string, unknown>
     expect(pasted).toMatchObject({ ok: true, agent: "trader", stored: true })
-    expect(statSync(c.p.keyFile("trader")).mode & 0o777).toBe(0o600)
+    expect(modeOf(c.p.keyFile("trader"))).toBe(0o600)
     expect(parseConfig(readFileSync(c.p.configFile, "utf8"), c.p.configFile).config.agents.trader!.limits).toBeUndefined()
 
     const switched = await ws.request("agent.setActive", { agent: "trader" })

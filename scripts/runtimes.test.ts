@@ -4,7 +4,7 @@ import { createHash } from "node:crypto"
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { BUN_RUNTIMES, BUN_VERSION, PLATFORMS } from "./release-files"
+import { BUILD_PLATFORMS, BUN_RUNTIMES, BUN_VERSION } from "./release-files"
 import { checkedRuntime } from "./runtimes"
 
 const ROOT = join(import.meta.dir, "..")
@@ -20,19 +20,19 @@ const scratch = () => {
 }
 const sha = (bytes: string | Buffer) => createHash("sha256").update(bytes).digest("hex")
 
-/** An npm tarball shaped as Oven's: package/bin/bun holding `content`. */
-function tarball(content: string): Uint8Array {
+/** An npm tarball shaped as Oven's: package/bin/bun (bun.exe for Windows) holding `content`. */
+function tarball(content: string, file = "bun"): Uint8Array {
   const dir = scratch()
   mkdirSync(join(dir, "package", "bin"), { recursive: true })
-  writeFileSync(join(dir, "package", "bin", "bun"), content)
+  writeFileSync(join(dir, "package", "bin", file), content)
   spawnSync("tar", ["-czf", join(dir, "bun.tgz"), "-C", dir, "package"])
   return new Uint8Array(readFileSync(join(dir, "bun.tgz")))
 }
 
-const pins = (pin: string) => Object.fromEntries(PLATFORMS.map((p) => [p, pin])) as typeof BUN_RUNTIMES
+const pins = (pin: string) => Object.fromEntries(BUILD_PLATFORMS.map((p) => [p, pin])) as typeof BUN_RUNTIMES
 
 test("every release platform has Bun's runtime pinned by SHA-256", () => {
-  expect(Object.keys(BUN_RUNTIMES).sort()).toEqual([...PLATFORMS].sort())
+  expect(Object.keys(BUN_RUNTIMES).sort()).toEqual([...BUILD_PLATFORMS].sort())
   for (const pin of Object.values(BUN_RUNTIMES)) expect(pin).toMatch(/^[0-9a-f]{64}$/)
   expect(BUN_VERSION).toMatch(/^\d+\.\d+\.\d+$/)
 })
@@ -48,6 +48,11 @@ test("a runtime that matches its pin is fetched from Oven's npm package, kept, a
   expect(urls).toEqual([`https://registry.npmjs.org/@oven/bun-darwin-aarch64/-/bun-darwin-aarch64-${BUN_VERSION}.tgz`])
   expect(readFileSync(path, "utf8")).toBe("a runtime\n")
   expect(statSync(path).mode & 0o111).not.toBe(0)
+  // Windows's runtime is the package's bun.exe.
+  const windows = await checkedRuntime("windows-x64", { cacheDir, pins: pins(sha("a windows runtime\n")), download: async (url) => (urls.push(url), tarball("a windows runtime\n", "bun.exe")) })
+  expect(urls.at(-1)).toBe(`https://registry.npmjs.org/@oven/bun-windows-x64/-/bun-windows-x64-${BUN_VERSION}.tgz`)
+  expect(windows.endsWith(".exe")).toBe(true)
+  expect(readFileSync(windows, "utf8")).toBe("a windows runtime\n")
   // Kept, and checked again on the next build rather than fetched.
   expect(await checkedRuntime("darwin-arm64", { cacheDir, pins: pins(sha("a runtime\n")), download: async () => { throw new Error("fetched again") } })).toBe(path)
 })

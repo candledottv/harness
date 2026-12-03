@@ -11,6 +11,7 @@ import { rowFor } from "../core/cli-table"
 import { paths } from "../paths"
 import { candleEnv, capturedRefusal, captureOf, PANE_SOCKET_ENV, PANE_TICKET_ENV, refusalWords } from "./launcher"
 import { paneEnv } from "../view/pane-process"
+import { TMP } from "../../test/tmp"
 
 const MAIN = join(import.meta.dir, "../main.ts")
 const TEE = "TeeFake111111111111111111111111111111111111"
@@ -31,7 +32,7 @@ afterAll(() => {
 
 /** A CLI config folder holding the fake CLI's script, as CANDLE_CONFIG_DIR. */
 function cliDir(script: Record<string, unknown>): string {
-  const dir = mkdtempSync("/tmp/chrn-cli-")
+  const dir = mkdtempSync(join(TMP, "chrn-cli-"))
   dirs.push(dir)
   writeFileSync(join(dir, "fake-cli.json"), JSON.stringify(script))
   return dir

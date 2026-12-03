@@ -7,6 +7,8 @@ import { loadConfig } from "../config"
 import { paths, type Paths } from "../paths"
 import { recordProfile } from "./candle-profile"
 import { DEFAULT_LIMITS, keyAdd, PromptCancelled, readHiddenLine, recordAgentLimits, storeNewAgentKey, validateKeyPaste } from "./key-add"
+import { modeOf } from "../../test/mode"
+import { TMP } from "../../test/tmp"
 
 /** Made-up keys of the real shape (a kind, then 43 characters), built so no key-shaped text sits in the source. */
 const LIVE = ["cndl", "live", ""].join("_")
@@ -21,7 +23,7 @@ afterEach(() => {
 })
 
 function home(): { env: Record<string, string>; p: Paths } {
-  const dir = mkdtempSync("/tmp/chrn-ka-")
+  const dir = mkdtempSync(join(TMP, "chrn-ka-"))
   homes.push(dir)
   const env = { CANDLE_HARNESS_HOME: dir }
   return { env, p: paths(env) }
@@ -47,7 +49,7 @@ function io(stdin: string) {
   }
 }
 
-const mode = (file: string) => statSync(file).mode & 0o777
+const mode = modeOf
 
 test("a key given as an argument is refused, never repeated, and nothing is read or written", async () => {
   for (const args of [["--agent", "momentum", KEY], [KEY, "--agent", "momentum"], ["--agent", "momentum", "--key", KEY], ["--agent", "momentum", `--key=${KEY}`]]) {

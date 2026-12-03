@@ -14,6 +14,8 @@ import { KILL_WORDING, type KillDeps, type KillReport, KillSwitch, pausedInJourn
 import { readViewToken } from "./tokens"
 import { DaySpend } from "./limits"
 import { sequencedFailure } from "./reconcile"
+import { modeOf } from "../../test/mode"
+import { TMP } from "../../test/tmp"
 
 const MOON = "MoonFake11111111111111111111111111111111111"
 // The fake Candle's embedded wallets, Solana's and the EVM one.
@@ -53,6 +55,11 @@ async function core() {
 
 const replacedId = (c: TestCore, cardId: string) => c.core.journal.rows().find((r) => r.type === "card.withdrawn" && r.cardId === cardId)?.replacedBy
 
+const tradeCalls = (c: TestCore) => {
+  const file = join(candleConfigDir(c.p.stateDir, "momentum"), "fake-candle-calls.jsonl")
+  return existsSync(file) ? readFileSync(file, "utf8").split("\n").filter((l) => l.includes("candle_trade")).length : 0
+}
+
 const errorCode = (r: { error?: { data?: { code: string } } }) => r.error?.data?.code
 
 describe("kill", () => {
@@ -63,7 +70,7 @@ describe("kill", () => {
     script("momentum", { tools: { candle_trade: "hang" } })
     const sent = await propose({ mint: MOON, side: "buy", amount: "0.01" })
     void view.request("cards.approve", { cardId: sent.cardId, cardHash: sent.cardHash })
-    await until(() => c.core.operations.list().some((op) => op.state === "submitting"))
+    await until(() => c.core.operations.list().some((op) => op.state === "submitting") && tradeCalls(c) > 0)
     script("momentum", {})
 
     const buy = await propose({ mint: MOON, side: "buy", amount: "0.02" })
@@ -128,10 +135,7 @@ describe("kill", () => {
 
   test("a kill pressed while a buy's approval is being written: the buy is refused before it's sent, and the report lists it", async () => {
     const { c, view, propose } = await core()
-    const calls = () => {
-      const file = join(candleConfigDir(c.p.stateDir, "momentum"), "fake-candle-calls.jsonl")
-      return existsSync(file) ? readFileSync(file, "utf8").split("\n").filter((l) => l.includes("candle_trade")).length : 0
-    }
+    const calls = () => tradeCalls(c)
     const buy = await propose({ mint: MOON, side: "buy", amount: "0.01" })
     const before = calls()
     // The kill lands between the approval's checks and its fsynced card.approved row.
@@ -279,7 +283,7 @@ describe("kill", () => {
 
 describe("the state behind paused", () => {
   async function open(rows: { type: string }[], file: unknown, extra: Partial<KillDeps> = {}) {
-    const dir = `/tmp/chrn-kill-${crypto.randomUUID().slice(0, 8)}`
+    const dir = join(TMP, `chrn-kill-${crypto.randomUUID().slice(0, 8)}`)
     mkdirSync(dir, { recursive: true })
     const journal = await Journal.open({ path: join(dir, "journal.jsonl"), redactor: new Redactor(), account: "acct_fake", now: Date.now })
     for (const row of rows) await journal.append({ ...row })
@@ -359,7 +363,7 @@ describe("the state behind paused", () => {
     const { k, journal, dir, statePath } = await open([], undefined)
     await k.kill("v1")
     expect(JSON.parse(readFileSync(statePath, "utf8")).paused).toBe(true)
-    expect(require("node:fs").statSync(statePath).mode & 0o777).toBe(0o600)
+    expect(modeOf(statePath)).toBe(0o600)
     await k.resume("v1")
     expect(JSON.parse(readFileSync(statePath, "utf8")).paused).toBe(false)
     expect(existsSync(statePath)).toBe(true)

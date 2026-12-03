@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { pin, withPins } from "./pin-cli"
 import {
+  BUILD_PLATFORMS,
   BUN_VERSION,
   binaryName,
   debName,
@@ -18,6 +19,7 @@ import {
   releaseVersion,
   rpmName,
   tarballName,
+  type WindowsBinary,
   writeReleaseFiles,
 } from "./release-files"
 
@@ -27,11 +29,21 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
-function folder(version = "1.2.3"): string {
+const WITH_WINDOWS: WindowsBinary = { windows: true }
+const NO_WINDOWS: WindowsBinary = { windows: false }
+const RELEASE_FILES = join(ROOT, "scripts", "release-files.ts")
+
+function folder(version = "1.2.3", binaries = WITH_WINDOWS): string {
   const dir = mkdtempSync(join(tmpdir(), "chrn-release-"))
   dirs.push(dir)
-  for (const name of releaseAssets(version)) writeFileSync(join(dir, name), `${name}\n`)
+  for (const name of releaseAssets(version, binaries)) writeFileSync(join(dir, name), `${name}\n`)
   return dir
+}
+
+const sha256 = (path: string) => createHash("sha256").update(readFileSync(path)).digest("hex")
+const workflowStep = (job: string, name: string) => {
+  const workflow = Bun.YAML.parse(readFileSync(join(ROOT, ".github", "workflows", "release.yaml"), "utf8")) as { jobs: Record<string, { steps: { name?: string; run?: string }[] }> }
+  return workflow.jobs[job]?.steps.find((step) => step.name === name)?.run ?? ""
 }
 
 test("the Bun a contributor needs is the Bun the release is built with", () => {
@@ -47,17 +59,21 @@ test("a release tag is v and three numbers, and nothing else", () => {
 
 test("SHA256SUMS checks with sha256sum, and latest.json names the version, the tag, each binary, tarball, deb, rpm, and pacman pkg", () => {
   const dir = folder("1.2.3")
-  writeReleaseFiles(dir, "1.2.3")
+  writeReleaseFiles(dir, "1.2.3", WITH_WINDOWS)
   const check = spawnSync("sha256sum", ["-c", "SHA256SUMS"], { cwd: dir, encoding: "utf8" })
   expect(check.status).toBe(0)
-  expect(check.stdout.trim().split("\n")).toHaveLength(releaseAssets("1.2.3").length)
+  expect(check.stdout.trim().split("\n")).toHaveLength(releaseAssets("1.2.3", WITH_WINDOWS).length)
   const latest = JSON.parse(readFileSync(join(dir, "latest.json"), "utf8"))
   const sums = readFileSync(join(dir, "SHA256SUMS"), "utf8")
   expect(latest.version).toBe("1.2.3")
   expect(latest.tag).toBe("v1.2.3")
-  for (const platform of PLATFORMS) {
+  for (const platform of BUILD_PLATFORMS) {
     expect(latest.assets[platform].name).toBe(binaryName(platform))
     expect(sums).toContain(`${latest.assets[platform].sha256}  ${binaryName(platform)}\n`)
+  }
+  expect(latest.assets["windows-x64"].name).toBe("candle-harness-windows-x64.exe")
+  expect(Object.keys(latest.tarballs).sort()).toEqual([...PLATFORMS].sort())
+  for (const platform of PLATFORMS) {
     expect(latest.tarballs[platform].name).toBe(tarballName("1.2.3", platform))
     expect(sums).toContain(`${latest.tarballs[platform].sha256}  ${tarballName("1.2.3", platform)}\n`)
   }
@@ -75,36 +91,73 @@ test("SHA256SUMS checks with sha256sum, and latest.json names the version, the t
   }
 })
 
-test("release.yaml sign, verify, and publish steps stay consistent with releaseAssets", () => {
-  const workflow = Bun.YAML.parse(readFileSync(join(ROOT, ".github", "workflows", "release.yaml"), "utf8")) as {
-    jobs: Record<string, { steps: { name?: string; run?: string }[] }>
+test("a release made without Authenticode signing carries no Windows binary: not as a file, in SHA256SUMS or in latest.json", () => {
+  const unsigned = folder("1.2.3", NO_WINDOWS)
+  expect(spawnSync(process.execPath, [RELEASE_FILES, unsigned, "1.2.3"]).status).toBe(0)
+  const sums = readFileSync(join(unsigned, "SHA256SUMS"), "utf8")
+  expect(sums).not.toContain(".exe")
+  expect(sums.trim().split("\n")).toHaveLength(releaseAssets("1.2.3", NO_WINDOWS).length)
+  expect(Object.keys(JSON.parse(readFileSync(join(unsigned, "latest.json"), "utf8")).assets).sort()).toEqual([...PLATFORMS].sort())
+  // An .exe left in that folder is refused, never summed beside the rest.
+  const left = folder("1.2.3", WITH_WINDOWS)
+  const refused = spawnSync(process.execPath, [RELEASE_FILES, left, "1.2.3"], { encoding: "utf8" })
+  expect(refused.status).not.toBe(0)
+  expect(refused.stderr).toContain("must hold exactly")
+  expect(existsSync(join(left, "SHA256SUMS"))).toBe(false)
+  const signed = folder("1.2.3", WITH_WINDOWS)
+  expect(spawnSync(process.execPath, [RELEASE_FILES, signed, "1.2.3", "--windows"]).status).toBe(0)
+  expect(JSON.parse(readFileSync(join(signed, "latest.json"), "utf8")).assets["windows-x64"]).toEqual({
+    name: "candle-harness-windows-x64.exe",
+    sha256: sha256(join(signed, "candle-harness-windows-x64.exe")),
+    size: "candle-harness-windows-x64.exe\n".length,
+  })
+})
+
+test("the sign job takes a Windows binary only as Authenticode signed it, then signs and checks every file in the folder", () => {
+  const release = (binaries: WindowsBinary) => {
+    const root = mkdtempSync(join(tmpdir(), "chrn-sign-"))
+    dirs.push(root)
+    mkdirSync(join(root, "source"))
+    writeFileSync(join(root, "source", "install.sh"), "install.sh\n")
+    const dir = join(root, "release")
+    mkdirSync(dir)
+    for (const name of releaseAssets("1.2.3", binaries)) writeFileSync(join(dir, name), `${name}\n`)
+    writeReleaseFiles(dir, "1.2.3", binaries)
+    return dir
   }
-  const version = "1.2.3"
-  const cOrder = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
-  const expectedAll = [...releaseAssets(version), "SHA256SUMS", "latest.json"].sort(cOrder)
+  const check = workflowStep("sign", "Check the folder is the build's, whole")
+  const checks = (dir: string, windows: boolean, signedSha256: string) =>
+    spawnSync("bash", ["-e", "-o", "pipefail", "-c", check], { cwd: dir, env: { PATH: process.env.PATH ?? "", VERSION: "1.2.3", WINDOWS: String(windows), SIGNED_SHA256: signedSha256 } }).status
+  const unsigned = release(NO_WINDOWS)
+  const signed = release(WITH_WINDOWS)
+  const exe = sha256(join(signed, "candle-harness-windows-x64.exe"))
+  expect(checks(unsigned, false, "")).toBe(0)
+  expect(checks(signed, true, exe)).toBe(0)
+  // A Windows binary in a release Authenticode signed none, bytes it didn't sign, or a signed one gone missing.
+  expect(checks(signed, false, "")).not.toBe(0)
+  expect(checks(signed, true, "0".repeat(64))).not.toBe(0)
+  expect(checks(unsigned, true, exe)).not.toBe(0)
 
-  const signSteps = workflow.jobs.sign?.steps ?? []
-  const checkStep = signSteps.find((s) => s.name === "Check the folder is the build's, whole")?.run ?? ""
-  const expectedMatch = /expected="([^"]+)"/.exec(checkStep)
-  expect(expectedMatch?.[1]).toBeDefined()
-  const workflowExpected = expectedMatch![1]!.replaceAll("${VERSION}", version).split(" ")
-  expect(workflowExpected).toEqual(expectedAll)
+  const bin = mkdtempSync(join(tmpdir(), "chrn-cosign-"))
+  dirs.push(bin)
+  const log = join(bin, "cosign.log")
+  writeFileSync(join(bin, "cosign"), `#!/usr/bin/env bash\necho "$1 \${@: -1}" >> "${log}"\n`)
+  chmodSync(join(bin, "cosign"), 0o755)
+  for (const dir of [unsigned, signed]) {
+    const files = readdirSync(dir).sort()
+    for (const [step, verb] of [["Sign every file (keyless)", "sign-blob"], ["Verify with cosign", "verify-blob"]] as const) {
+      writeFileSync(log, "")
+      const env = { PATH: `${bin}:${process.env.PATH ?? ""}`, VERSION: "1.2.3", GITHUB_REPOSITORY: "candledottv/harness", GITHUB_REF: "refs/tags/v1.2.3", ISSUER: "https://token.actions.githubusercontent.com" }
+      expect(spawnSync("bash", ["-e", "-o", "pipefail", "-c", workflowStep("sign", step)], { cwd: dir, env }).status).toBe(0)
+      const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => line.split(" "))
+      expect(calls.every(([called]) => called === verb)).toBe(true)
+      expect(calls.map(([, file]) => file).sort()).toEqual(files)
+    }
+  }
+})
 
-  const signStep = signSteps.find((s) => s.name === "Sign every file (keyless)")?.run ?? ""
-  const signMatch = /for f in ([^;]+); do/.exec(signStep)
-  expect(signMatch?.[1]).toBeDefined()
-  expect(signMatch![1]!.replaceAll("${VERSION}", version).split(" ").sort(cOrder)).toEqual(expectedAll)
-
-  const cosignStep = signSteps.find((s) => s.name === "Verify with cosign")?.run ?? ""
-  const cosignMatch = /files="([^"]+)"/.exec(cosignStep)
-  expect(cosignMatch?.[1]).toBeDefined()
-  expect(cosignMatch![1]!.replaceAll("${VERSION}", version).split(" ").sort(cOrder)).toEqual(expectedAll)
-
-  const verifyStep = (workflow.jobs.verify?.steps ?? []).find((s) => s.name === "Verify with Candle's candle verify")?.run ?? ""
-  const verifyMatch = /files="([^"]+)"/.exec(verifyStep)
-  expect(verifyMatch?.[1]).toBeDefined()
-  expect(verifyMatch![1]!.replaceAll("${VERSION}", version).split(" ").sort(cOrder)).toEqual(expectedAll)
-
+test("the publish job puts the packages in their repositories before the AUR", () => {
+  const workflow = Bun.YAML.parse(readFileSync(join(ROOT, ".github", "workflows", "release.yaml"), "utf8")) as { jobs: Record<string, { steps: { name?: string }[] }> }
   const publishSteps = workflow.jobs.publish?.steps ?? []
   const repoIdx = publishSteps.findIndex((s) => s.name === "Publish static APT, RPM, and Arch pacman repositories")
   const aurIdx = publishSteps.findIndex((s) => s.name === "Publish AUR candle-harness-bin")
@@ -115,14 +168,29 @@ test("release.yaml sign, verify, and publish steps stay consistent with releaseA
 test("a folder holding anything but the release's assets is refused, since every file in it is published", () => {
   const stray = folder()
   writeFileSync(join(stray, "notes.txt"), "")
-  expect(() => writeReleaseFiles(stray, "1.2.3")).toThrow("must hold exactly")
+  expect(() => writeReleaseFiles(stray, "1.2.3", WITH_WINDOWS)).toThrow("must hold exactly")
   const missing = folder()
   rmSync(join(missing, "install.sh"))
-  expect(() => writeReleaseFiles(missing, "1.2.3")).toThrow("must hold exactly")
+  expect(() => writeReleaseFiles(missing, "1.2.3", WITH_WINDOWS)).toThrow("must hold exactly")
   const empty = mkdtempSync(join(tmpdir(), "chrn-release-"))
   dirs.push(empty)
   mkdirSync(join(empty, "sub"))
-  expect(() => writeReleaseFiles(empty, "1.2.3")).toThrow()
+  expect(() => writeReleaseFiles(empty, "1.2.3", WITH_WINDOWS)).toThrow()
+})
+
+test("the release workflow checks, signs and verifies exactly the folder's files: none ships unsigned", () => {
+  const workflow = readFileSync(join(ROOT, ".github", "workflows", "release.yaml"), "utf8")
+  const folder = [...releaseAssets("1.2.3", NO_WINDOWS), "SHA256SUMS", "latest.json"].map((name) => name.replace("1.2.3", "${VERSION}")).sort()
+  const lists = workflow.split("\n").flatMap((line) => {
+    const list = /^\s*(?:expected="|files=")([A-Za-z][^"$]*(?:\$\{VERSION\}[^"$]*)*)"$/.exec(line)?.[1]
+    return list ? [list.split(" ").sort()] : []
+  })
+  // The sign job's check of the folder, its signing loop, its cosign check, and the candle verify job's.
+  expect(lists).toHaveLength(4)
+  for (const list of lists) expect(list).toEqual(folder)
+  // The .exe joins each only when it's there, and the folder check holds it there exactly when Authenticode signed it.
+  expect(workflow.split('if [ -e candle-harness-windows-x64.exe ]; then files="${files} candle-harness-windows-x64.exe"; fi').length - 1).toBe(3)
+  expect(workflowStep("verify", "Verify with Candle's candle verify")).toContain('if [ -e candle-harness-windows-x64.exe ]; then files="${files} candle-harness-windows-x64.exe"; fi')
 })
 
 test("pin-cli rewrites install.sh's pins from Candle's latest.json, and the shipped pins are exactly that", () => {

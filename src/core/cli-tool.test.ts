@@ -5,6 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { join } from "node:path"
 import { AGENT_KEY, cleanupHomes, fakeCandle, prefixedKey, startTestCore, type TestCore, until } from "../../test/core-fixture"
 import { describeTool, resolveCall } from "./cli-tool"
+import { TMP } from "../../test/tmp"
 
 const ctx = { defaultAgent: "momentum", agents: new Set(["momentum", "swing"]) }
 const resolve = (command: string, subcommand: string | undefined, args: string[] = [], agent?: string) =>
@@ -175,7 +176,7 @@ afterEach(async () => {
 afterAll(cleanupHomes)
 
 async function setup(home: Parameters<typeof startTestCore>[1] = {}) {
-  const runsDir = mkdtempSync("/tmp/chrn-runs-")
+  const runsDir = mkdtempSync(join(TMP, "chrn-runs-"))
   dirs.push(runsDir)
   const c = await startTestCore({ env: { ...process.env, CANDLE_CONFIG_DIR: runsDir } }, home)
   cores.push(c)

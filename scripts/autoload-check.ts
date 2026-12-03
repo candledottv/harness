@@ -8,7 +8,7 @@ import { join, resolve } from "node:path"
 
 /** This machine as a release platform name, such as `linux-arm64`. */
 export function hostPlatform(): string {
-  return `${process.platform}-${process.arch}`
+  return `${process.platform === "win32" ? "windows" : process.platform}-${process.arch}`
 }
 
 /** What a binary did when started in a folder holding a preload and a `.env`. */

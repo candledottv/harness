@@ -164,6 +164,8 @@ class ChildTransport implements Transport {
   async close(): Promise<void> {
     this.child?.killGroup()
     this.finish()
+    // Gone before close resolves: on Windows a program that runs can't be replaced or removed, `candle update` included.
+    if (this.child) await Promise.race([this.child.proc.exited, new Promise((resolve) => setTimeout(resolve, 2000).unref())])
   }
 
   private finish(): void {

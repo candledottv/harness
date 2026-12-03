@@ -168,6 +168,7 @@ export const SPAWNS: Record<string, readonly string[]> = {
     "id -un: the login name, when the environment's USER is missing or unknown",
     "the login shell's lookup (dscl or getent), fixed arguments, when SHELL is missing",
   ],
+  "src/shared/process-group.ts": ["taskkill /PID <pid> /T /F from System32 (Windows): a child the core started and everything it started, ended where Unix signals its process group"],
   "src/shared/child.ts": [
     "candle mcp, one per agent key: the CLI path from config, CANDLE_API_KEY and an allowlisted environment",
     "the candle CLI for one command: argv from the command table, CANDLE_API_KEY where it runs as an agent, an allowlisted environment, its own process group",
@@ -192,7 +193,7 @@ export const SPAWNS: Record<string, readonly string[]> = {
   "src/engine/opencode.ts": ["opencode models and opencode auth list, isolated", "opencode serve on 127.0.0.1 for one turn, behind a random password"],
   "src/engine/pi.ts": ["pi --list-models and pi auth check, in a private agent folder"],
   "src/core/core-main.ts": ["osascript (macOS) or notify-send (Linux), a notification with no view open, where the machine can show one: fixed script, the cleaned title and line as arguments, no shell"],
-  "src/core/oauth.ts": ["open (macOS) or xdg-open (Linux) on Candle's OAuth verification URL in the default browser: no shell"],
+  "src/core/oauth.ts": ["open (macOS), xdg-open (Linux) or rundll32 url.dll,FileProtocolHandler (Windows) on Candle's OAuth verification URL in the default browser: no shell"],
   "src/core/supervisor.ts": [
     "ps: every process's group, memory and CPU time, once a minute while a code bot runs",
     "ps -o lstart= -o args= -p <pid>: whether a pid an earlier core recorded is still the code bot it started, before it's ended",
@@ -211,7 +212,10 @@ export const SPAWNS: Record<string, readonly string[]> = {
   "src/core/keep-awake.ts": ["caffeinate -i -w <the core's pid>, macOS, while keep-awake is on and a trigger is on; fixed arguments"],
   "src/setup/build.ts": ["candle-harness build test: the bot's own command (bun run bot.ts, or what follows --) in its folder, in the harness's terminal, with the dry test's token and never the Build pane's"],
   "src/setup/service.ts": ["launchctl, systemctl --user or loginctl, for service install, uninstall and status: fixed arguments, the unit's own path"],
-  "src/setup/stop.ts": ["ps -o args= -p <the lock's pid>: whether it's a Candle Harness core, before it's signalled"],
+  "src/setup/stop.ts": [
+    "ps -o args= -p <the lock's pid>: whether it's a Candle Harness core, before it's signalled",
+    "powershell -NoProfile -NonInteractive -Command (Get-CimInstance Win32_Process -Filter 'ProcessId=<the lock's pid>').CommandLine (Windows), the same question; the pid is a number the lock file held",
+  ],
   "src/view/attach.ts": ["candle-harness core --exit-when-idle: the view starts its core"],
   "src/view/pane-process.ts": ["candle-harness cli-pane: the prompt pane's launcher, in an embedded terminal"],
   "src/view/build-process.ts": ["the person's own coding harness (an engine's binary as config names it, or their own command split into words, no shell) in the Build pane's embedded terminal, in the bots folder, with their environment less Candle's variables and Bun's own (BUN_*), and the pane's build token"],

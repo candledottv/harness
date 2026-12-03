@@ -1,11 +1,11 @@
 // The socket rules: only a socket nobody answers on is ever removed.
 import { afterEach, expect, test } from "bun:test"
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { createServer, type Server } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { CoreAlreadyRunningError } from "./lock"
-import { answers, clearStaleSocket, SocketPathOccupied } from "./socket-path"
+import { answers, clearStaleSocket, SocketPathOccupied, socketFileAt } from "./socket-path"
 
 const cleanups: (() => void | Promise<void>)[] = []
 afterEach(async () => {
@@ -35,10 +35,10 @@ test("a socket nobody answers on is removed", async () => {
   await child.stdout.getReader().read()
   child.kill("SIGKILL")
   await child.exited
-  expect(lstatSync(path).isSocket()).toBe(true)
+  expect(socketFileAt(path)).toBe(true)
   expect(await answers(path)).toBe(false)
   await clearStaleSocket(path)
-  expect(existsSync(path)).toBe(false)
+  expect(socketFileAt(path)).toBe(false)
 })
 
 test("a socket that answers is a running core, and is left alone", async () => {
@@ -47,7 +47,7 @@ test("a socket that answers is a running core, and is left alone", async () => {
   cleanups.push(() => new Promise<void>((resolve) => server.close(() => resolve())))
   expect(await answers(path)).toBe(true)
   await expect(clearStaleSocket(path)).rejects.toBeInstanceOf(CoreAlreadyRunningError)
-  expect(lstatSync(path).isSocket()).toBe(true)
+  expect(socketFileAt(path)).toBe(true)
 })
 
 test("a plain file at the socket path is left alone", async () => {

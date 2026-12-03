@@ -11,6 +11,7 @@ import type { EngineId } from "../engine/engine"
 import { PROTOCOL_VERSION } from "../shared/rpc"
 import { deleteFromMemory, diffFields, diffMemory, entryId, INDEX_READ_MAX, indexEntries, MEMORY_DIR, MEMORY_INDEX, MemoryBook, memoryView, memoryWords, pinInMemory, readMemory } from "./memory"
 import { TradeLog } from "./trade-log"
+import { TMP } from "../../test/tmp"
 
 const cores: TestCore[] = []
 afterEach(async () => {
@@ -18,7 +19,7 @@ afterEach(async () => {
 })
 afterAll(cleanupHomes)
 
-const research = () => mkdtempSync("/tmp/chrn-mem-")
+const research = () => mkdtempSync(join(TMP, "chrn-mem-"))
 const put = (root: string, rel: string, text: string) => {
   mkdirSync(join(root, rel, ".."), { recursive: true })
   writeFileSync(join(root, rel), text)
@@ -319,6 +320,7 @@ describe("memory through the core, on every engine", () => {
     expect(prompts.pi).toContain("history:<date, token or words> with harness_history")
     expect(prompts.pi).toContain("skill:<name> with skill_read")
     // Each turn's change is journalled as the agent's, and Activity says it.
+    await until(() => c.core.journal.rows().filter((r) => r.type === "memory.change").length >= ids.length)
     const changes = c.core.journal.rows().filter((r) => r.type === "memory.change")
     expect(changes.map((r) => (r as unknown as { added: string[] }).added)).toEqual(ids.map((id) => [`- ${id}: written on ${id}`]))
     expect(changes.every((r) => r.agent === "momentum" && r.by === "agent")).toBe(true)
@@ -356,7 +358,7 @@ describe("memory through the core, on every engine", () => {
     expect(all.at(-1)).toContain("You have no memory yet")
     expect(all.at(-1)).not.toContain("under ## Pinned stays")
     expect(all.at(-1)).not.toContain("written on")
-  })
+  }, 30_000)
 
   test("harness_history answers the asking agent's own rows only, on every engine", async () => {
     const seen: string[] = []

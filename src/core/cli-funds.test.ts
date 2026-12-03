@@ -9,6 +9,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { cleanupHomes, startTestCore, type TestCore, until } from "../../test/core-fixture"
+import { PANES } from "../../test/panes"
 import { connectTestClient, type TestClient } from "../../test/core-test-client"
 import { scripted } from "../../test/scripted-engine"
 import { PANE_SOCKET_ENV, PANE_TICKET_ENV } from "../pane/launcher"
@@ -20,6 +21,7 @@ import { describeTool, resolveCall } from "./cli-tool"
 import { inGroupsOfFour } from "./destinations"
 import { paneRowNow } from "./owner-rows"
 import { type PaneResult, paneOutcome, paneSteps, planPane } from "./pane-plan"
+import { modeOf } from "../../test/mode"
 
 const MAIN = join(import.meta.dir, "../main.ts")
 const PASS = "correct horse battery staple"
@@ -267,7 +269,7 @@ describe("the outcome words", () => {
   })
 })
 
-describe("in the pane", () => {
+describe.skipIf(!PANES)("in the pane", () => {
   test("vault list: only addresses and labels come back, kept 0600, and its vault keys become known destinations", async () => {
     const s = await setup({ ownerWallets: { embedded: OWNER_WALLETS.embedded, linked: { success: true, page: [] } } })
     // Before: cold isn't known, so a typed transfer to it is refused.
@@ -283,7 +285,7 @@ describe("in the pane", () => {
     expect(told(s.t, r.card.opId).words).toBe("finished in the pane: the Candle Harness now knows 1 vault key and 1 TEE wallet as places funds may go.")
     const saved = JSON.parse(readFileSync(s.t.p.destinations, "utf8"))
     expect(saved).toEqual({ vaultList: [{ address: VAULT, label: "cold", kind: "vault-key" }, { address: TEE, label: "tee-one", kind: "tee" }] })
-    expect(statSync(s.t.p.destinations).mode & 0o777).toBe(0o600)
+    expect(modeOf(s.t.p.destinations)).toBe(0o600)
     // Nothing else of the list went anywhere: not its ids, derivations or exposure.
     const journal = readFileSync(s.t.p.journal, "utf8")
     for (const word of ["fake-vaultEntryId-1", "m/44'/501'", "cold in this vault's record"]) {

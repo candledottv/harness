@@ -6,6 +6,7 @@ import { afterAll, afterEach, describe, expect, test } from "bun:test"
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { cleanupHomes, startTestCore, type TestCore, until } from "../../test/core-fixture"
+import { PANES } from "../../test/panes"
 import type { TestClient } from "../../test/core-test-client"
 import { PANE_SOCKET_ENV, PANE_TICKET_ENV } from "../pane/launcher"
 import type { Card } from "./cards"
@@ -14,6 +15,7 @@ import { CLI_ROWS, sourceFor, unlocksFor } from "./cli-table"
 import { describeTool, resolveCall } from "./cli-tool"
 import { paneRowNow } from "./owner-rows"
 import { type PaneResult, paneOutcome, paneSteps, planPane } from "./pane-plan"
+import { TMP } from "../../test/tmp"
 
 const MAIN = join(import.meta.dir, "../main.ts")
 const PASS = "correct horse battery staple"
@@ -229,7 +231,7 @@ describe("the kill switch", () => {
 // ---- Through a running core, and the launcher in a real PTY as the view starts it. ----
 
 function cliDir(script: Record<string, unknown>): string {
-  const dir = mkdtempSync("/tmp/chrn-cer-")
+  const dir = mkdtempSync(join(TMP, "chrn-cer-"))
   dirs.push(dir)
   writeFileSync(join(dir, "fake-cli.json"), JSON.stringify(script))
   return dir
@@ -276,7 +278,7 @@ async function typed(view: TestClient, argv: string[]): Promise<{ ticket: string
 }
 const told = (t: TestCore, opId: string) => (t.core.operations.get(opId)!.result as { pane: PaneResult }).pane
 
-describe("in the pane", () => {
+describe.skipIf(!PANES)("in the pane", () => {
   test("the canary: vault phrase show's words are on the pane and nowhere else; a failed read-back is \"didn't finish\"", async () => {
     const s = await setup({ phrase: PHRASE })
     await s.view.request("subscribe", { topics: ["status", "cards", "operations", "activity", "agent"] })
