@@ -15,6 +15,7 @@ import { type BotEntry, BotsFileStore, parseBotsFile, serializeBotsFile } from "
 import { Journal } from "./journal"
 import { queryJournal } from "./journal-query"
 import type { HaccPlan } from "./plan-state"
+import { modeOf } from "../../test/mode"
 
 const TEE = "TeeFake1111111111111111111111111111111111111"
 const HOOD_TEE = "0x00000000000000000000000000000000000000a1"
@@ -130,7 +131,7 @@ describe("bots.toml", () => {
   test("written whole and 0600, and never over a file with a problem", async () => {
     const w = await world()
     await saved(w)
-    expect(statSync(w.file).mode & 0o777).toBe(0o600)
+    expect(modeOf(w.file)).toBe(0o600)
     const before = readFileSync(w.file, "utf8")
     writeFileSync(w.file, `${before}\n[oops`)
     expect(w.deps.file.write({})).toMatchObject({ ok: false })
@@ -382,7 +383,7 @@ test("bots.toml changed in the same instant as its last read, keeping its size, 
   const path = join(dir, "bots.toml")
   const store = new BotsFileStore(path)
   const one = (perTradeUsd: number) =>
-    `[bots."quick"]\nkind = "code"\nagent = "a"\nwallet = "embedded"\nstate = "on"\nfolder = "${dir}"\ncommand = ["bun", "run", "bot.ts"]\nperTradeUsd = ${perTradeUsd}\nperDayUsd = 10\nmaxOpen = 1\n`
+    `[bots."quick"]\nkind = "code"\nagent = "a"\nwallet = "embedded"\nstate = "on"\nfolder = ${JSON.stringify(dir)}\ncommand = ["bun", "run", "bot.ts"]\nperTradeUsd = ${perTradeUsd}\nperDayUsd = 10\nmaxOpen = 1\n`
   writeFileSync(path, one(2))
   const at = new Date()
   utimesSync(path, at, at)

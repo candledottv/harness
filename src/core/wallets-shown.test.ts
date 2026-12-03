@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync, statSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { isActive, parseShown, readSavedShown, saveShown, shownWallets, unknownNames } from "./wallets-shown"
+import { modeOf } from "../../test/mode"
 
 const dir = mkdtempSync(join(tmpdir(), "chrn-shown-"))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
@@ -52,7 +53,7 @@ test("kept privately, and read back; a missing or broken file is nothing", async
   expect(readSavedShown(path)).toBeUndefined()
   await saveShown(path, ["tee-one"], Date.parse("2026-10-27T21:00:00Z"))
   expect(readSavedShown(path)).toEqual(["tee-one"])
-  expect(statSync(path).mode & 0o777).toBe(0o600)
+  expect(modeOf(path)).toBe(0o600)
   await Bun.write(path, "{")
   expect(readSavedShown(path)).toBeUndefined()
 })

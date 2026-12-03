@@ -2,7 +2,8 @@ name: Release
 
 # Builds, signs and publishes a Candle Harness release. On a v<major>.<minor>.<patch> tag
 # pushed to candledottv/harness: the tests, a check that Candle's API routes the device sign-in's paths, the
-# four binaries built with the tag's version, a smoke test, SHA256SUMS and latest.json
+# four binaries install.sh installs and the desktop app's Windows .exe, built with the tag's version, a smoke
+# test of each runner's own (the .exe on Windows), SHA256SUMS and latest.json
 # (scripts/build.ts --release), every file signed keyless with Sigstore as this workflow on this tag, each
 # signature checked again by cosign and by Candle's own `candle verify` (what
 # install.sh runs), install.sh run against the signed folder, then the tag's GitHub release: made as a
@@ -27,9 +28,10 @@ name: Release
 # points at one with files missing. A second run on a tag that's already published fails; it replaces
 # nothing.
 #
-# Four jobs before the publish, so the release identity never sits beside the project's own code:
+# Five jobs before the publish, so the release identity never sits beside the project's own code:
 #   build   runs the install, the typecheck, the tests and the build with read access only, and hands
 #           over the folder unsigned;
+#   windows starts the cross-built .exe on Windows as the desktop app does, before sign, with read access only;
 #   sign    alone holds id-token: write. It runs no project code and installs no dependencies: it checks
 #           the folder against its SHA256SUMS and install.sh against the tagged commit's, signs with
 #           cosign, and verifies with cosign. Nothing downloaded is run there;
@@ -142,9 +144,49 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  windows:
+    name: Start the Windows binary
+    # The .exe is cross-built on Linux, and nothing above can run it: it's started here on Windows the way
+    # the desktop app starts its sidecar, before anything signs it. Read access only: what it runs can mint nothing.
+    needs: [build]
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: unsigned
+          path: release
+      - name: Version, a core on a loopback WebSocket, and a clean stop
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $bin = Join-Path $PWD 'release\candle-harness-windows-x64.exe'
+          $said = & $bin --version
+          if ($said -notmatch "^candle-harness $([regex]::Escape($env:VERSION)) \(") { throw "the Windows binary says '$said', not version $env:VERSION" }
+          $env:CANDLE_HARNESS_HOME = Join-Path $env:RUNNER_TEMP 'harness-home'
+          $errors = Join-Path $env:RUNNER_TEMP 'core.err'
+          $core = Start-Process -FilePath $bin -ArgumentList 'core','--ws-port','0' -PassThru -NoNewWindow -RedirectStandardError $errors
+          $wsJson = Join-Path $env:CANDLE_HARNESS_HOME 'state\ws.json'
+          $deadline = (Get-Date).AddSeconds(30)
+          while (-not (Test-Path $wsJson)) {
+            if ($core.HasExited -or (Get-Date) -gt $deadline) { Get-Content $errors; throw 'the core published no state\ws.json' }
+            Start-Sleep -Milliseconds 200
+          }
+          $port = (Get-Content $wsJson -Raw | ConvertFrom-Json).port
+          $tcp = New-Object Net.Sockets.TcpClient
+          $tcp.Connect('127.0.0.1', $port)
+          $tcp.Close()
+          & $bin stop
+          if ($LASTEXITCODE -ne 0) { Get-Content $errors; throw "candle-harness stop exited $LASTEXITCODE" }
+          if (-not $core.WaitForExit(20000)) { Get-Content $errors; throw 'the core was asked to stop and is still running' }
+          if (Test-Path $wsJson) { throw 'the stopped core left state\ws.json behind' }
+
   sign:
     name: Sign and verify
-    needs: [build]
+    needs: [build, windows]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -166,7 +208,7 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
         run: |
           set -euo pipefail
-          expected="SHA256SUMS candle-harness-${VERSION}-1.aarch64.rpm candle-harness-${VERSION}-1.x86_64.rpm candle-harness-${VERSION}-darwin-arm64.tar.gz candle-harness-${VERSION}-darwin-x64.tar.gz candle-harness-${VERSION}-linux-arm64.tar.gz candle-harness-${VERSION}-linux-x64.tar.gz candle-harness-darwin-arm64 candle-harness-darwin-x64 candle-harness-linux-arm64 candle-harness-linux-x64 candle-harness_${VERSION}_amd64.deb candle-harness_${VERSION}_arm64.deb install.sh latest.json"
+          expected="SHA256SUMS candle-harness-${VERSION}-1.aarch64.rpm candle-harness-${VERSION}-1.x86_64.rpm candle-harness-${VERSION}-darwin-arm64.tar.gz candle-harness-${VERSION}-darwin-x64.tar.gz candle-harness-${VERSION}-linux-arm64.tar.gz candle-harness-${VERSION}-linux-x64.tar.gz candle-harness-darwin-arm64 candle-harness-darwin-x64 candle-harness-linux-arm64 candle-harness-linux-x64 candle-harness-windows-x64.exe candle-harness_${VERSION}_amd64.deb candle-harness_${VERSION}_arm64.deb install.sh latest.json"
           [ "$(ls -A | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')" = "${expected}" ] || { echo "the folder holds $(ls -A), not ${expected}"; exit 1; }
           # The artifact hop must not change a byte, and install.sh must be the tagged commit's.
           sha256sum -c SHA256SUMS
@@ -180,7 +222,7 @@ jobs:
         env:
           VERSION: ${{ needs.build.outputs.version }}
         run: |
-          for f in candle-harness-darwin-arm64 candle-harness-darwin-x64 candle-harness-linux-arm64 candle-harness-linux-x64 candle-harness-${VERSION}-darwin-arm64.tar.gz candle-harness-${VERSION}-darwin-x64.tar.gz candle-harness-${VERSION}-linux-arm64.tar.gz candle-harness-${VERSION}-linux-x64.tar.gz candle-harness_${VERSION}_amd64.deb candle-harness_${VERSION}_arm64.deb candle-harness-${VERSION}-1.x86_64.rpm candle-harness-${VERSION}-1.aarch64.rpm install.sh SHA256SUMS latest.json; do
+          for f in candle-harness-darwin-arm64 candle-harness-darwin-x64 candle-harness-linux-arm64 candle-harness-linux-x64 candle-harness-windows-x64.exe candle-harness-${VERSION}-darwin-arm64.tar.gz candle-harness-${VERSION}-darwin-x64.tar.gz candle-harness-${VERSION}-linux-arm64.tar.gz candle-harness-${VERSION}-linux-x64.tar.gz candle-harness_${VERSION}_amd64.deb candle-harness_${VERSION}_arm64.deb candle-harness-${VERSION}-1.x86_64.rpm candle-harness-${VERSION}-1.aarch64.rpm install.sh SHA256SUMS latest.json; do
             cosign sign-blob --yes --new-bundle-format --bundle "${f}.sigstore.json" "${f}"
           done
       - name: Verify with cosign
@@ -191,7 +233,7 @@ jobs:
           # The exact identity this run signed as: a tag build's ends @refs/tags/v<version>, a rehearsal's
           # @refs/heads/<branch>.
           identity="https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yaml@${GITHUB_REF}"
-          files="candle-harness-darwin-arm64 candle-harness-darwin-x64 candle-harness-linux-arm64 candle-harness-linux-x64 candle-harness-${VERSION}-darwin-arm64.tar.gz candle-harness-${VERSION}-darwin-x64.tar.gz candle-harness-${VERSION}-linux-arm64.tar.gz candle-harness-${VERSION}-linux-x64.tar.gz candle-harness_${VERSION}_amd64.deb candle-harness_${VERSION}_arm64.deb candle-harness-${VERSION}-1.x86_64.rpm candle-harness-${VERSION}-1.aarch64.rpm install.sh SHA256SUMS latest.json"
+          files="candle-harness-darwin-arm64 candle-harness-darwin-x64 candle-harness-linux-arm64 candle-harness-linux-x64 candle-harness-windows-x64.exe candle-harness-${VERSION}-darwin-arm64.tar.gz candle-harness-${VERSION}-darwin-x64.tar.gz candle-harness-${VERSION}-linux-arm64.tar.gz candle-harness-${VERSION}-linux-x64.tar.gz candle-harness_${VERSION}_amd64.deb candle-harness_${VERSION}_arm64.deb candle-harness-${VERSION}-1.x86_64.rpm candle-harness-${VERSION}-1.aarch64.rpm install.sh SHA256SUMS latest.json"
           for f in $files; do
             cosign verify-blob --new-bundle-format --bundle "${f}.sigstore.json" --certificate-identity "${identity}" --certificate-oidc-issuer "${ISSUER}" "${f}"
           done
@@ -237,7 +279,7 @@ jobs:
         run: |
           set -euo pipefail
           identity="https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yaml@${GITHUB_REF}"
-          files="candle-harness-darwin-arm64 candle-harness-darwin-x64 candle-harness-linux-arm64 candle-harness-linux-x64 candle-harness-${VERSION}-darwin-arm64.tar.gz candle-harness-${VERSION}-darwin-x64.tar.gz candle-harness-${VERSION}-linux-arm64.tar.gz candle-harness-${VERSION}-linux-x64.tar.gz candle-harness_${VERSION}_amd64.deb candle-harness_${VERSION}_arm64.deb candle-harness-${VERSION}-1.x86_64.rpm candle-harness-${VERSION}-1.aarch64.rpm install.sh SHA256SUMS latest.json"
+          files="candle-harness-darwin-arm64 candle-harness-darwin-x64 candle-harness-linux-arm64 candle-harness-linux-x64 candle-harness-windows-x64.exe candle-harness-${VERSION}-darwin-arm64.tar.gz candle-harness-${VERSION}-darwin-x64.tar.gz candle-harness-${VERSION}-linux-arm64.tar.gz candle-harness-${VERSION}-linux-x64.tar.gz candle-harness_${VERSION}_amd64.deb candle-harness_${VERSION}_arm64.deb candle-harness-${VERSION}-1.x86_64.rpm candle-harness-${VERSION}-1.aarch64.rpm install.sh SHA256SUMS latest.json"
           # Candle's CLI at the version install.sh pins, checked against install.sh's own SHA-256 for it and,
           # by cosign, against Candle's signature as its release workflow on that tag, before it's trusted as
           # a verifier. Then the same check install.sh makes, run by the same verifier users have.

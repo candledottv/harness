@@ -185,7 +185,8 @@ test("the Build pane's folder and harness: the defaults, config.toml's [build], 
   expect(codeOf(await popped.request("build.prefs", { set: { harness: "pi" } }))).toBe("MAIN_VIEW_ONLY")
 })
 
-test("a bots folder or code bot folder that is /, the home or above it, or the Candle Harness's own folders (research included) is refused, by real path, at proposal, approval, start and open", async () => {
+// Its folders are Unix paths: / is the whole disk, and Windows has none of that shape.
+test.skipIf(process.platform === "win32")("a bots folder or code bot folder that is /, the home or above it, or the Candle Harness's own folders (research included) is refused, by real path, at proposal, approval, start and open", async () => {
   const { c, view } = await core()
   const home = process.env.HOME ?? homedir()
   const research = c.p.researchDir("momentum")

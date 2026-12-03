@@ -8,6 +8,7 @@ import { cleanupHomes, testHome } from "../../test/core-fixture"
 import { systemdUnitText, SYSTEMD_UNIT } from "./service"
 import { isCoreCommand, stopCommand } from "./stop"
 import { paths } from "../paths"
+import { TMP } from "../../test/tmp"
 
 afterAll(() => cleanupHomes())
 const io = () => {
@@ -68,7 +69,7 @@ test("stop takes no arguments", async () => {
 })
 
 test("the login service's note is said only when the service runs the home being stopped", async () => {
-  const user = mkdtempSync("/tmp/chrn-u-")
+  const user = mkdtempSync(join(TMP, "chrn-u-"))
   const units = join(user, ".config", "systemd", "user")
   mkdirSync(units, { recursive: true })
   const serviced = await lockedHome(4245)

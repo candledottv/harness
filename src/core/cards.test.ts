@@ -1432,7 +1432,7 @@ describe("trades with no card", () => {
     s.setWallet(WALLET, INSIDE)
     const gate = s.holdExecution()
     const first = run(s, buy("0.003"))
-    await new Promise((r) => setTimeout(r, 5))
+    while (s.executed.length === 0) await Bun.sleep(1)
     const again = await run(s, buy("0.003"))
     expect(again.ran).toBeUndefined()
     expect(again.card.cardBecause).toBe("the same trade is still in flight, so this one waits for you")
@@ -1610,7 +1610,7 @@ describe("an unpriced buy or swap", () => {
     // SOL's price can be read again by the time it fills.
     s.prices.set(SOL, 150)
     s.book.noteOperation(card.opId, { state: "succeeded" })
-    await Bun.sleep(5)
+    for (let waited = 0; (s.spend.spent("momentum", s.now()) === 0 || !s.journal.rows().some((r) => r.type === "card.valued")) && waited < 5000; waited += 5) await Bun.sleep(5)
     // 0.2 SOL at $150, with Candle's 0.5% fee.
     expect(s.spend.spent("momentum", s.now())).toBeCloseTo(30.15, 6)
     const valued = s.journal.rows().filter((r) => r.type === "card.valued")

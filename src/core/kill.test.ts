@@ -14,6 +14,8 @@ import { KILL_WORDING, type KillDeps, type KillReport, KillSwitch, pausedInJourn
 import { readViewToken } from "./tokens"
 import { DaySpend } from "./limits"
 import { sequencedFailure } from "./reconcile"
+import { modeOf } from "../../test/mode"
+import { TMP } from "../../test/tmp"
 
 const MOON = "MoonFake11111111111111111111111111111111111"
 // The fake Candle's embedded wallets, Solana's and the EVM one.
@@ -279,7 +281,7 @@ describe("kill", () => {
 
 describe("the state behind paused", () => {
   async function open(rows: { type: string }[], file: unknown, extra: Partial<KillDeps> = {}) {
-    const dir = `/tmp/chrn-kill-${crypto.randomUUID().slice(0, 8)}`
+    const dir = join(TMP, `chrn-kill-${crypto.randomUUID().slice(0, 8)}`)
     mkdirSync(dir, { recursive: true })
     const journal = await Journal.open({ path: join(dir, "journal.jsonl"), redactor: new Redactor(), account: "acct_fake", now: Date.now })
     for (const row of rows) await journal.append({ ...row })
@@ -359,7 +361,7 @@ describe("the state behind paused", () => {
     const { k, journal, dir, statePath } = await open([], undefined)
     await k.kill("v1")
     expect(JSON.parse(readFileSync(statePath, "utf8")).paused).toBe(true)
-    expect(require("node:fs").statSync(statePath).mode & 0o777).toBe(0o600)
+    expect(modeOf(statePath)).toBe(0o600)
     await k.resume("v1")
     expect(JSON.parse(readFileSync(statePath, "utf8")).paused).toBe(false)
     expect(existsSync(statePath)).toBe(true)

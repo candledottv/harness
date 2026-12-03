@@ -15,6 +15,7 @@ import type { HaccPlan } from "./plan-state"
 import { TokenNames } from "./token-names"
 import { approvedHash, approvedHashBeforeLine, type PayWalletInfo, rebuild, theWallet, TriggerBook, type TriggerBookDeps, UNREAD_SAID_MS } from "./triggers"
 import { parseTriggersFile, serializeTriggersFile, type TriggerEntry, TriggersFileStore } from "./triggers-file"
+import { modeOf } from "../../test/mode"
 
 const JUP = "JupFake111111111111111111111111111111111111"
 const T0 = new Date(2026, 10, 4, 12, 0, 0).getTime()
@@ -135,7 +136,7 @@ describe("triggers.toml", () => {
     dirs.push(dir)
     const store = new TriggersFileStore(join(dir, "triggers.toml"))
     expect(store.write({ [entry.name]: entry })).toEqual({ ok: true })
-    expect(statSync(join(dir, "triggers.toml")).mode & 0o777).toBe(0o600)
+    expect(modeOf(join(dir, "triggers.toml"))).toBe(0o600)
     expect(store.read().triggers).toEqual([entry])
   })
 
@@ -215,7 +216,7 @@ describe("checked whole when proposed, and again when saved", () => {
     expect(c.line).toBe(STOP)
     const [t] = w.book.entries()
     expect(t).toEqual({ name: "JUP < $0.40", agent: "agent-a", line: STOP, expansion: `when ${JUP} < $0.40 sell 50% of ${JUP}`, on: true, again: false })
-    expect(statSync(join(w.dir, "triggers.json")).mode & 0o777).toBe(0o600)
+    expect(modeOf(join(w.dir, "triggers.json"))).toBe(0o600)
     expect(w.book.live().map((x) => x.name)).toEqual(["JUP < $0.40"])
     const row = w.journal.rows().find((r) => r.type === "trigger.saved")
     expect(row).toMatchObject({ agent: "agent-a", name: "JUP < $0.40", by: "card", cardId: "c_1", opId: "o_1", on: true, hash: approvedHash(t!), runs: "asks" })

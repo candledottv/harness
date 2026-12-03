@@ -9,6 +9,7 @@ import tradesB from "../../test/fixtures/candle-recorded/feeds-pnl/trades-agent-
 import { cleanupHomes, prefixedKey, startTestCore, type TestCore, type TestHomeOptions, until } from "../../test/core-fixture"
 import type { TestClient } from "../../test/core-test-client"
 import type { PnlView } from "./pnl"
+import { modeOf } from "../../test/mode"
 
 const cores: TestCore[] = []
 afterEach(async () => {
@@ -50,7 +51,7 @@ test("each agent's book is read with its own key as the core starts, and the sta
   // A sample each, in the state folder, 0600.
   await c.core.pnl.view()
   await until(() => readFileSync(c.p.pnlSamples, "utf8").trim().split("\n").length === 2)
-  expect(statSync(c.p.pnlSamples).mode & 0o777).toBe(0o600)
+  expect(modeOf(c.p.pnlSamples)).toBe(0o600)
 })
 
 test("the pnl topic: the books, the wallets summed, the fills while subscribed, and each source apart", async () => {
@@ -82,7 +83,7 @@ test("the P&L window: set by a view, kept across a restart, journalled; refused 
   expect((await status(view)).pnl).toMatchObject({ window: "18:00", label: "since 18:00" })
   expect(c.core.journal.rows().some((r) => r.type === "pnl.window" && r.window === "18:00")).toBe(true)
   expect(JSON.parse(readFileSync(c.p.pnlWindow, "utf8")).window).toBe("18:00")
-  expect(statSync(c.p.pnlWindow).mode & 0o777).toBe(0o600)
+  expect(modeOf(c.p.pnlWindow)).toBe(0o600)
   const { client } = await c.harness()
   expect((await client.request("pnl.window", { window: "24h" })).error?.data).toMatchObject({ code: "FORBIDDEN_FOR_ROLE" })
 

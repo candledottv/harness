@@ -17,6 +17,7 @@ import { type CoreOptions, type RunningCore, startCore } from "./core-main"
 import { bridgeCommand, CloudBridgeClient, connectLocalSocketAdapter } from "./cloud-bridge"
 import type { PushWebhookPayload } from "./notifier"
 import { PasskeyApprovalVerifier, type WebAuthnAssertion } from "./webauthn"
+import { TMP } from "../../test/tmp"
 
 const GW_SECRET = "gw_svc_secret_9a8b7c6d5e4f3a2b1c0d9e8f"
 const PUSH_SECRET = "push_svc_secret_1f2e3d4c5b6a79887766"
@@ -153,7 +154,7 @@ const openClients: CloudWsClient[] = []
 const openBridges: CloudBridgeClient[] = []
 const extraServers: ReturnType<typeof Bun.serve>[] = []
 
-function freshHome(prefix = "/tmp/chrn-c-"): { home: string; p: Paths } {
+function freshHome(prefix = join(TMP, "chrn-c-")): { home: string; p: Paths } {
   const home = mkdtempSync(prefix)
   tempDirs.push(home)
   const p = paths({ CANDLE_HARNESS_HOME: home })
@@ -594,8 +595,8 @@ describe("Cloud Core DST and Integration Invariants", () => {
   })
 
   test("4. Single-leader bot lease (BOT_LEASED_ELSEWHERE) and outbound Local Companion Bridge mirroring + kill relay", async () => {
-    const cloudHome = freshHome("/tmp/chrn-cl-")
-    const localHome = freshHome("/tmp/chrn-lc-")
+    const cloudHome = freshHome(join(TMP, "chrn-cl-"))
+    const localHome = freshHome(join(TMP, "chrn-lc-"))
     const botName = "conf-leader"
     const run = { agent: "momentum", wallet: "embedded" }
     const hash = botHash(BOT_DEF, run)
@@ -748,7 +749,7 @@ describe("Cloud Core DST and Integration Invariants", () => {
     await until(() => mirrored.some((m) => m.topic === "status" && (m.data as { paused?: boolean })?.paused === true))
 
     // Verify CLI `candle-harness bridge enable | status | disable` flow.
-    const cliHome = freshHome("/tmp/chrn-bc-")
+    const cliHome = freshHome(join(TMP, "chrn-bc-"))
     const out: string[] = []
     const err: string[] = []
     const cliIo = { out: (t: string) => out.push(t), err: (t: string) => err.push(t) }
@@ -816,7 +817,7 @@ describe("Cloud Core DST and Integration Invariants", () => {
     expect(forbiddenLogged).toEqual(expect.arrayContaining(["cards.approve", "kill", "autonomy.set", "keys.paste", "core.drain", "core.injectKey"]))
 
     // Also verify a `bot` role token calling privileged methods returns -32001 FORBIDDEN_FOR_ROLE and journals call.forbidden.
-    const testBotFolder = mkdtempSync("/tmp/chrn-bot-")
+    const testBotFolder = mkdtempSync(join(TMP, "chrn-bot-"))
     tempDirs.push(testBotFolder)
     const testBotProposal = {
       name: "role-bot",

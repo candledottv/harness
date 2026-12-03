@@ -2,8 +2,10 @@ import { afterAll, expect, test } from "bun:test"
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { MAX_SYMBOLS, SymbolBook } from "./symbols"
+import { TMP } from "../../test/tmp"
+import { modeOf } from "../../test/mode"
 
-const dir = mkdtempSync("/tmp/chrn-sym-")
+const dir = mkdtempSync(join(TMP, "chrn-sym-"))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 const MOON = "MoonFake11111111111111111111111111111111111"
 
@@ -15,7 +17,7 @@ test("a name Candle gave is kept across a restart, private, and nothing but a mi
   book.learn("not a mint", "X")
   book.learn(MOON, "  ")
   book.flush()
-  expect(statSync(file).mode & 0o777).toBe(0o600)
+  expect(modeOf(file)).toBe(0o600)
   expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ symbols: { [MOON]: "MOON" } })
   expect(new SymbolBook(file).get(MOON)).toBe("MOON")
 })

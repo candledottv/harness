@@ -6,13 +6,15 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, st
 import { dirname, join } from "node:path"
 import { paths } from "../paths"
 import { launchAgentText, oldServiceFile, onePath, type Ran, serviceCommand, type ServiceDeps, serviceFile, shownText, startServiceCore, systemdUnitText, UnitWordRefused } from "./service"
+import { TMP } from "../../test/tmp"
+import { modeOf } from "../../test/mode"
 
 const dirs: string[] = []
 afterAll(() => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true })
 })
 const home = () => {
-  const d = mkdtempSync("/tmp/chrn-svc-")
+  const d = mkdtempSync(join(TMP, "chrn-svc-"))
   dirs.push(d)
   return d
 }
@@ -149,7 +151,7 @@ test("install on macOS: writes the LaunchAgent 0600, prints it, replaces a loade
   expect(await serviceCommand(["install"], t.io, d)).toBe(0)
   const file = join(h, "Library/LaunchAgents/tv.candle.harness.core.plist")
   expect(serviceFile(d)).toBe(file)
-  expect(statSync(file).mode & 0o777).toBe(0o600)
+  expect(modeOf(file)).toBe(0o600)
   expect(d.ran).toEqual(["launchctl print gui/501/tv.candle.harness.core", `launchctl bootstrap gui/501 ${file}`])
   expect(t.text()).toStartWith(`Wrote ${file}:\n\n<?xml`)
   expect(t.text()).toContain("http://…@proxy.local:3128")
@@ -410,14 +412,14 @@ test("a service file that was there with wider access ends 0600, rewritten or ke
   writeFileSync(file, "<plist/>\n", { mode: 0o644 })
   chmodSync(file, 0o644)
   expect(await serviceCommand(["install"], io().io, d)).toBe(0)
-  expect(statSync(file).mode & 0o777).toBe(0o600)
+  expect(modeOf(file)).toBe(0o600)
   expect(readFileSync(file, "utf8")).toContain("<?xml")
   // The same text, opened up since: kept, and closed again.
   chmodSync(file, 0o644)
   const kept = io()
   expect(await serviceCommand(["install"], kept.io, d)).toBe(0)
   expect(kept.text()).toStartWith(`Kept ${file}`)
-  expect(statSync(file).mode & 0o777).toBe(0o600)
+  expect(modeOf(file)).toBe(0o600)
   expect(existsSync(`${file}.part`)).toBe(false)
 })
 

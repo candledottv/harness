@@ -343,7 +343,7 @@ describe("levels", () => {
     r.watch.pnlRead()
     r.pnl.usd = -21.4
     r.watch.pnlRead()
-    await Bun.sleep(5)
+    for (let waited = 0; firedRows(r).length === 0 && waited < 5000; waited += 5) await Bun.sleep(5)
     expect(firedRows(r)[0]).toMatchObject({ cause: { by: "level", what: "pnl", reading: -21.4, level: -20 }, words: "the P&L window's figure was -$21.40, under -$20" })
   })
 })
@@ -363,7 +363,7 @@ describe("a P&L level's own window", () => {
     expect(r.pnl.asked.at(-1)).toBe("midnight")
     r.pnl.byWindow.midnight = -21.4
     r.watch.pnlRead()
-    await Bun.sleep(5)
+    for (let waited = 0; firedRows(r).length === 0 && waited < 5000; waited += 5) await Bun.sleep(5)
     expect(firedRows(r)[0]).toMatchObject({ cause: { by: "level", what: "pnl", reading: -21.4, level: -20 }, words: "your P&L since midnight was -$21.40, under -$20" })
   })
 
@@ -395,7 +395,7 @@ describe("a line that reads again", () => {
     expect(r.fired).toEqual([])
     r.reader.wallets = READ
     await beatAt(r, 5_000)
-    await Bun.sleep(5)
+    for (let waited = 0; r.fired.length === 0 && waited < 5000; waited += 5) await Bun.sleep(5)
     expect(r.fired.map((f) => f.name)).toEqual(["JUP < $0.40"])
   })
 })

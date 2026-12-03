@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { askedFor, checkDestination, type Destination, Destinations, fromVaultList, fromWalletsRead, inGroupsOfFour, prepareFundsOut } from "./destinations"
+import { modeOf } from "../../test/mode"
 
 const VAULT = "VaultFake11111111111111111111111111111111111"
 const TEE = "TeeFake111111111111111111111111111111111111"
@@ -60,7 +61,7 @@ describe("the known list", () => {
     const one = new Destinations({ file, portfolio: () => [{ address: EMBEDDED, kind: "embedded" }] })
     await one.load()
     await one.setVaultList([{ address: VAULT, label: "cold", kind: "vault-key" }])
-    expect(statSync(file).mode & 0o777).toBe(0o600)
+    expect(modeOf(file)).toBe(0o600)
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ vaultList: [{ address: VAULT, label: "cold", kind: "vault-key" }] })
     one.setWallets([{ address: TRUSTED, label: "ledger", kind: "trusted" }])
     const two = new Destinations({ file, portfolio: () => [] })

@@ -11,6 +11,7 @@ import type { BuildSpawner } from "./build-process"
 import type { PaneProcess, PaneSpawner } from "./pane-process"
 import { memoryStore, type LayoutStore } from "./layouts-store"
 import { KNOWN_TABS, layoutsText } from "./layouts-file"
+import { TMP } from "../../test/tmp"
 
 const DIR = join(import.meta.dir, "../../test/fixtures/frames")
 const UPDATE = process.env.UPDATE_FRAMES === "1"
@@ -213,7 +214,7 @@ test("the title names the agent the harness builds for, and a start after the ac
 
 test("after the core restarts, the pane's session opens again at once and its token file says the new token, so the harness still running works", async () => {
   const s = await scene(120, 30, { folder: "~/candle-bots", opened: true, bins: { "claude-code": "claude" }, harness: "claude-code" } as never)
-  const state = mkdtempSync("/tmp/chrn-buildtok-")
+  const state = mkdtempSync(join(TMP, "chrn-buildtok-"))
   try {
     s.session.buildSocketPath = join(state, "core.sock")
     await s.settle(() => s.setup.mockInput.pressEnter())

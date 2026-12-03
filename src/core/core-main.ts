@@ -24,7 +24,7 @@ import { acquireInstanceLock, type InstanceLock } from "../shared/lock"
 import { canNotifyNative, DEFAULT_NOTIFY } from "../shared/notify"
 import { Redactor } from "../shared/redact"
 import { invalidParams, PROTOCOL_VERSION, refused } from "../shared/rpc"
-import { clearStaleSocket } from "../shared/socket-path"
+import { clearStaleSocket, removeSocket } from "../shared/socket-path"
 import { CODING_ENGINE_IDS, type CodingEngineId, ENGINE_LABELS, type Engine, type EngineId, isCodingEngineId, isEngineId, newerMajor } from "../engine/engine"
 import { buildEngines, selfCommand } from "../engine/registry"
 import { recoverHomes } from "../engine/home"
@@ -5114,7 +5114,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
         await j.close()
         // A core started while this one was stopping may hold the lock, the socket and the view token by now: only ours go.
         if (await lock.held()) {
-          await rm(paths.socket, { force: true })
+          await removeSocket(paths.socket)
           await rm(paths.viewToken, { force: true })
           await rm(paths.wsDiscovery, { force: true })
         }

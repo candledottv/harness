@@ -13,6 +13,7 @@ import { candleConfigDir } from "./candle-mcp"
 import type { CodeBotProposal } from "./code-bots"
 import { startCore } from "./core-main"
 import { METHOD_ROLES } from "./server"
+import { modeOf } from "../../test/mode"
 
 const NAME = "momentum-bot"
 const FOLDER = "/srv/bots/momentum"
@@ -75,7 +76,7 @@ test("a Build pane proposes a card; nothing is saved before the press; the press
   await view.request("cards.approve", { cardId: card.cardId, cardHash: card.cardHash, how: "enter" })
   await until(() => c.core.operations.get(card.opId)?.state === "succeeded")
   expect(c.core.codeBots.entries()).toEqual([{ kind: "code", name: NAME, agent: "momentum", wallet: "embedded", state: "on", folder: FOLDER, command: ["bun", "run", "bot.ts"], perTradeUsd: 2, perDayUsd: 10, maxOpen: 3 }])
-  expect(statSync(c.p.botsFile).mode & 0o777).toBe(0o600)
+  expect(modeOf(c.p.botsFile)).toBe(0o600)
   expect(readFileSync(c.p.botsFile, "utf8")).toContain('kind = "code"')
   expect(c.core.journal.rows().find((r) => r.type === "bot.saved")).toMatchObject({ kind: "code", name: NAME, by: "card", version: 1 })
 

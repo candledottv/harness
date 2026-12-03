@@ -16,6 +16,8 @@ import { CLI_ROWS, LP_AGENT_SCOPES, rowFor, SOURCE, unlocksFor } from "./cli-tab
 import { resolveCall, VAULT_V4_NOTE } from "./cli-tool"
 import { freshTeeStep, freshTeeStepOf, hoodWalletStep, paneRowNow, prepareKeysCreate, presetDrops, rebindFills, rebindLeft, rebindNote, teeLabelFor } from "./owner-rows"
 import { FACTOR_ARGV, type PaneResult, planPane } from "./pane-plan"
+import { modeOf } from "../../test/mode"
+import { PANES } from "../../test/panes"
 
 afterAll(() => cleanupHomes())
 
@@ -189,7 +191,7 @@ describe("the Candle Harness never changes a key by itself", () => {
     const p = paths({ CANDLE_HARNESS_HOME: home })
     const key = prefixedKey("Newkey12")
     expect(await storeNewAgentKey(p, "scout", key)).toEqual({ ok: true, prefix: "Newkey12" })
-    expect(statSync(p.keyFile("scout")).mode & 0o777).toBe(0o600)
+    expect(modeOf(p.keyFile("scout"))).toBe(0o600)
     expect(readFileSync(p.configFile, "utf8")).toContain("[agents.scout]")
     expect(readFileSync(p.configFile, "utf8")).not.toContain("[agents.scout.limits]")
     const before = { key: readFileSync(p.keyFile("scout"), "utf8"), config: readFileSync(p.configFile, "utf8") }
@@ -209,7 +211,7 @@ describe("the Candle Harness never changes a key by itself", () => {
     for (const file of files(src)) {
       const text = readFileSync(file, "utf8")
       expect(`${file}: ${CHANGE.test(text)}`).toBe(`${file}: false`)
-      if (!file.endsWith("setup/key-add.ts")) expect(`${file}: ${KEY_WRITE.test(text)}`).toBe(`${file}: false`)
+      if (!file.endsWith(join("setup", "key-add.ts"))) expect(`${file}: ${KEY_WRITE.test(text)}`).toBe(`${file}: false`)
     }
   })
 })
@@ -254,7 +256,7 @@ describe("through a running core", () => {
   const approve = async (view: TestClient, card: Card) => (await view.request("cards.approve", { cardId: card.cardId, cardHash: card.cardHash, how: "enter" })).result as { ticket: string; ticketId: string }
   const told = (t: TestCore, opId: string) => (t.core.operations.get(opId)!.result as { pane: PaneResult }).pane
 
-  test("from the agent an owner row is a card that runs nothing; approving opens the pane with the factor step first", async () => {
+  test.skipIf(!PANES)("from the agent an owner row is a card that runs nothing; approving opens the pane with the factor step first", async () => {
     const s = await setup()
     const answer = await s.call({ command: "wallets", subcommand: "allow-launch", args: [TEE], reason: "for a TEE launch" })
     expect(answer.error.code).toBe("APPROVAL_REQUIRED")
@@ -279,7 +281,7 @@ describe("through a running core", () => {
     expect(s.t.core.cards.get(list.cardId)!.display.warning).toBeUndefined()
   }, 30_000)
 
-  test("typed, with the plan's renewal due, the pane opens with no card and says the CLI renews first", async () => {
+  test.skipIf(!PANES)("typed, with the plan's renewal due, the pane opens with no card and says the CLI renews first", async () => {
     const s = await setup()
     mkdirSync(join(s.cliDir, "spend"), { recursive: true })
     const end = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
@@ -327,7 +329,7 @@ describe("through a running core", () => {
     expect((await s.view.request("cli.run", { argv: ["vault", "fund", TEE, "--amount", "0.1", "--asset", "SOL"] })).error?.data?.code).toBe("PAUSED")
   }, 30_000)
 
-  test("a key the agent creates: the launcher stores it, and the core loads the agent with no restart; no frame or row holds the key", async () => {
+  test.skipIf(!PANES)("a key the agent creates: the launcher stores it, and the core loads the agent with no restart; no frame or row holds the key", async () => {
     const s = await setup({ keysCreate: { prefix: "Scoutkey" }, authKeyPrefix: null })
     const answer = await s.call({ command: "keys", subcommand: "create", args: ["--label", "scout", "--tx-limit", "20"], reason: "you asked for a scout" })
     const card = s.t.core.cards.get(answer.cardId)!
@@ -357,7 +359,7 @@ describe("through a running core", () => {
     expect(readFileSync(s.t.p.configFile, "utf8")).toContain("[agents.momentum.limits]\nperTradeUsd = 10\nperDayUsd = 50\n")
   }, 30_000)
 
-  test("a key made but not stored: the owner's key list finds it, and the outcome offers its revoke as a line to type; nothing runs it", async () => {
+  test.skipIf(!PANES)("a key made but not stored: the owner's key list finds it, and the outcome offers its revoke as a line to type; nothing runs it", async () => {
     const s = await setup({ keysCreate: { prefix: "Lostkey1" }, keysList: { keys: [{ keyPrefix: "Lostkey1", label: "scout", scopes: SOURCE.presets.readwrite.scopes, createdAt: Date.now(), revokedAt: null }, { keyPrefix: "Momentum", label: "momentum", createdAt: 1 }] } })
     const card = s.t.core.cards.get((await s.call({ command: "keys", subcommand: "create", args: ["--label", "scout"] })).cardId)!
     const { pane } = await openPane(s.t, s.view, await approve(s.view, card))
@@ -374,7 +376,7 @@ describe("through a running core", () => {
     expect(s.t.core.pool.agents()).not.toContain("scout")
   }, 30_000)
 
-  test("the LP agent: a new key, then a TEE wallet promoted from a vault key, then funded, each offered as the last ends; momentum is never touched", async () => {
+  test.skipIf(!PANES)("the LP agent: a new key, then a TEE wallet promoted from a vault key, then funded, each offered as the last ends; momentum is never touched", async () => {
     const s = await setup({ keysCreate: { prefix: LP_PREFIX } })
     const before = { key: readFileSync(s.t.p.keyFile("momentum"), "utf8"), tee: s.t.core.wallets.teeOnKey("Momentum") }
     const card = s.t.core.cards.get((await s.call({ command: "keys", subcommand: "create", args: ["--label", "momentum-lp", "--scopes", LP_AGENT_SCOPES.join(",")] })).cardId)!
@@ -401,7 +403,7 @@ describe("through a running core", () => {
     expect(s.t.core.wallets.teeOnKey("Momentum")).toEqual(before.tee)
   }, 30_000)
 
-  test("an agent with no Hood TEE wallet is offered one: the chip's step follows the vault keys the Candle Harness knows, a new EVM key leads to the promote, and the first one's card says the vault file moves to version 4", async () => {
+  test.skipIf(!PANES)("an agent with no Hood TEE wallet is offered one: the chip's step follows the vault keys the Candle Harness knows, a new EVM key leads to the promote, and the first one's card says the vault file moves to version 4", async () => {
     const s = await setup()
     await s.view.request("subscribe", { topics: ["wallets"] })
     const offered = () => (s.view.events.filter((e) => e.topic === "wallets").at(-1)?.data as { hoodWallet?: Record<string, { label: string; line: string }> } | undefined)?.hoodWallet ?? {}
@@ -434,7 +436,7 @@ describe("through a running core", () => {
     expect(s.t.core.cards.get(solana.cardId)!.display.paneNotes ?? []).not.toContain(VAULT_V4_NOTE)
   }, 30_000)
 
-  test("a finished Hood promote offers its funding, ETH first: a bridge from the key's Solana TEE wallet with the amount where the cursor waits, the vault key's fund line, and its address to copy", async () => {
+  test.skipIf(!PANES)("a finished Hood promote offers its funding, ETH first: a bridge from the key's Solana TEE wallet with the amount where the cursor waits, the vault key's fund line, and its address to copy", async () => {
     const hoodTee = { id: "teeH", address: HOOD_TEE, label: "momentum-hood", chain: "hood" as const, boundKeyPrefix: "Momentum" }
     const cliDir = mkdtempSync(join(tmpdir(), "chrn-owner-cli-"))
     writeFileSync(join(cliDir, "fake-cli.json"), JSON.stringify({ vault: { passphrase: "pw" }, authKeyPrefix: "Ownerkey", tee: { wallets: [tee] } }))
@@ -457,7 +459,7 @@ describe("through a running core", () => {
     expect(told(t, sol.card.opId).next).toEqual([{ label: "fund momentum's TEE wallet", line: `candle vault fund ${TEE} --asset SOL --amount ` }])
   }, 30_000)
 
-  test("a Hood promote typed without a label, from a key the vault list hasn't named, offers ETH to the wallet it made: the key's wallets as they were at the press, not after a read while the pane ran", async () => {
+  test.skipIf(!PANES)("a Hood promote typed without a label, from a key the vault list hasn't named, offers ETH to the wallet it made: the key's wallets as they were at the press, not after a read while the pane ran", async () => {
     const cliDir = mkdtempSync(join(tmpdir(), "chrn-owner-cli-"))
     writeFileSync(join(cliDir, "fake-cli.json"), JSON.stringify({ vault: { passphrase: "pw" }, authKeyPrefix: "Ownerkey", tee: { wallets: [tee] } }))
     const t = await startTestCore({ env: { ...process.env, CANDLE_CONFIG_DIR: cliDir }, promoteReadAgainMs: 10 }, { keys: { momentum: prefixedKey("Momentum") }, candle: { momentum: { teeWallets: [tee] } } })
@@ -524,7 +526,7 @@ describe("through a running core", () => {
     expect(card.display.fills).toEqual([{ label: "rebind to swing", line: `candle tee rebind ${TEE} --to-key Swingkey` }])
   }, 30_000)
 
-  test("after candle update, each agent's Candle connection restarts and the version is read again", async () => {
+  test.skipIf(!PANES)("after candle update, each agent's Candle connection restarts and the version is read again", async () => {
     const s = await setup({ version: "0.12.1" })
     const before = s.t.core.pool.for("momentum")
     const r = (await s.view.request("cli.run", { argv: ["update"] })).result as { ticket: string; ticketId: string; card: Card }
@@ -535,7 +537,7 @@ describe("through a running core", () => {
     expect(s.t.core.journal.rows().find((r) => r.type === "cli.updated")).toMatchObject({ version: "0.12.1", table: SOURCE.source.cliVersion })
   }, 30_000)
 
-  test("a report's capture is checked for shape: a key, or anything but a prefix, an agent, stored and a code, is refused", async () => {
+  test.skipIf(!PANES)("a report's capture is checked for shape: a key, or anything but a prefix, an agent, stored and a code, is refused", async () => {
     const s = await setup({ keysCreate: { prefix: "Scoutkey" } })
     const card = s.t.core.cards.get((await s.call({ command: "keys", subcommand: "create", args: ["--label", "scout"] })).cardId)!
     const { pane } = await openPane(s.t, s.view, await approve(s.view, card))

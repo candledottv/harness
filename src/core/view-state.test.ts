@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync 
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { MAX_PINS, placeParam, signalsChoiceParam, chainFilterParam, ViewState } from "./view-state"
+import { modeOf } from "../../test/mode"
 
 const JUP = "JupFake111111111111111111111111111111111111"
 const BONK = "BonkFake11111111111111111111111111111111111"
@@ -24,7 +25,7 @@ describe("pins", () => {
     expect(await s.pin({ at: "Trade", mint: JUP, chain: "solana", symbol: "JUP" })).toEqual({ ok: true })
     expect(await s.pin({ at: "Trade", mint: BONK, chain: "solana", symbol: "BONK" })).toEqual({ ok: true })
     expect(s.pins()).toEqual([{ at: "Trade", mint: BONK, chain: "solana", symbol: "BONK" }])
-    expect(statSync(path).mode & 0o777).toBe(0o600)
+    expect(modeOf(path)).toBe(0o600)
     expect(new ViewState({ path, now: () => 2 }).pins()).toEqual([{ at: "Trade", mint: BONK, chain: "solana", symbol: "BONK" }])
     expect(await s.unpin("Trade")).toBe(true)
     expect(await s.unpin("Trade")).toBe(false)
@@ -97,7 +98,7 @@ describe("Signals' choices", () => {
     expect(await s.setSignals({ at: "Signals", pattern: "dormancy", chain: "hood" })).toBe(true)
     expect(await s.setSignals({ at: "Signals", pattern: "dormancy", chain: "hood" })).toBe(false)
     expect(await s.setSignals({ at: "Cockpit", mine: true })).toBe(true)
-    expect(statSync(signalsPath).mode & 0o777).toBe(0o600)
+    expect(modeOf(signalsPath)).toBe(0o600)
     const again = new ViewState({ path, signalsPath, now: () => 2 })
     expect(again.signals()).toEqual([
       { at: "Signals", pattern: "dormancy", chain: "hood" },
@@ -143,7 +144,7 @@ describe("the chain filter", () => {
     expect(s.chain()).toBeNull()
     expect(await s.setChain("hood")).toBe(true)
     expect(await s.setChain("hood")).toBe(false)
-    expect(statSync(chainPath).mode & 0o777).toBe(0o600)
+    expect(modeOf(chainPath)).toBe(0o600)
     expect(new ViewState({ path, chainPath, now: () => 2 }).chain()).toBe("hood")
     expect(await s.setChain(null)).toBe(true)
     expect(new ViewState({ path, chainPath, now: () => 3 }).chain()).toBeNull()

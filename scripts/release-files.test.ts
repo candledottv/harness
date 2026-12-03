@@ -6,6 +6,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { pin, withPins } from "./pin-cli"
 import {
+  BUILD_PLATFORMS,
   BUN_VERSION,
   binaryName,
   debName,
@@ -53,9 +54,13 @@ test("SHA256SUMS checks with sha256sum, and latest.json names the version, the t
   const sums = readFileSync(join(dir, "SHA256SUMS"), "utf8")
   expect(latest.version).toBe("1.2.3")
   expect(latest.tag).toBe("v1.2.3")
-  for (const platform of PLATFORMS) {
+  for (const platform of BUILD_PLATFORMS) {
     expect(latest.assets[platform].name).toBe(binaryName(platform))
     expect(sums).toContain(`${latest.assets[platform].sha256}  ${binaryName(platform)}\n`)
+  }
+  expect(latest.assets["windows-x64"].name).toBe("candle-harness-windows-x64.exe")
+  expect(Object.keys(latest.tarballs).sort()).toEqual([...PLATFORMS].sort())
+  for (const platform of PLATFORMS) {
     expect(latest.tarballs[platform].name).toBe(tarballName("1.2.3", platform))
     expect(sums).toContain(`${latest.tarballs[platform].sha256}  ${tarballName("1.2.3", platform)}\n`)
   }
@@ -80,6 +85,18 @@ test("a folder holding anything but the release's assets is refused, since every
   dirs.push(empty)
   mkdirSync(join(empty, "sub"))
   expect(() => writeReleaseFiles(empty, "1.2.3")).toThrow()
+})
+
+test("the release workflow checks, signs and verifies exactly the folder's files: none ships unsigned", () => {
+  const workflow = readFileSync(join(ROOT, ".github", "workflows", "release.yaml"), "utf8")
+  const folder = [...releaseAssets("1.2.3"), "SHA256SUMS", "latest.json"].map((name) => name.replace("1.2.3", "${VERSION}")).sort()
+  const lists = workflow.split("\n").flatMap((line) => {
+    const list = /^\s*(?:expected="|files="|for f in )([A-Za-z][^"$]*(?:\$\{VERSION\}[^"$]*)*)(?:"|; do)$/.exec(line)?.[1]
+    return list ? [list.split(" ").sort()] : []
+  })
+  // The sign job's check of the folder, its signing loop, its cosign check, and the candle verify job's.
+  expect(lists).toHaveLength(4)
+  for (const list of lists) expect(list).toEqual(folder)
 })
 
 test("pin-cli rewrites install.sh's pins from Candle's latest.json, and the shipped pins are exactly that", () => {

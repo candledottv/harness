@@ -1,11 +1,13 @@
 // `candle-harness mcp`, the MCP server a harness runs: the tools (never the transfers), a live trade answering
 // APPROVAL_REQUIRED, a swap read back by get_operation, and a core with no view still taking live cards.
 import { afterAll, afterEach, describe, expect, test } from "bun:test"
-import { chmodSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { cleanupHomes, startTestCore, type TestCore } from "../../test/core-fixture"
+import { setModeOf } from "../../test/mode"
+import { TMP } from "../../test/tmp"
 
 const MOON = "MoonFake11111111111111111111111111111111111"
 const MAIN = join(import.meta.dir, "../main.ts")
@@ -20,11 +22,11 @@ afterEach(async () => {
 afterAll(cleanupHomes)
 
 function tokenFile(token: string, mode = 0o600): string {
-  const dir = mkdtempSync("/tmp/chrn-tok-")
+  const dir = mkdtempSync(join(TMP, "chrn-tok-"))
   dirs.push(dir)
   const path = join(dir, "turn.token")
   writeFileSync(path, `${token}\n`, { mode })
-  chmodSync(path, mode)
+  setModeOf(path, mode)
   return path
 }
 
@@ -99,7 +101,7 @@ describe("refusing to start", () => {
     expect(missing.stderr).toContain("token file")
     const loose = await runShim(["--token-file", tokenFile(s.token, 0o644)], s.env)
     expect(loose.code).not.toBe(0)
-    expect(loose.stderr).toContain("0600")
+    expect(loose.stderr).toContain(process.platform === "win32" ? "must be private to you, but its ACL lets Users (S-1-5-32-545) in" : "0600")
     const real = tokenFile(s.token)
     const link = `${real}.link`
     symlinkSync(real, link)
@@ -114,7 +116,7 @@ describe("refusing to start", () => {
   test("no core: it exits with CORE_NOT_RUNNING on stderr, and never starts one", async () => {
     const s = await setup()
     const file = tokenFile(s.token)
-    const env = { ...s.env, CANDLE_HARNESS_HOME: mkdtempSync("/tmp/chrn-empty-") }
+    const env = { ...s.env, CANDLE_HARNESS_HOME: mkdtempSync(join(TMP, "chrn-empty-")) }
     dirs.push(env.CANDLE_HARNESS_HOME)
     const r = await runShim(["--token-file", file], env)
     expect(r.code).toBe(1)

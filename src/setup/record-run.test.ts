@@ -5,13 +5,14 @@ import { join } from "node:path"
 import { parseConfig } from "../config"
 import { paths } from "../paths"
 import { recordAgentRun } from "./key-add"
+import { TMP } from "../../test/tmp"
 
 const homes: string[] = []
 afterAll(() => {
   for (const h of homes) rmSync(h, { recursive: true, force: true })
 })
 const home = (text: string) => {
-  const h = mkdtempSync("/tmp/chrn-run-")
+  const h = mkdtempSync(join(TMP, "chrn-run-"))
   homes.push(h)
   const p = paths({ CANDLE_HARNESS_HOME: h })
   writeFileSync(p.configFile, text)

@@ -8,8 +8,9 @@ import { cleanupHomes, startTestCore, type TestCore, until } from "../../test/co
 import { parseCommand, TYPED_ROWS } from "../shared/commands"
 import { AliasFile, LineReader } from "./line-reader"
 import { TokenNames } from "./token-names"
+import { TMP } from "../../test/tmp"
 
-const dir = mkdtempSync("/tmp/chrn-lines-")
+const dir = mkdtempSync(join(TMP, "chrn-lines-"))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 afterAll(cleanupHomes)
 const cores: TestCore[] = []

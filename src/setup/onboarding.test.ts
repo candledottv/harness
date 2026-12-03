@@ -13,6 +13,7 @@ import { paths, type Paths } from "../paths"
 import { PROTOCOL_VERSION } from "../shared/rpc"
 import { storeNewAgentKey } from "./key-add"
 import { applyChange, changeFrom, freshState, keyFrom, type OnboardingView, onboardingProgress, parseState, signInFrom, stepBack } from "./onboarding"
+import { modeOf } from "../../test/mode"
 
 afterAll(() => cleanupHomes())
 
@@ -125,7 +126,7 @@ describe("through a core, across restarts without reading external credential st
     let c = await boot(m, clock)
     expect((await c.get()).at).toBe("connect")
     await c.view.request("onboarding.fundLater", {})
-    expect(statSync(c.p.onboarding).mode & 0o777).toBe(0o600)
+    expect(modeOf(c.p.onboarding)).toBe(0o600)
     expect((await c.get()).at).toBe("done")
     for (const r of running.splice(0)) {
       for (const cl of r.clients) cl.close()

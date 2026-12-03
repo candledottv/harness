@@ -18,6 +18,8 @@ import { candleConfigDir } from "./candle-mcp"
 import type { CodeBotProposal } from "./code-bots"
 import { type RunningCore, startCore } from "./core-main"
 import type { JournalRow } from "./journal"
+import { modeOf } from "../../test/mode"
+import { TMP } from "../../test/tmp"
 
 const MOON = "MoonFake11111111111111111111111111111111111"
 const TUNING = { backoffMs: [100, 200, 400], stopGraceMs: 2_000 }
@@ -45,7 +47,7 @@ afterAll(() => {
 
 /** A bot's folder: the client beside a bot that connects, says it's up, and buys once under a fixed id at every start. */
 function botFolder(body = "buy"): string {
-  const d = mkdtempSync("/tmp/chrn-bot-")
+  const d = mkdtempSync(join(TMP, "chrn-bot-"))
   dirs.push(d)
   copyFileSync(join(import.meta.dir, "../../client/harness-client.ts"), join(d, "harness-client.ts"))
   const crash = `console.error("crashing on purpose"); process.exit(1)`
@@ -257,7 +259,7 @@ test("`candle-harness bots`: list, stop leaves the bot on, start, restart, a tok
   t = io()
   expect(await botsCommand(["token", "sup-bot"], t.io, env)).toBe(EXIT.done)
   const file = join(folder, ".harness-bot.json")
-  expect(statSync(file).mode & 0o777).toBe(0o600)
+  expect(modeOf(file)).toBe(0o600)
   const saved = JSON.parse(readFileSync(file, "utf8")) as { token: string; socket: string }
   expect(t.out()).not.toContain(saved.token)
   expect(saved.socket).toBe(c.p.socket)

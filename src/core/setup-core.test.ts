@@ -8,6 +8,7 @@ import { cleanupHomes, prefixedKey, startTestCore, type TestCore, until } from "
 import { storeNewAgentKey } from "../setup/key-add"
 import type { Card } from "./cards"
 import { METHOD_ROLES } from "./server"
+import { PANES } from "../../test/panes"
 
 afterAll(() => cleanupHomes())
 const cores: TestCore[] = []
@@ -50,7 +51,7 @@ describe("a core with no agents", () => {
     expect(models.result).toMatchObject({ engine: "codex" })
   }, 30_000)
 
-  test("the first agent's key is made in the pane with no restart: it's the active agent, setup ends, and Candle starts for it", async () => {
+  test.skipIf(!PANES)("the first agent's key is made in the pane with no restart: it's the active agent, setup ends, and Candle starts for it", async () => {
     const { t, view } = await setupCore()
     const r = (await view.request("cli.run", { argv: ["keys", "create", "--label", "agent-a"] })).result as { ticket: string; ticketId: string; card: Card }
     expect(r.card).toMatchObject({ kind: "owner", agent: "" })

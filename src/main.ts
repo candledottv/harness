@@ -425,7 +425,9 @@ async function runCore(args: string[], io: Io): Promise<number> {
       ...(wsHost !== undefined ? { wsHost } : {}),
       onStopped: resolveStopped,
     })
-    for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => void core!.stop(signal))
+    // Windows has no SIGTERM to catch: Ctrl+C is SIGINT, Ctrl+Break SIGBREAK, a closed console SIGHUP, and the desktop app asks by `stop`.
+    const signals = process.platform === "win32" ? (["SIGINT", "SIGBREAK", "SIGHUP"] as const) : (["SIGINT", "SIGTERM", "SIGHUP"] as const)
+    for (const signal of signals) process.on(signal, () => void core!.stop(signal))
     io.err(`candle-harness core ${VERSION} listening at ${p.socket}${core.wsUrl ? ` and ${core.wsUrl}` : ""}\n`)
     await retireOld(io)
     const { losesNextReply, LOSE_NEXT_REPLY_NOTE, operationLogLine } = await import("./core/execute")

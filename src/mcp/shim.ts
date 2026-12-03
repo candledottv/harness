@@ -9,6 +9,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js"
 import { CoreClientError, type CoreConnection, connectCore } from "../core/client"
 import { paths } from "../paths"
+import { sidName, windowsAcl } from "../shared/win-acl"
 import { VERSION } from "../version"
 
 /** What the engine is told about this face, in its MCP `instructions`. */
@@ -62,8 +63,12 @@ export function readTokenFile(path: string): string {
   }
   if (info.isSymbolicLink()) throw new Error(`The token file ${path} is a symlink; refusing it`)
   if (!info.isFile()) throw new Error(`The token file ${path} isn't a file`)
-  if (typeof process.getuid === "function" && info.uid !== process.getuid()) throw new Error(`The token file ${path} belongs to another user`)
-  if (info.mode & 0o077) throw new Error(`The token file ${path} must be mode 0600, not ${(info.mode & 0o777).toString(8)}`)
+  if (process.platform === "win32") {
+    const seen = windowsAcl.verdictOf(path, false)
+    if (seen.foreignOwner) throw new Error(`The token file ${path} belongs to another user`)
+    if (seen.othersAccess) throw new Error(`The token file ${path} must be private to you, but its ACL lets ${sidName(seen.othersAccess)} in`)
+  } else if (typeof process.getuid === "function" && info.uid !== process.getuid()) throw new Error(`The token file ${path} belongs to another user`)
+  else if (info.mode & 0o077) throw new Error(`The token file ${path} must be mode 0600, not ${(info.mode & 0o777).toString(8)}`)
   const token = readFileSync(path, "utf8").trim()
   if (!token.startsWith("cht_")) throw new Error(`The token file ${path} doesn't hold a harness token`)
   return token

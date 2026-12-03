@@ -5,6 +5,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { apiKeyPrefix } from "../src/shared/api-key"
 import { cleanupHomes, fakeCandle } from "./core-fixture"
+import { TMP } from "./tmp"
 
 afterAll(cleanupHomes)
 const outs: string[] = []
@@ -18,7 +19,7 @@ const KEY_B = `cndl_${"live"}_${"Q9r8S7t6".repeat(5)}uvw`
 
 test("each key's reads are recorded, wallets by that key's own prefix, and no key is written", async () => {
   const candle = await fakeCandle()
-  const out = mkdtempSync("/tmp/chrn-rec-")
+  const out = mkdtempSync(join(TMP, "chrn-rec-"))
   outs.push(out)
   const run = Bun.spawn(["bun", join(import.meta.dir, "record-candle.ts"), "--out", out, "--cli", candle, "--package", join(out, "no-such-package")], {
     stdin: new Blob([`agent-a ${KEY_A}\nagent-b ${KEY_B}\n`]),
@@ -47,7 +48,7 @@ test("each key's reads are recorded, wallets by that key's own prefix, and no ke
 
 test("tools-only records the released-CLI handshake without any tools/call", async () => {
   const candle = await fakeCandle()
-  const out = mkdtempSync("/tmp/chrn-rec-list-")
+  const out = mkdtempSync(join(TMP, "chrn-rec-list-"))
   outs.push(out)
   const run = Bun.spawn(["bun", join(import.meta.dir, "record-candle.ts"), "--out", out, "--cli", candle, "--tools-only", "--route", "cli"], {
     stdin: new Blob([`read ${KEY_A}\n`]), stdout: "pipe", stderr: "pipe",

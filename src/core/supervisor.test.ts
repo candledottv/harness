@@ -11,6 +11,8 @@ import { pidIsAlive } from "../shared/lock"
 import { Redactor } from "../shared/redact"
 import type { Journal, JournalRow } from "./journal"
 import { BOT_TOKEN_FILE, codeHash, cpuSeconds, logFileOf, logText, readLogTail, Supervisor, type SupervisorDeps, TOKEN_NOT_IGNORED, type Wanted } from "./supervisor"
+import { TMP } from "../../test/tmp"
+import { modeOf } from "../../test/mode"
 
 const dirs: string[] = []
 const sups: Supervisor[] = []
@@ -58,14 +60,14 @@ setInterval(() => {}, 1000)
 `
 
 function folder(): string {
-  const d = mkdtempSync("/tmp/chrn-sup-")
+  const d = mkdtempSync(join(TMP, "chrn-sup-"))
   dirs.push(d)
   writeFileSync(join(d, "bot.ts"), BOT)
   return d
 }
 
 function harness(o: { wanted?: (name: string) => Wanted; mode?: string; tuning?: SupervisorDeps["tuning"]; sample?: SupervisorDeps["sample"]; identify?: SupervisorDeps["identify"]; gitIgnores?: SupervisorDeps["gitIgnores"]; groupIsBot?: SupervisorDeps["groupIsBot"]; boot?: SupervisorDeps["boot"]; state?: string; folder?: string } = {}) {
-  const state = o.state ?? mkdtempSync("/tmp/chrn-sups-")
+  const state = o.state ?? mkdtempSync(join(TMP, "chrn-sups-"))
   if (!o.state) dirs.push(state)
   const rows: JournalRow[] = []
   let seq = 0
@@ -127,7 +129,7 @@ test("a bot starts in its folder, in its own group, with only the clean environm
   // The token it printed is redacted in its log.
   expect(h.log()).not.toContain(h.tokens[0]!)
   expect(h.log()).toContain("token [redacted]")
-  expect(statSync(logFileOf(join(h.state, "bot-logs"), "probe")).mode & 0o777).toBe(0o600)
+  expect(modeOf(logFileOf(join(h.state, "bot-logs"), "probe"))).toBe(0o600)
   // Its pid is recorded, for a core that dies.
   expect(JSON.parse(readFileSync(join(h.state, "supervisor.json"), "utf8")).bots.probe.running.pid).toBe(pid)
 })
@@ -243,7 +245,7 @@ test("a bot run elsewhere: its process ends, its token goes to a 0600 file in it
   const out = await h.sup.outside("probe")
   expect(out.file).toBe(join(h.folder, BOT_TOKEN_FILE))
   expect(out.said).not.toContain(h.tokens.at(-1)!)
-  expect(statSync(out.file).mode & 0o777).toBe(0o600)
+  expect(modeOf(out.file)).toBe(0o600)
   expect(JSON.parse(readFileSync(out.file, "utf8"))).toEqual({ bot: "probe", socket: join(h.state, "core.sock"), token: h.tokens.at(-1) })
   expect(h.sup.view("probe")).toMatchObject({ runs: "outside", state: "outside" })
   await h.sup.reconcile()
@@ -269,7 +271,7 @@ test("the log keeps the last of its size in two files, and a flood past a minute
 })
 
 test("a bot an earlier core left running is ended once its pid is checked; one that isn't it is left alone", async () => {
-  const state = mkdtempSync("/tmp/chrn-sups-")
+  const state = mkdtempSync(join(TMP, "chrn-sups-"))
   dirs.push(state)
   // An older record has no start time: the process is then told by the environment the supervisor gave it.
   const left = Bun.spawn(["sleep", "301"], { detached: true, stdout: "ignore", stderr: "ignore", env: { PATH: process.env.PATH ?? "", CANDLE_HARNESS_BOT: "probe", CANDLE_HARNESS_SOCKET: join(state, "core.sock") } })
@@ -302,7 +304,7 @@ const savedRunning = (state: string, running: Record<string, unknown>) => writeF
 
 test("a recorded group whose leader has gone is signalled only when what runs there is the bot's; anything else is left, and said", async () => {
   // Some other program's group, which happens to carry the recorded number: nothing in it is the bot's.
-  const state = mkdtempSync("/tmp/chrn-sups-")
+  const state = mkdtempSync(join(TMP, "chrn-sups-"))
   dirs.push(state)
   const [group, child] = await orphanedGroup(304)
   savedRunning(state, { pid: group, args: "bun bot.ts run", started: "Sun Nov  8 10:00:00 2026" })
@@ -314,7 +316,7 @@ test("a recorded group whose leader has gone is signalled only when what runs th
   expect(String(h.rows.find((r) => r.type === "bot.process" && r.what === "warning")?.words)).toContain("so it was left alone")
 
   // The bot's own children, left behind with the environment it was started with: ended.
-  const state2 = mkdtempSync("/tmp/chrn-sups-")
+  const state2 = mkdtempSync(join(TMP, "chrn-sups-"))
   dirs.push(state2)
   const [group2, child2] = await orphanedGroup(305, { CANDLE_HARNESS_BOT: "probe", CANDLE_HARNESS_SOCKET: join(state2, "core.sock") })
   savedRunning(state2, { pid: group2, args: "bun bot.ts run", started: "Sun Nov  8 10:00:00 2026" })
@@ -324,7 +326,7 @@ test("a recorded group whose leader has gone is signalled only when what runs th
   expect(h2.rows.find((r) => r.type === "bot.process" && r.why === "leftover")).toMatchObject({ name: "probe", pid: group2 })
 
   // Another core's bot of the same name (another socket) isn't this one's.
-  const state3 = mkdtempSync("/tmp/chrn-sups-")
+  const state3 = mkdtempSync(join(TMP, "chrn-sups-"))
   dirs.push(state3)
   const [group3, child3] = await orphanedGroup(306, { CANDLE_HARNESS_BOT: "probe", CANDLE_HARNESS_SOCKET: "/somewhere/else/core.sock" })
   savedRunning(state3, { pid: group3, args: "bun bot.ts run" })
@@ -334,7 +336,7 @@ test("a recorded group whose leader has gone is signalled only when what runs th
 })
 
 test("a pid recorded before the machine last started is never signalled, whatever runs under it now", async () => {
-  const state = mkdtempSync("/tmp/chrn-sups-")
+  const state = mkdtempSync(join(TMP, "chrn-sups-"))
   dirs.push(state)
   const now = Bun.spawn(["sleep", "307"], { detached: true, stdout: "ignore", stderr: "ignore", env: { PATH: process.env.PATH ?? "", CANDLE_HARNESS_BOT: "probe", CANDLE_HARNESS_SOCKET: join(state, "core.sock") } })
   strays.push(now.pid)
@@ -345,7 +347,7 @@ test("a pid recorded before the machine last started is never signalled, whateve
   expect(h.rows.some((r) => r.type === "bot.process" && (r.why === "leftover" || r.what === "warning"))).toBe(false)
   // The same record from this start of the machine is ended as before.
   await h.sup.stopAll("test")
-  const state2 = mkdtempSync("/tmp/chrn-sups-")
+  const state2 = mkdtempSync(join(TMP, "chrn-sups-"))
   dirs.push(state2)
   const same = Bun.spawn(["sleep", "308"], { detached: true, stdout: "ignore", stderr: "ignore", env: { PATH: process.env.PATH ?? "", CANDLE_HARNESS_BOT: "probe", CANDLE_HARNESS_SOCKET: join(state2, "core.sock") } })
   strays.push(same.pid)
@@ -389,7 +391,7 @@ test("memory or CPU past its figure is said once, until it falls back", async ()
 })
 
 test("the code's hash covers its files and lockfile, leaves dependencies out, and changes with the code", async () => {
-  const d = mkdtempSync("/tmp/chrn-hash-")
+  const d = mkdtempSync(join(TMP, "chrn-hash-"))
   dirs.push(d)
   writeFileSync(join(d, "bot.ts"), "one")
   writeFileSync(join(d, "bun.lock"), "lock")
@@ -493,7 +495,7 @@ test("a start whose code differs from its last start's says so on its row and in
   expect(h.sup.view("probe").words).not.toContain("changed")
 
   // A command by a path that leads out of the folder: its file's hash is on record, and a change to it is a change.
-  const outside = mkdtempSync("/tmp/chrn-prog-")
+  const outside = mkdtempSync(join(TMP, "chrn-prog-"))
   dirs.push(outside)
   writeFileSync(join(outside, "run.sh"), "one")
   const a = await codeHash(h.folder, [join(outside, "run.sh"), "arg"])

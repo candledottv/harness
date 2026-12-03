@@ -3,8 +3,9 @@ import { mkdtempSync, rmSync } from "node:fs"
 import { createConnection, createServer, type Socket } from "node:net"
 import { join } from "node:path"
 import { peerPid, socketFd } from "./peer-pid"
+import { TMP } from "../../test/tmp"
 
-const dir = mkdtempSync("/tmp/chrn-peer-")
+const dir = mkdtempSync(join(TMP, "chrn-peer-"))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
 async function serve(path: string): Promise<{ next: () => Promise<Socket>; close: () => void }> {

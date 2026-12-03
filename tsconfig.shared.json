@@ -22,9 +22,11 @@
     "src/shared/keccak.ts",
     "src/shared/lock.ts",
     "src/shared/peer-pid.ts",
+    "src/shared/process-group.ts",
     "src/shared/redact.ts",
     "src/shared/secp256k1.ts",
     "src/shared/socket-path.ts",
-    "src/shared/wallet-secret.ts"
+    "src/shared/wallet-secret.ts",
+    "src/shared/win-acl.ts"
   ]
 }

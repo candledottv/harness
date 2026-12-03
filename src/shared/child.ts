@@ -2,6 +2,7 @@
 // in the arguments, and its own process group, so a timeout takes the child's own children with it.
 // Its program is found over PATH's absolute entries only (exec-path.ts), never through the folder it starts in.
 import { absolutePath, resolveBin, withAbsolutePath } from "./exec-path"
+import { signalGroup } from "./process-group"
 
 const ALLOW = new Set([
   "PATH",
@@ -65,7 +66,7 @@ export function spawnChild(spec: LaunchSpec): LongChild {
     proc,
     killGroup(signal = "SIGKILL") {
       try {
-        process.kill(-proc.pid, signal)
+        signalGroup(proc.pid, signal)
       } catch {
         proc.kill(signal)
       }
@@ -100,7 +101,7 @@ export async function runChild(opts: {
 
   const killGroup = () => {
     try {
-      process.kill(-proc.pid, "SIGKILL")
+      signalGroup(proc.pid, "SIGKILL")
     } catch {
       proc.kill("SIGKILL")
     }

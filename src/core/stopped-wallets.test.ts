@@ -10,6 +10,8 @@ import { STOPPED_FOR_GOOD, SWEPT_AND_RETIRED } from "./pane-plan"
 import type { PortfolioView } from "./portfolio-view"
 import { listsEveryTee, StoppedWallets, stoppedNote } from "./stopped-wallets"
 import { shownWallets } from "./wallets-shown"
+import { modeOf } from "../../test/mode"
+import { PANES } from "../../test/panes"
 
 const TEE = "TeeFake111111111111111111111111111111111111"
 const cores: TestCore[] = []
@@ -28,7 +30,7 @@ async function runPane(c: TestCore, view: TestClient, opened: { ticket: string; 
   return (await pane.request("pane.report", { stage: "command", exit })).result as { outcome: string; words: string }
 }
 
-test("a stop that finished: said to be for good, a chip types the sweep, and the wallet stays on the Wallets pane until a sweep retires it", async () => {
+test.skipIf(!PANES)("a stop that finished: said to be for good, a chip types the sweep, and the wallet stays on the Wallets pane until a sweep retires it", async () => {
   const c = await startTestCore()
   cores.push(c)
   const view = await c.view()
@@ -47,7 +49,7 @@ test("a stop that finished: said to be for good, a chip types the sweep, and the
   const shown = latest<PortfolioView>(view, "portfolio")!.wallets.find((w) => w.address === TEE)!
   expect(shown).toMatchObject({ kind: "tee", agents: ["momentum"], active: false, stopped: true, native: null })
   expect(shownWallets([shown], "active").shown).toHaveLength(1)
-  expect(statSync(c.p.stoppedWallets).mode & 0o777).toBe(0o600)
+  expect(modeOf(c.p.stoppedWallets)).toBe(0o600)
 
   // The sweep, typed: the core lets it go once it finished.
   const sweep = (await view.request("cli.run", { argv: ["tee", "sweep", TEE] })).result as { kind: string; ticket: string; ticketId: string }
@@ -59,7 +61,7 @@ test("a stop that finished: said to be for good, a chip types the sweep, and the
   expect(JSON.stringify(fund)).toContain("RETIRED_DESTINATION")
 })
 
-test("a stop asked for but not confirmed (exit 3) is remembered too, with no sweep chip yet", async () => {
+test.skipIf(!PANES)("a stop asked for but not confirmed (exit 3) is remembered too, with no sweep chip yet", async () => {
   const c = await startTestCore()
   cores.push(c)
   const view = await c.view()
@@ -199,7 +201,7 @@ test("a listed address that isn't a Solana address is never kept, shown or typed
   expect(w.gone(bad)).toBeUndefined()
 })
 
-test("a Hood TEE wallet stopped in the pane by its 0x address is kept as stopped, and the sweep chip follows, as on Solana", async () => {
+test.skipIf(!PANES)("a Hood TEE wallet stopped in the pane by its 0x address is kept as stopped, and the sweep chip follows, as on Solana", async () => {
   const HOOD = "0xAbCdEf0123456789aBcDeF0123456789abCDef01"
   const c = await startTestCore()
   cores.push(c)
@@ -226,7 +228,7 @@ test("a Hood TEE wallet stopped in the pane by its 0x address is kept as stopped
   expect(JSON.stringify(fund)).toContain("RETIRED_DESTINATION")
 })
 
-test("a Hood sweep typed with --token before the wallet retires the wallet, never the token", async () => {
+test.skipIf(!PANES)("a Hood sweep typed with --token before the wallet retires the wallet, never the token", async () => {
   const HOOD = "0x00000000000000000000000000000000000c0C01"
   const TOKEN = "0x00000000000000000000000000000000000d0D01"
   const c = await startTestCore()
@@ -249,7 +251,7 @@ test("a Hood sweep typed with --token before the wallet retires the wallet, neve
   expect(JSON.stringify(await view.request("cli.run", { argv: ["vault", "fund", HOOD, "--asset", "ETH", "--amount", "0.001"] }))).toContain("RETIRED_DESTINATION")
 })
 
-test("a Hood TEE wallet's stop asked for but not confirmed (exit 3) is remembered, with no sweep chip yet; a Solana sweep's card has no Hood words", async () => {
+test.skipIf(!PANES)("a Hood TEE wallet's stop asked for but not confirmed (exit 3) is remembered, with no sweep chip yet; a Solana sweep's card has no Hood words", async () => {
   const HOOD = "0x00000000000000000000000000000000000b0B01"
   const c = await startTestCore()
   cores.push(c)

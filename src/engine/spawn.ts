@@ -7,6 +7,7 @@
 import { spawn } from "node:child_process"
 import { BUN_VAR, withoutBunVars } from "../shared/bun-env"
 import { absolutePath, resolveBin, withAbsolutePath } from "../shared/exec-path"
+import { groupAlive, signalGroup } from "../shared/process-group"
 import type { EngineEvent, Turn } from "./events"
 
 
@@ -267,15 +268,6 @@ export function runLines(
   }
 }
 
-/** Whether any process is left in group `pid`. */
-function groupAlive(pid: number): boolean {
-  try {
-    process.kill(-pid, 0)
-    return true
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "EPERM"
-  }
-}
 
 /** SIGTERM the group, SIGKILL after 1 s, and resolve once nothing is left in it. */
 export async function endGroup(pid: number): Promise<void> {
@@ -290,7 +282,7 @@ export async function endGroup(pid: number): Promise<void> {
 
 export function killGroup(pid: number, sig: NodeJS.Signals) {
   try {
-    process.kill(-pid, sig)
+    signalGroup(pid, sig)
   } catch {}
 }
 

@@ -7,6 +7,7 @@ import { join } from "node:path"
 import { buildEnv, buildTokenFile, forgetBuildToken, keepBuildToken } from "./build-process"
 import { buildScreenLines, buildTitle, daemonsIn, elapsedSeconds, harnessArgv, harnessLabel, HARNESS_ROWS, selectionHint } from "./build-pane"
 import { textOf } from "./panes/lines"
+import { TMP } from "../../test/tmp"
 
 test("an engine starts by its binary as config names it; a command of yours by its words, quotes kept, no shell", () => {
   expect(harnessArgv("claude-code", { "claude-code": "/opt/claude/bin/claude" })).toEqual(["/opt/claude/bin/claude"])
@@ -64,7 +65,7 @@ test("the pane's token file: named in the harness's environment, beside the core
   expect(buildEnv({ PATH: "/usr/bin" }, { token: "chd_pane", socketPath: "/run/core.sock", tokenFile: "/run/build/pane-7.token" })).toEqual({ PATH: "/usr/bin", CANDLE_HARNESS_BUILD_TOKEN: "chd_pane", CANDLE_HARNESS_SOCKET: "/run/core.sock", CANDLE_HARNESS_BUILD_TOKEN_FILE: "/run/build/pane-7.token" })
   // A file named in the person's own environment never reaches the harness: only the view's.
   expect(buildEnv({ CANDLE_HARNESS_BUILD_TOKEN_FILE: "/elsewhere" }, { token: "t", socketPath: "/s" })).not.toHaveProperty("CANDLE_HARNESS_BUILD_TOKEN_FILE")
-  const state = mkdtempSync("/tmp/chrn-buildtok-")
+  const state = mkdtempSync(join(TMP, "chrn-buildtok-"))
   try {
     const file = buildTokenFile(join(state, "core.sock"), 4242)
     expect(file).toBe(join(state, "build", "pane-4242.token"))

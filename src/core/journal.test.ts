@@ -7,6 +7,7 @@ import { join } from "node:path"
 import { REDACTED, Redactor } from "../shared/redact"
 import { Journal, JournalIdentityError, readJournal } from "./journal"
 import { DaySpend } from "./limits"
+import { modeOf } from "../../test/mode"
 
 const FAKE_KEY = `cndl_live_${"k".repeat(43)}`
 const ACCOUNT = "acct_fake_1"
@@ -181,12 +182,12 @@ describe("Journal", () => {
     const path = await freshPath()
     const journal = await openJournal(path)
     await journal.close()
-    expect((await stat(path)).mode & 0o777).toBe(0o600)
+    expect(modeOf(path)).toBe(0o600)
 
     const loose = await freshPath()
     await writeFile(loose, "", { mode: 0o644 })
     await (await openJournal(loose)).close()
-    expect((await stat(loose)).mode & 0o777).toBe(0o600)
+    expect(modeOf(loose)).toBe(0o600)
   })
 })
 

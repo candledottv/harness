@@ -15,6 +15,7 @@ import { readViewToken } from "./tokens"
 import { candleConfigDir } from "./candle-mcp"
 import { AFTER_FILL_READS_MS, IDLE_EXIT_NO_AGENTS_MS, IdleWatch, readAfterFill, startCore } from "./core-main"
 import { holdingFrom } from "./portfolio-wallets"
+import { modeOf } from "../../test/mode"
 
 const cores: TestCore[] = []
 const procs: { kill(signal?: number | NodeJS.Signals): void; exited: Promise<number> }[] = []
@@ -28,7 +29,8 @@ afterEach(async () => {
 afterAll(cleanupHomes)
 
 describe("a harness installed after the core started", () => {
-  test("engine.check finds it, and an engine that runs isn't spawned again", async () => {
+  // The engine it installs is a /bin/sh script.
+  test.skipIf(process.platform === "win32")("engine.check finds it, and an engine that runs isn't spawned again", async () => {
     const dir = mkdtempSync(join(tmpdir(), "chrn-late-harness-"))
     try {
       const bin = join(dir, "codex")
@@ -193,7 +195,7 @@ describe("recovery", () => {
       const core = await startCore({ paths: p, config: testConfig(candle), env: process.env, headless: true })
       expect(core.account).toMatch(/^acct_[A-Za-z0-9_-]{16,}$/)
       expect(readFileSync(join(p.stateDir, "account"), "utf8").trim()).toBe(core.account)
-      expect(statSync(join(p.stateDir, "account")).mode & 0o777).toBe(0o600)
+      expect(modeOf(join(p.stateDir, "account"))).toBe(0o600)
       await core.stop("test")
     }
   })
@@ -554,7 +556,7 @@ describe("the link and pins", () => {
     await until(() => (view.events.filter((e) => e.topic === "views").at(-1)?.data as { pins: unknown[] }).pins.length === 2)
     // The market topic carries the pinned token's data beside the linked one's.
     await until(() => (view.events.filter((e) => e.topic === "market").at(-1)?.data as { pinned?: { mint: string }[] }).pinned?.[0]?.mint === MOON)
-    expect(statSync(c.p.pinsState).mode & 0o777).toBe(0o600)
+    expect(modeOf(c.p.pinsState)).toBe(0o600)
     expect(JSON.parse(readFileSync(c.p.pinsState, "utf8")).pins.map((p: { at: string }) => p.at)).toEqual(["Trade", "Cockpit"])
   })
 })
@@ -669,7 +671,7 @@ describe("Hacc in the core", () => {
     expect((await one.request("view.chain", { chain: "base" })).error).toBeDefined()
     expect((await harness.request("view.chain", { chain: null })).error?.data).toMatchObject({ code: "FORBIDDEN_FOR_ROLE" })
     expect(JSON.parse(readFileSync(c.p.chainFilter, "utf8")).chain).toBe("hood")
-    expect(statSync(c.p.chainFilter).mode & 0o777).toBe(0o600)
+    expect(modeOf(c.p.chainFilter)).toBe(0o600)
     expect((await one.request("view.chain", { chain: null })).result).toEqual({ chain: null })
     expect(c.core.journal.rows().filter((r) => r.type === "view.set").at(-1)).toMatchObject({ words: "showed all chains in every pane" })
   })
@@ -691,7 +693,7 @@ describe("Hacc in the core", () => {
       expect((await dormancy.request("view.signals", { at: "Signals", pattern: "Not A Pattern" })).error).toBeDefined()
       expect((await harness.request("view.signals", { at: "Signals", mine: true })).error?.data).toMatchObject({ code: "FORBIDDEN_FOR_ROLE" })
       expect(JSON.parse(readFileSync(c.p.signalsFilters, "utf8")).signals).toEqual([{ at: "Signals", pattern: "dormancy" }])
-      expect(statSync(c.p.signalsFilters).mode & 0o777).toBe(0o600)
+      expect(modeOf(c.p.signalsFilters)).toBe(0o600)
 
       // The stream's hundred are all new_ticker; Hacc's tape has a dormancy signal older than them.
       const rowsOf = (client: typeof whole) => client.events.filter((e) => e.topic === "signals").flatMap((e) => ((e.data as { rows?: { id: number; pattern: string }[] }).rows ?? []))

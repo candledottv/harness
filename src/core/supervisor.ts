@@ -34,6 +34,8 @@ import { absolutePath, systemTool } from "../shared/exec-path"
 import { refused } from "../shared/rpc"
 import { pidIsAlive } from "../shared/lock"
 import { terminalText } from "../shared/terminal-text"
+import { groupAlive, signalGroup as signalProcessGroup } from "../shared/process-group"
+import { windowsAcl } from "../shared/win-acl"
 import type { Journal } from "./journal"
 
 /** The supervisor's figures. Tests shorten them. */
@@ -412,17 +414,8 @@ export async function groupCarriesBot(pgid: number, name: string, socketPath: st
 /** Signals a process group, quietly: it may be gone already. */
 function signalGroup(pid: number, signal: NodeJS.Signals): void {
   try {
-    process.kill(-pid, signal)
+    signalProcessGroup(pid, signal)
   } catch {}
-}
-
-const groupAlive = (pid: number): boolean => {
-  try {
-    process.kill(-pid, 0)
-    return true
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "EPERM"
-  }
 }
 
 /**
@@ -713,6 +706,8 @@ export class Supervisor {
       const file = join(w.spec.folder, BOT_TOKEN_FILE)
       const temp = `${file}.tmp-${process.pid}-${Date.now()}`
       await writeFile(temp, `${JSON.stringify({ bot: name, socket: this.deps.socketPath, token }, null, 2)}\n`, { mode: 0o600, flag: "wx" })
+      // Its folder is the person's, outside the private state folder: on Windows the file would take that folder's ACL.
+      if (process.platform === "win32") windowsAcl.makePrivate(temp, false)
       await rename(temp, file)
       const s = this.savedOf(name)
       s.where = "outside"

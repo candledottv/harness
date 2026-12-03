@@ -36,6 +36,7 @@ import {
   windowLabel,
   windowStart,
 } from "./pnl"
+import { modeOf } from "../../test/mode"
 
 const cleanups: (() => void)[] = []
 afterEach(() => {
@@ -318,7 +319,7 @@ test("samples: a minute apart at most per agent, read back on a restart (0600), 
   expect(s.add(sample(t0 + 30_000, 2))).toBe(false)
   expect(s.add(sample(t0 + MIN, 3))).toBe(true)
   await s.flush()
-  expect(statSync(path).mode & 0o777).toBe(0o600)
+  expect(modeOf(path)).toBe(0o600)
   writeFileSync(path, `${readFileSync(path, "utf8")}not json\n{"at":"x"}\n`)
   const again = new SampleStore(path, () => t0 + 2 * MIN)
   again.load()
@@ -340,7 +341,7 @@ test("samples past 30 days are thinned to one an hour, the file rewritten", asyn
   st.load()
   await st.flush()
   expect(readFileSync(path, "utf8").trim().split("\n").length).toBe(kept.length)
-  expect(statSync(path).mode & 0o777).toBe(0o600)
+  expect(modeOf(path)).toBe(0o600)
 })
 
 test("the window's pick and the last session's end are kept (0600); a bad file is no pick", async () => {
@@ -348,7 +349,7 @@ test("the window's pick and the last session's end are kept (0600); a bad file i
   expect(readWindowState(path)).toEqual({})
   await saveWindowState(path, { window: "18:00", sessionEnd: 1_791_000_000_000 }, Date.now())
   expect(readWindowState(path)).toEqual({ window: "18:00", sessionEnd: 1_791_000_000_000 })
-  expect(statSync(path).mode & 0o777).toBe(0o600)
+  expect(modeOf(path)).toBe(0o600)
   writeFileSync(path, '{"window":"later"}')
   expect(readWindowState(path)).toEqual({})
 })

@@ -1,8 +1,10 @@
 import { afterEach, expect, test } from "bun:test"
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs"
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { ensureStateDir, InvalidAgentName, paths, PathsError, SOCKET_PATH_MAX_BYTES, UnsafeConfigDir, UnsafeStateDir } from "./paths"
+import { configProblemWindows, ensureStateDir, ensureStateDirWindows, InvalidAgentName, paths, PathsError, SOCKET_PATH_MAX_BYTES, UnsafeConfigDir, UnsafeStateDir } from "./paths"
+import type { AclOps, Verdict } from "./shared/win-acl"
+import { modeOf, setModeOf } from "../test/mode"
 
 const cleanups: (() => void)[] = []
 afterEach(() => {
@@ -64,30 +66,31 @@ test("an agent name that could leave the keys folder is refused", () => {
     expect(() => p.keyFile(bad)).toThrow(InvalidAgentName)
     expect(() => p.researchDir(bad)).toThrow(InvalidAgentName)
   }
-  expect(p.keyFile("swing-2_b")).toEndWith("/keys/swing-2_b.key")
+  expect(p.keyFile("swing-2_b")).toEndWith(join("/keys", "swing-2_b.key"))
 })
 
 test("ensureStateDir creates the state folder private", async () => {
   const p = paths({ HOME: tempHome() })
   await ensureStateDir(p)
-  expect(statSync(p.stateDir).mode & 0o777).toBe(0o700)
+  expect(modeOf(p.stateDir)).toBe(0o700)
 })
 
 test("ensureStateDir tightens a readable folder it owns", async () => {
   const p = paths({ HOME: tempHome() })
   mkdirSync(p.stateDir, { recursive: true })
-  chmodSync(p.stateDir, 0o755)
+  setModeOf(p.stateDir, 0o755)
   await ensureStateDir(p)
-  expect(statSync(p.stateDir).mode & 0o777).toBe(0o700)
+  expect(modeOf(p.stateDir)).toBe(0o700)
 })
 
 test("ensureStateDir refuses a group- or world-writable state folder", async () => {
   for (const mode of [0o770, 0o707]) {
     const p = paths({ HOME: tempHome() })
     mkdirSync(p.stateDir, { recursive: true })
-    chmodSync(p.stateDir, mode)
+    setModeOf(p.stateDir, mode)
+    const before = modeOf(p.stateDir)
     await expect(ensureStateDir(p)).rejects.toBeInstanceOf(UnsafeStateDir)
-    expect(statSync(p.stateDir).mode & 0o777).toBe(mode) // refused, not quietly fixed
+    expect(modeOf(p.stateDir)).toBe(before) // refused, not quietly fixed
   }
 })
 
@@ -105,26 +108,27 @@ test("ensureStateDir refuses a config folder or config.toml anyone can write, an
   const home = tempHome()
   const p = paths({ CANDLE_HARNESS_HOME: join(home, "harness") })
   mkdirSync(p.configDir, { mode: 0o700 })
-  chmodSync(p.configDir, 0o777)
+  setModeOf(p.configDir, 0o777)
   await expect(ensureStateDir(p)).rejects.toBeInstanceOf(UnsafeConfigDir)
-  expect(statSync(p.configDir).mode & 0o777).toBe(0o777)
-  chmodSync(p.configDir, 0o700)
+  expect(modeOf(p.configDir)).toBe(0o777)
+  setModeOf(p.configDir, 0o700)
   writeFileSync(p.configFile, "mode = \"paper\"\n")
-  chmodSync(p.configFile, 0o646)
+  setModeOf(p.configFile, 0o646)
   const refused = await ensureStateDir(p).catch((e: unknown) => e)
   expect(refused).toBeInstanceOf(UnsafeStateDir)
   expect((refused as Error).message).toContain(p.configFile)
-  expect((refused as Error).message).toContain("chmod o-w")
+  expect((refused as Error).message).toContain(process.platform === "win32" ? "icacls" : "chmod o-w")
 })
 
-test("ensureStateDir refuses a config.toml that is another user's, followed through a link", async () => {
+test.skipIf(process.platform === "win32")("ensureStateDir refuses a config.toml that is another user's, followed through a link", async () => {
   const p = paths({ CANDLE_HARNESS_HOME: join(tempHome(), "harness") })
   mkdirSync(p.configDir, { mode: 0o700 })
   symlinkSync("/etc/passwd", p.configFile)
   await expect(ensureStateDir(p)).rejects.toThrow(/belongs to another user/)
 })
 
-test("ensureStateDir tightens a group-writable config folder and files of ours, and takes a linked config.toml of ours", async () => {
+// Windows has no group to take write from: anyone else who can write is refused, as the test above shows.
+test.skipIf(process.platform === "win32")("ensureStateDir tightens a group-writable config folder and files of ours, and takes a linked config.toml of ours", async () => {
   const home = tempHome()
   const p = paths({ CANDLE_HARNESS_HOME: join(home, "harness") })
   mkdirSync(p.configDir, { mode: 0o700 })
@@ -136,7 +140,38 @@ test("ensureStateDir tightens a group-writable config folder and files of ours, 
   writeFileSync(p.layoutsFile, "")
   chmodSync(p.layoutsFile, 0o664)
   await ensureStateDir(p)
-  expect(statSync(p.configDir).mode & 0o777).toBe(0o755)
-  expect(statSync(real).mode & 0o777).toBe(0o644)
-  expect(statSync(p.layoutsFile).mode & 0o777).toBe(0o644)
+  expect(modeOf(p.configDir)).toBe(0o755)
+  expect(modeOf(real)).toBe(0o644)
+  expect(modeOf(p.layoutsFile)).toBe(0o644)
+})
+
+test("on Windows the DACL stands for the mode: others writing is refused and left as it is, others reading made private, another account's refused", async () => {
+  const p = paths({ CANDLE_HARNESS_HOME: join(tempHome(), "harness") })
+  const done: string[] = []
+  const acl = (seen: Record<string, Verdict>): AclOps => ({
+    mkdirPrivate: (path) => {
+      if (existsSync(path)) return
+      mkdirSync(path, { recursive: true })
+      done.push(`mkdir ${path}`)
+    },
+    verdictOf: (path) => seen[path] ?? {},
+    makePrivate: (path, folder) => void done.push(`private ${path} ${folder}`),
+  })
+  const refusal = (seen: Record<string, Verdict>) => ensureStateDirWindows(p, acl(seen)).then(() => undefined, (e: Error) => e)
+
+  const writable = await refusal({ [p.stateDir]: { othersWrite: "S-1-1-0", othersAccess: "S-1-1-0" } })
+  expect(writable).toBeInstanceOf(UnsafeStateDir)
+  expect(writable?.message).toStartWith(`${p.stateDir} is writable by others (its ACL lets Everyone (S-1-1-0) write)`)
+  expect((await refusal({ [p.stateDir]: { foreignOwner: "S-1-5-21-7-8-9-1002" } }))?.message).toContain("belongs to another user (S-1-5-21-7-8-9-1002)")
+  expect(done).toEqual([`mkdir ${p.stateDir}`])
+
+  expect(await refusal({ [p.stateDir]: { othersAccess: "S-1-5-32-545" } })).toBeUndefined()
+  expect(done).toEqual([`mkdir ${p.stateDir}`, `private ${p.stateDir} true`])
+
+  writeFileSync(p.configFile, "")
+  const config = await refusal({ [p.configFile]: { othersWrite: "S-1-5-11", othersAccess: "S-1-5-11" } })
+  expect(config).toBeInstanceOf(UnsafeConfigDir)
+  expect(config?.message).toContain(`${p.configFile} is writable by others (its ACL lets Authenticated Users (S-1-5-11) write)`)
+  expect(config?.message).toContain(`icacls "${p.configFile}" /remove:g *S-1-5-11`)
+  expect(configProblemWindows(p, acl({ [p.configDir]: { othersAccess: "S-1-5-32-545" } }))).toBeUndefined()
 })

@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { EngineState } from "./engine-state"
+import { modeOf } from "../../test/mode"
 
 const dirs: string[] = []
 afterAll(() => {
@@ -30,7 +31,7 @@ test("a choice is per agent, written 0600, and read back by the next core", asyn
   await s.set("momentum", { engine: "pi", model: "openrouter/deepseek/deepseek-v4.1-flash" }, NOW)
   expect(s.get("momentum")).toEqual({ engine: "pi", model: "openrouter/deepseek/deepseek-v4.1-flash", from: "saved" })
   expect(s.get("swing")).toEqual({ engine: "claude-code", from: "config" }) // switching one never touches another
-  expect(statSync(path).mode & 0o777).toBe(0o600)
+  expect(modeOf(path)).toBe(0o600)
   expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({ agents: { momentum: { engine: "pi", model: "openrouter/deepseek/deepseek-v4.1-flash" } }, at: "2026-10-28T12:00:00.000Z" })
   const next = EngineState.open(path, { engine: "claude-code" })
   expect(next.get("momentum")).toMatchObject({ engine: "pi", from: "saved" })

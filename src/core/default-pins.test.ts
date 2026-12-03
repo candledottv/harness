@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { DefaultPins, pinnedAddress, readDefaultPins } from "./default-pins"
+import { modeOf } from "../../test/mode"
 
 const A = "TeeOne11111111111111111111111111111111111111"
 const dirs: string[] = []
@@ -25,7 +26,7 @@ test("a pin holds only for the line it was found for, and survives a restart", (
   expect(pins.get("momentum", "bot")).toBe(A)
   expect(pins.get("momentum", "spare")).toBeUndefined()
   expect(pins.get("momentum", undefined)).toBeUndefined()
-  expect(statSync(file).mode & 0o777).toBe(0o600)
+  expect(modeOf(file)).toBe(0o600)
   expect(new DefaultPins(file).get("momentum", "bot")).toBe(A)
   expect(pinnedAddress(readDefaultPins(file), "momentum", "bot")).toBe(A)
 })

@@ -132,8 +132,9 @@ async function setup(o: { bots?: BotEntry[]; held?: BotExitsDeps["held"]; holdin
   const settle = async (opId: string, ok: boolean, code = "SWAP_FAILED") => {
     if (ok) await journal.append({ type: "operation.succeeded", mode: "live", agent: "momentum", opId, fill: { side: "sell", mint: MOON, wallet: "embedded", asset: "SOL", tokensRaw: "1000000", assetRaw: "20000000", feeRaw: "0", measured: "chain", assetUsd: 200 } })
     else await journal.append({ type: "operation.failed", mode: "live", agent: "momentum", opId, error: { code, message: "The swap failed." } })
-    // The exit's end is journalled as the outcome's row is noted.
-    await Bun.sleep(5)
+    // The exit's end is journalled as the outcome's row is noted: a row after it, when there is one.
+    const noted = journal.rows().length
+    for (let waited = 0; journal.rows().length === noted && waited < 200; waited += 5) await Bun.sleep(5)
   }
   /** Candle's market read, a moment after anything already filled: a read as a buy fills is the price before it. */
   const price = (usd: number, decimals?: number) => {
@@ -576,7 +577,7 @@ describe("a sell that didn't go through", () => {
     await s.enter()
     s.price(2)
     s.exits.flatten(bot(), { how: "view" })
-    await Bun.sleep(5)
+    for (let waited = 0; s.sent.length === 0 && waited < 5000; waited += 5) await Bun.sleep(5)
     expect(s.sent).toHaveLength(1)
     // Removed with its positions sold: the bot goes while its sell is still on its way.
     await s.journal.append({ type: "bot.removed", mode: "live", agent: "momentum", name: "conf", positions: "flatten", by: "view-1" })
@@ -594,10 +595,10 @@ describe("a sell that didn't go through", () => {
     await s.enter()
     s.price(2)
     s.exits.flatten(bot(), { how: "view" })
-    await Bun.sleep(5)
+    for (let waited = 0; s.sent.length === 0 && waited < 5000; waited += 5) await Bun.sleep(5)
     expect(s.sent).toHaveLength(1)
     await s.journal.append({ type: "operation.refused", mode: "live", agent: "momentum", opId: "op-exit-2", error: { code: "PRE_SIGN_FAILED", message: "The built transaction failed the pre-sign safety check (simulation_failed); nothing was signed or sent. Retry to build a fresh one." } })
-    await Bun.sleep(5)
+    for (let waited = 0; s.rows("bot.exit_ended").length === 0 && waited < 5000; waited += 5) await Bun.sleep(5)
     expect(String(s.rows("bot.exit_ended")[0]!.words)).toContain("; it's tried again")
     await s.exits.check()
     expect(s.sent).toHaveLength(2)

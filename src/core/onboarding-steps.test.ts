@@ -9,6 +9,7 @@ import { fakeCodex } from "../../test/fake-codex"
 import { setupProfile } from "../setup/candle-profile"
 import type { OnboardingView } from "../setup/onboarding"
 import { METHOD_ROLES } from "./server"
+import { PANES } from "../../test/panes"
 
 const cores: TestCore[] = []
 afterAll(() => cleanupHomes())
@@ -42,7 +43,7 @@ async function setupCore(script: Record<string, unknown>, extra: { engine?: Reco
 }
 
 describe("step 1, sign in to Candle", () => {
-  test("a new profile signs in by Candle's own device code in the pane, named so it can't collide, and is recorded once Candle shows it signed in", async () => {
+  test.skipIf(!PANES)("a new profile signs in by Candle's own device code in the pane, named so it can't collide, and is recorded once Candle shows it signed in", async () => {
     const s = await setupCore({ profileList: [PROFILE_ROW("candle-harness", false), PROFILE_ROW("desk", false)], authStatus: { exit: 1, body: { ok: false, code: "PROFILE_UNRESOLVED", message: "Several profiles and none selected." } } })
     let v = await s.get()
     expect(v.facts.signIn).toEqual({ state: "signed-out", code: "PROFILE_UNRESOLVED" })
@@ -72,7 +73,7 @@ describe("step 1, sign in to Candle", () => {
     expect(s.t.core.journal.rows().find((x) => x.type === "onboarding.profile")).toMatchObject({ profile: "candle-harness-2", wrote: true })
   }, 30_000)
 
-  test("0.2's candle-tui profile, with no candle-harness one on the machine, is signed in again rather than a second profile made", async () => {
+  test.skipIf(!PANES)("0.2's candle-tui profile, with no candle-harness one on the machine, is signed in again rather than a second profile made", async () => {
     expect(setupProfile(["candle-tui", "desk"])).toMatchObject({ profile: "candle-tui", reused: true })
     expect(setupProfile(["candle-tui", "candle-harness"])).toEqual({ profile: "candle-harness-2", reused: false })
     expect(setupProfile(["candle-tui", "candle-harness-2"])).toEqual({ profile: "candle-harness", reused: false })
@@ -107,7 +108,7 @@ describe("step 1, sign in to Candle", () => {
     expect((r.result as { opened: { card: { kind: string } } }).opened.card.kind).toBe("ceremony")
   })
 
-  test("a sign-in Candle doesn't show records nothing, and says so", async () => {
+  test.skipIf(!PANES)("a sign-in Candle doesn't show records nothing, and says so", async () => {
     const s = await setupCore({ profileList: [], authStatus: { exit: 1, body: { ok: false, code: "NOT_SIGNED_IN" } } })
     const r = (await s.view.request("onboarding.signIn", {})).result as { profile: string; opened: { ticket: string; ticketId: string } }
     expect(r.profile).toBe("candle-harness")
@@ -166,7 +167,7 @@ describe("step 1, sign in to Candle", () => {
 })
 
 describe("step 2, connect your agent", () => {
-  test("a harness's own sign-in runs its fixed command, as the person, with nothing of Candle's, and the engine is read again after", async () => {
+  test.skipIf(!PANES)("a harness's own sign-in runs its fixed command, as the person, with nothing of Candle's, and the engine is read again after", async () => {
     const codex = fakeCodex()
     const s = await setupCore({}, { engine: { codex: { path: codex.bin } } })
     expect((await s.view.request("onboarding.harness", { engine: "nope" })).error?.message).toContain("engine is one of")
@@ -183,7 +184,7 @@ describe("step 2, connect your agent", () => {
     expect(s.t.core.journal.rows().filter((x) => x.type.startsWith("onboarding.harness")).map((x) => x.type)).toEqual(["onboarding.harness", "onboarding.harness_ended"])
   }, 30_000)
 
-  test("the test message: the doctor's one-word turn on the engine and model picked, kept with them, so step 2 can be passed", async () => {
+  test.skipIf(!PANES)("the test message: the doctor's one-word turn on the engine and model picked, kept with them, so step 2 can be passed", async () => {
     const codex = fakeCodex({ fixture: "codex" })
     const s = await setupCore({}, { engine: { codex: { path: codex.bin } } })
     expect((await s.view.request("onboarding.test", {})).error?.data?.code).toBe("NO_ENGINE")

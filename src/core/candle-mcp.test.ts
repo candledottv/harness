@@ -10,6 +10,8 @@ import fixture from "../../test/fixtures/candle-tools.json"
 import { allowEnv } from "../shared/child"
 import { pidIsAlive } from "../shared/lock"
 import { candleConfigDir, CandleMcpPool, type ChildOptions, childLaunch, MIN_CANDLE_MCP, toOutcome, UnknownAgent, versionAtLeast } from "./candle-mcp"
+import { modeOf } from "../../test/mode"
+import { removeWhenFree } from "../../test/tmp"
 
 const KEY_A = `cndl_live_${"a".repeat(40)}`
 const KEY_B = `cndl_live_${"b".repeat(40)}`
@@ -22,7 +24,7 @@ beforeAll(async () => {
   fakeBin = join(binDir, "candle")
   await $`bun build --compile ${join(import.meta.dir, "../../test/fake-candle-mcp.ts")} --outfile ${fakeBin}`.quiet()
 })
-afterAll(() => rmSync(binDir, { recursive: true, force: true }))
+afterAll(() => removeWhenFree(binDir))
 
 const pools: CandleMcpPool[] = []
 const dirs: string[] = []
@@ -76,10 +78,13 @@ describe("starting the children", () => {
     const { pool, stateDir } = setup()
     await pool.start()
     const configDir = candleConfigDir(stateDir, "momentum")
-    expect(seen(stateDir, "momentum").env).toEqual(
-      allowEnv(process.env, { CANDLE_API_KEY: KEY_A, CANDLE_CONFIG_DIR: configDir, CANDLE_NO_UPDATE_NOTIFIER: "1" }),
-    )
-    expect(statSync(configDir).mode & 0o777).toBe(0o700)
+    const allowed = allowEnv(process.env, { CANDLE_API_KEY: KEY_A, CANDLE_CONFIG_DIR: configDir, CANDLE_NO_UPDATE_NOTIFIER: "1" })
+    const env = { ...seen(stateDir, "momentum").env }
+    // libuv gives every child on Windows these, from the parent's environment, whatever it's started with.
+    const fromWindows = ["HOMEDRIVE", "HOMEPATH", "LOGONSERVER", "PATH", "SYSTEMDRIVE", "SYSTEMROOT", "TEMP", "USERDOMAIN", "USERNAME", "USERPROFILE", "WINDIR"]
+    if (process.platform === "win32") for (const name of fromWindows) if (!(name in allowed)) delete env[name]
+    expect(env).toEqual(allowed)
+    expect(modeOf(configDir)).toBe(0o700)
   })
 
   test("CANDLE_IMAGE_DIR never reaches a child, even when the core has it: launch images go by URL only", () => {

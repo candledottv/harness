@@ -11,6 +11,7 @@ import type { EngineId } from "../engine/engine"
 import { PROTOCOL_VERSION } from "../shared/rpc"
 import { deleteFromMemory, diffFields, diffMemory, entryId, INDEX_READ_MAX, indexEntries, MEMORY_DIR, MEMORY_INDEX, MemoryBook, memoryView, memoryWords, pinInMemory, readMemory } from "./memory"
 import { TradeLog } from "./trade-log"
+import { TMP } from "../../test/tmp"
 
 const cores: TestCore[] = []
 afterEach(async () => {
@@ -18,7 +19,7 @@ afterEach(async () => {
 })
 afterAll(cleanupHomes)
 
-const research = () => mkdtempSync("/tmp/chrn-mem-")
+const research = () => mkdtempSync(join(TMP, "chrn-mem-"))
 const put = (root: string, rel: string, text: string) => {
   mkdirSync(join(root, rel, ".."), { recursive: true })
   writeFileSync(join(root, rel), text)

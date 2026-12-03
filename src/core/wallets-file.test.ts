@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { parseWalletsFile, serializeWalletsFile, WALLETS_HEADER, WalletsFileStore } from "./wallets-file"
+import { modeOf } from "../../test/mode"
 
 const A = "Embd3333333333333333333333333333333333333333"
 const B = "Dest6666666666666666666666666666666666666666"
@@ -82,7 +83,7 @@ describe("the file on disk", () => {
     expect(s.read()).toEqual({ names: {}, groups: {}, problems: [] })
     expect(s.write({ [A]: "main" })).toEqual({ ok: true })
     expect(s.read().names).toEqual({ [A]: "main" })
-    expect(statSync(path).mode & 0o777).toBe(0o600)
+    expect(modeOf(path)).toBe(0o600)
     expect(s.write({ [A]: undefined })).toEqual({ ok: true })
     expect(s.read().names).toEqual({})
   })

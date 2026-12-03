@@ -100,8 +100,8 @@ test("a view token that can't be written isn't switched to: the old one still at
   const dir = join(paths.viewToken, "..")
   chmodSync(dir, 0o500)
   try {
-    // Root writes anywhere: the check means something only where the folder really refuses.
-    if (process.getuid?.() !== 0) {
+    // Root writes anywhere, and Windows's chmod takes no write away: the check means something only where the folder really refuses.
+    if (process.platform !== "win32" && process.getuid?.() !== 0) {
       await expect(book.rotateViewToken()).rejects.toThrow()
       expect(readFileSync(paths.viewToken, "utf8").trim()).toBe(before)
       expect(book.authenticate(before)).toEqual({ role: "view" })

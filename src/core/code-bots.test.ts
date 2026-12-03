@@ -9,6 +9,7 @@ import { Redactor } from "../shared/redact"
 import { BotsFileStore, type CodeBotEntry, parseBotsFile, serializeBotsFile } from "./bots-file"
 import { codeBotCard, codeBotHash, codeBotWords, codeChanges, type CodeRunSettings, commandShown, folderShown } from "./code-bots"
 import { TokenBook } from "./tokens"
+import { modeOf } from "../../test/mode"
 
 const dirs: string[] = []
 afterAll(() => {
@@ -58,7 +59,7 @@ describe("bots.toml with a code bot", () => {
     const path = join(scratch(), "bots.toml")
     const store = new BotsFileStore(path)
     expect(store.write({ momentum: ENTRY })).toEqual({ ok: true })
-    expect(statSync(path).mode & 0o777).toBe(0o600)
+    expect(modeOf(path)).toBe(0o600)
     const rules = parseBotsFile(RULES_TOML).bots[0]!
     expect(store.write({ momentum: { ...rules, name: "momentum" } })).toEqual({ ok: false, message: 'A code bot is already named "momentum", so nothing changed.' })
     expect(store.write({ conf: rules })).toEqual({ ok: true })
@@ -139,7 +140,7 @@ describe("a code bot's token", () => {
 
     // Only hashes on disk, 0600.
     const disk = readFileSync(join(dir, "tokens.json"), "utf8")
-    expect(statSync(join(dir, "tokens.json")).mode & 0o777).toBe(0o600)
+    expect(modeOf(join(dir, "tokens.json"))).toBe(0o600)
     // The secret is everything after `ch?_<id>_`; it may itself hold an underscore.
     for (const t of [first.token, harness.token, build.token]) expect(disk).not.toContain(t.slice("chb_".length + 12 + 1))
 

@@ -2,6 +2,7 @@
 // request in camelCase and the token request with `apiKey: { key, keyPrefix }`, or `apiKey: null` and `apiKeyError`
 // when it approved the sign-in and made no key. The answer's `deviceToken` is never read.
 import { spawn } from "node:child_process"
+import { join } from "node:path"
 import { PRODUCTION_API } from "../setup/candle-profile"
 
 export const DEVICE_CODE_PATH = "/api/v1/agent/device/code"
@@ -48,7 +49,8 @@ export function openBrowserUrl(url: string, env: Record<string, string | undefin
   if (!safe) return Promise.resolve(false)
   return new Promise((resolve) => {
     try {
-      const child = spawn(platform === "darwin" ? "open" : "xdg-open", [safe], { stdio: "ignore", detached: true, env: env as NodeJS.ProcessEnv })
+      const [opener, ...args] = platform === "darwin" ? ["open"] : platform === "win32" ? [join(process.env.SystemRoot ?? "C:\\Windows", "System32", "rundll32.exe"), "url.dll,FileProtocolHandler"] : ["xdg-open"]
+      const child = spawn(opener!, [...args, safe], { stdio: "ignore", detached: true, env: env as NodeJS.ProcessEnv })
       child.on("spawn", () => resolve(true))
       child.on("error", () => resolve(false))
       child.unref()
