@@ -92,7 +92,7 @@ import { buildNames, renameCommand, short, walletName } from "../core/wallet-nam
 import { resolveGroups } from "../core/wallet-groups"
 import { WalletsFileStore } from "../core/wallets-file"
 import { type EmptyState, isCounted, previewArgv, readPreview } from "../core/empty-accounts"
-import { ONBOARDING_STEPS, OnboardingStore, signInFrom } from "./onboarding"
+import { credentialStoreClosed, ONBOARDING_STEPS, OnboardingStore, signInFrom } from "./onboarding"
 import { defaultServiceDeps, oldServiceFile, type ServiceDeps, serviceState, type ServiceState } from "./service"
 import { TriggersFileStore } from "../core/triggers-file"
 import type { TriggersTopic } from "../core/triggers"
@@ -1517,8 +1517,15 @@ async function profileChecks(config: Config, env: Record<string, string | undefi
   const line = (state: CheckState, text: string, fix?: string): Check => ({ area: "candle", state, text, ...(fix ? { fix } : {}) })
   const recorded = config.candle.profile
   const acting = actingProfile(env, recorded)
+  const cli = new CandleCli({ cliPath: config.candle.cliPath, rpcUrl: undefined, keyFor: () => undefined, parentEnv: env, profile: () => recorded })
+  const status = async () => cli.runExact({ argv: ["auth", "status", ...(recorded ? ["--profile", recorded] : []), "--json"], json: true, timeoutMs: 15_000 }).catch(() => undefined)
+  // Where the CLI can't open its credential store in runs like the core's, no sign-in can be kept or read: said first, in its words.
+  const closedLine = (closed: string) =>
+    line("fail", `the candle CLI can't open its credential store in the Candle Harness's runs, so no Candle sign-in can be kept here: ${closed}`, "Set CANDLE_KEYRING_PASSPHRASE where the Candle Harness starts (its candle runs take it from there), then sign in again.")
   if (recorded === undefined) {
     if (acting.unresolved) return [line("warn", `config.toml names no candle.profile, and the candle CLI has several profiles with none selected (${acting.unresolved.join(", ")}), so its runs refuse (PROFILE_UNRESOLVED)`, "Run `candle-harness setup` to pick the one the Candle Harness acts as, or `candle profile use <name>`.")]
+    const closed = ask ? credentialStoreClosed((await status())?.json) : undefined
+    if (closed) return [closedLine(closed)]
     return [line("ok", `config.toml names no candle.profile, so each candle run acts as the CLI's own pick${acting.name ? ` (now ${acting.name})` : ""}; \`candle-harness setup\` records one`)]
   }
   if (acting.missing) {
@@ -1526,8 +1533,9 @@ async function profileChecks(config: Config, env: Record<string, string | undefi
     return [line("fail", `config.toml's candle.profile is ${recorded}, which isn't one of the candle CLI's profiles${has}, so every candle run the Candle Harness makes refuses`, "Run `candle-harness setup` to sign in again, or set candle.profile in config.toml to one of the CLI's profiles.")]
   }
   if (!ask) return [line("ok", `the Candle Harness acts as the candle CLI's profile ${recorded} (config.toml's candle.profile)`)]
-  const cli = new CandleCli({ cliPath: config.candle.cliPath, rpcUrl: undefined, keyFor: () => undefined, parentEnv: env, profile: () => recorded })
-  const run = await cli.runExact({ argv: ["auth", "status", "--profile", recorded, "--json"], json: true, timeoutMs: 15_000 }).catch(() => undefined)
+  const run = await status()
+  const closed = credentialStoreClosed(run?.json)
+  if (closed) return [closedLine(closed)]
   const signed = signInFrom(run ? { exitCode: run.exitCode, json: run.json } : undefined)
   if (signed.state === "signed-in") return [line("ok", `the Candle Harness acts as the candle CLI's profile ${recorded} (config.toml's candle.profile), signed in${signed.account ? ` as ${short(signed.account)}` : ""}`)]
   if (signed.state === "signed-out") return [line("fail", `the Candle Harness acts as the candle CLI's profile ${recorded}, which isn't signed in${signed.code ? ` (${signed.code})` : ""}, so owner steps and the CLI's reads refuse`, `Run \`candle auth login --profile ${recorded}\`, or \`candle-harness setup\`.`)]
