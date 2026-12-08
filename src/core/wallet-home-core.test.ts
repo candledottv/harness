@@ -2,10 +2,11 @@
 // is refused both; the vault is read with `vault status --json` and nothing else, and no word of its answer
 // beyond its own fields reaches the result or the journal; Windows has no vault and runs nothing.
 import { afterAll, afterEach, describe, expect, test } from "bun:test"
-import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { cleanupHomes, prefixedKey, startTestCore, type TestCore, until } from "../../test/core-fixture"
+import { modeOf } from "../../test/mode"
 import type { CoreOptions } from "./core-main"
 import type { Machine, WalletHome } from "../shared/wallet-home"
 
@@ -67,7 +68,7 @@ describe("the wallet home through a running core", () => {
   }, 30_000)
 
   test("the vault balances: the person's switch, kept 0600 and journalled; on, the vault keys are read and counted in the total", async () => {
-    const s = await setup()
+    const s = await setup({ machine: "linux" })
     const before = await s.home()
     const on = (await s.view.request("wallet.vaultBalances", { on: true })).result as WalletHome
     expect(on.vault.balances).toBe(true)
@@ -75,7 +76,7 @@ describe("the wallet home through a running core", () => {
     expect(on.total.vault).toBe(true)
     expect(on.total.usd).toBeGreaterThanOrEqual(before.total.usd)
     expect(JSON.parse(readFileSync(s.t.p.vaultBalances, "utf8")).on).toBe(true)
-    expect(statSync(s.t.p.vaultBalances).mode & 0o777).toBe(0o600)
+    expect(modeOf(s.t.p.vaultBalances)).toBe(0o600)
     expect(s.t.core.journal.rows().filter((r) => r.type === "vault.balances").map((r) => r.on)).toEqual([true])
     expect((await s.view.request("wallet.vaultBalances", { on: "yes" })).error).toBeDefined()
     const off = (await s.view.request("wallet.vaultBalances", { on: false })).result as WalletHome
