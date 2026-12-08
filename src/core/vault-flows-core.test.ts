@@ -196,15 +196,15 @@ describe("the vault's guided steps", () => {
     expect(texts(made.shown).filter((t) => /^Type word \d+: $/.test(t))).toHaveLength(3)
     expect((await s.view.request(VAULT_FLOW_METHOD, { flow: "restore" })).error?.data?.code).toBe("VAULT_EXISTS")
     const r = await setup({ vault: { missing: true } })
-    for (const counts of [{ vault: -1 }, { vault: RESTORE_COUNT_MAX + 1 }, { vault: 1.5 }, { vault: "3" }, { evm: 2 }, [3], null]) {
+    for (const counts of [{ vault: -1 }, { vault: RESTORE_COUNT_MAX + 1 }, { vault: 1.5 }, { vault: "3" }, { evm: RESTORE_COUNT_MAX + 1 }, { evmTee: 2 }, [3], null]) {
       expect({ counts, code: (await r.view.request(VAULT_FLOW_METHOD, { flow: "restore", counts })).error?.data?.code }).toEqual({ counts, code: "BAD_FIELD" })
     }
-    const restored = await runFlow(r, { flow: "restore", counts: { vault: 3, tee: 0 } })
+    const restored = await runFlow(r, { flow: "restore", counts: { vault: 3, tee: 0, evm: 2 } })
     // With no API key stored the CLI reads no exposure and ends at exit 3: the restore's own words, never a send's.
     expect(restored.outcome).toMatchObject({ kind: "pending", exitCode: 3, words: rowFor("vault restore")!.pane!.exit3 })
     expect(restored.shown.find((st) => st.text.startsWith("Recovery phrase"))?.kind).toBe("secret")
     // Each count goes as the CLI's own flag, and the one left out is the CLI's own 1.
-    expect(texts(restored.shown).some((t) => t.includes("Recovered 4 address(es) from the phrase."))).toBe(true)
+    expect(texts(restored.shown).some((t) => t.includes("Recovered 6 address(es) from the phrase."))).toBe(true)
   }, 120_000)
 
   channel("the fields are the closed table's: a command line, a relative path, a way in the vault doesn't list, a Mac's factor elsewhere are refused before anything runs", async () => {

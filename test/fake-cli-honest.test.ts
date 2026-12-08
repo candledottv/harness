@@ -53,6 +53,7 @@ test.skipIf(process.platform === "win32")("the fake CLI's ceremonies have the sh
   await run(FLOWS.phraseStopped, () => startFlow(view, { flow: "phrase-show" }), { ...made, stopAt: /^Press Enter when you have saved the 24 words/ })
   await run(FLOWS.newKey, () => startFlow(view, { flow: "new-key", chain: "solana", label: "cold" }), made)
   await run(FLOWS.newKeySecond, () => startFlow(view, { flow: "new-key", chain: "solana", label: "warm" }), made)
+  await run(FLOWS.newKeyEvm, () => startFlow(view, { flow: "new-key", chain: "evm", label: "hood" }), made)
   const cold = /Address\s+([1-9A-HJ-NP-Za-km-z]{32,44})/.exec(shownOf(runs.get(FLOWS.newKey)!.shown))?.[1]
   expect(cold).toBeDefined()
   view = await fakeCore(a, [{ address: cold!, label: "cold" }])

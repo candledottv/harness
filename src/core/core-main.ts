@@ -121,7 +121,7 @@ import { flowWords } from "./vault-flows"
 import { type AgentAccess, type KeyChangeAnswer, type KeyChangeId, type KeyChangeRequest, type KeyChangeWay, KEY_CHANGE_METHOD, KEY_CHANGE_WORDS, KEY_PREFIX, levelOf, WALLET_KEYS_METHOD } from "../shared/agent-access"
 import { NO_VAULT_FLOWS_HERE, VAULT_FLOW_METHOD, VAULT_FLOWS, type VaultFlowId, type VaultFlowRequest, type VaultFlowStart } from "../shared/vault-flows"
 import { WALLET_TOPIC, type WalletTopicEvent } from "../shared/wallet-topic"
-import { applyChange, changeFrom, freeAgentName, freshState, keyFrom, OnboardingStore, onboardingProgress, signInFrom, stepBack, testedOn, withFinished, withTested, type OnboardingFacts, type OnboardingState, type OnboardingView } from "../setup/onboarding"
+import { applyChange, changeFrom, credentialStoreClosed, freeAgentName, freshState, keyFrom, OnboardingStore, onboardingProgress, signInFrom, stepBack, testedOn, withFinished, withTested, type OnboardingFacts, type OnboardingState, type OnboardingView } from "../setup/onboarding"
 import { recordAgentLimits, recordAgentRun, storeNewAgentKey, validateKeyPaste } from "../setup/key-add"
 import { openBrowserUrl, pollOAuthDeviceToken, startOAuthDeviceFlow } from "./oauth"
 import { actingProfile, PRODUCTION_API, profilesFrom, recordProfile, setupProfile } from "../setup/candle-profile"
@@ -3862,6 +3862,9 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
     s.handle("onboarding.signIn", async (_params, call) => {
       mainViewOnly(call, "Signing in to Candle")
       const client = faceClient(call)
+      // A sign-in the CLI couldn't keep isn't started: the CLI's own words say why (CLI 0.13.77 and later say so).
+      const closed = credentialStoreClosed((await ownerJson(["auth", "status"]))?.json)
+      if (closed) throw refused("CREDENTIAL_STORE_CLOSED", `${closed}${/[.!?]$/.test(closed) ? "" : "."} Nothing was started.`)
       if (candleProfile) return { profile: candleProfile, opened: await cliTool.signIn(client, { profile: candleProfile }) }
       const listed = profilesFrom(await ownerJson(["profile", "list"]).then((r) => (r ? { exitCode: r.exitCode, json: r.json } : undefined))) ?? []
       // 0.2's own profile, when it's there and no new one is, signs in again: it already names its host.

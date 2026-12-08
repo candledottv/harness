@@ -12,7 +12,7 @@ import { readViewToken } from "../core/tokens"
 import { paths, type Paths } from "../paths"
 import { PROTOCOL_VERSION } from "../shared/rpc"
 import { storeNewAgentKey } from "./key-add"
-import { applyChange, changeFrom, freshState, keyFrom, type OnboardingView, onboardingProgress, parseState, signInFrom, stepBack } from "./onboarding"
+import { applyChange, changeFrom, credentialStoreClosed, freshState, keyFrom, type OnboardingView, onboardingProgress, parseState, signInFrom, stepBack } from "./onboarding"
 import { modeOf } from "../../test/mode"
 
 afterAll(() => cleanupHomes())
@@ -28,6 +28,18 @@ describe("single Connect Candle progress and helpers", () => {
     const unknown = recorded("clicmd-auth-status-unknown-profile")
     expect(signInFrom({ exitCode: unknown.exit, json: unknown.stdout })).toEqual({ state: "signed-out", code: "PROFILE_UNRESOLVED" })
     expect(signInFrom({ exitCode: 1, json: undefined, stderr: `\x1b[31mbad key cndl_live_${"q".repeat(30)}\x1b[0m` })).toEqual({ state: "unreadable", said: "bad key cndl_…" })
+  })
+
+  test("a credential store the CLI says can't open makes not signed in say why, in its words; an open one, or none said, is as before", () => {
+    const reason = "No keychain available and no CANDLE_KEYRING_PASSPHRASE set; set it to use the encrypted file store on this machine"
+    const status = (credentialStore?: unknown) => ({ exitCode: 0, json: { backend: "encrypted-file", profile: "default", rows: [], ...(credentialStore === undefined ? {} : { credentialStore }) } })
+    expect(signInFrom(status({ canOpen: false, reason }))).toEqual({ state: "unreadable", said: reason })
+    expect(signInFrom(status({ canOpen: false, reason: `\x1b[31m${reason}\x1b[0m` }))).toEqual({ state: "unreadable", said: reason })
+    expect(signInFrom(status({ canOpen: false }))).toEqual({ state: "unreadable", said: "The candle CLI can't open its credential store here." })
+    expect(signInFrom(status({ canOpen: true }))).toEqual({ state: "signed-out" })
+    expect(signInFrom(status())).toEqual({ state: "signed-out" })
+    expect(credentialStoreClosed({ credentialStore: { canOpen: "false", reason } })).toBeUndefined()
+    expect(credentialStoreClosed(null)).toBeUndefined()
   })
 
   test("keyFrom detects stored or orphaned key prefixes", () => {

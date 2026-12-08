@@ -108,6 +108,23 @@ describe("step 1, sign in to Candle", () => {
     expect((r.result as { opened: { card: { kind: string } } }).opened.card.kind).toBe("ceremony")
   })
 
+  test("where the CLI says its credential store can't open here, setup says why in its words and starts no sign-in; where it opens, or an older CLI says nothing, the sign-in opens as before", async () => {
+    const reason = "No keychain available and no CANDLE_KEYRING_PASSPHRASE set; set it to use the encrypted file store on this machine"
+    const notSignedIn = { exit: 0, body: { backend: "encrypted-file", profile: "default", rows: [] } }
+    const closed = await setupCore({ version: "0.13.77", profileList: [], authStatus: notSignedIn, credentialStore: { canOpen: false, reason }, authLogin: {} })
+    expect((await closed.get()).facts.signIn).toEqual({ state: "unreadable", said: reason })
+    const r = await closed.view.request("onboarding.signIn", {})
+    expect(r.error?.data?.code).toBe("CREDENTIAL_STORE_CLOSED")
+    expect(r.error?.message).toContain(`${reason}. Nothing was started.`)
+    for (const credentialStore of [{ canOpen: true }, undefined]) {
+      const s = await setupCore({ version: "0.13.77", profileList: [], authStatus: notSignedIn, ...(credentialStore ? { credentialStore } : {}) })
+      expect((await s.get()).facts.signIn).toEqual({ state: "signed-out" })
+      const opened = await s.view.request("onboarding.signIn", {})
+      expect(opened.error).toBeUndefined()
+      expect((opened.result as { opened: { card: { kind: string } } }).opened.card.kind).toBe("ceremony")
+    }
+  })
+
   test.skipIf(!PANES)("a sign-in Candle doesn't show records nothing, and says so", async () => {
     const s = await setupCore({ profileList: [], authStatus: { exit: 1, body: { ok: false, code: "NOT_SIGNED_IN" } } })
     const r = (await s.view.request("onboarding.signIn", {})).result as { profile: string; opened: { ticket: string; ticketId: string } }

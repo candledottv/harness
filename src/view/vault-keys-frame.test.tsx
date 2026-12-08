@@ -117,20 +117,19 @@ test("the vault card says what's next from its status alone, offers each step he
   expect(flat(none.setup)).toContain("restore from your 24 words")
 })
 
-test("restore: how many of each the person had, typed; one left empty goes as the CLI's own 1, one past its bound never goes", async () => {
+test("restore: how many of each the person had, typed; one left empty goes as the CLI's own default, one past its bound never goes", async () => {
   const none = await walletTab(120, 30, fullHome({ vault: { state: "missing", readAt: CLOCK } }))
-  none.session.flowAnswer = (params) => ({ state: "started", ceremonyId: "flow-3", flow: params.flow, command: "candle vault restore --phrase --count 3 --tee-count 2", notes: [], sensitive: true })
+  none.session.flowAnswer = (params) => ({ state: "started", ceremonyId: "flow-3", flow: params.flow, command: "candle vault restore --phrase --count 3 --tee-count 2 --evm-count 1", notes: [], sensitive: true })
   await keys(none.setup, "v")
   await click(none.setup, "restore from your 24 words")
   expect(flat(none.setup)).toContain("never makes a new key")
-  await keys(none.setup, "9999", "enter", "2", "enter", "enter")
+  await keys(none.setup, "9999", "enter", "enter", "enter", "enter")
   expect(flat(none.setup)).toContain(`Each count is a whole number from 0 to ${RESTORE_COUNT_MAX}, or empty.`)
   expect(asked(none, "vault.flow")).toEqual([])
-  await keys(none.setup, "up", "up", "backspace", "backspace", "backspace")
-  await keys(none.setup, "3")
+  await keys(none.setup, "up", "up", "up", "backspace", "backspace", "backspace", "3", "enter", "2", "enter", "enter")
   await compare("vault-flow-restore-120x30", none.setup)
-  await keys(none.setup, "down", "down", "enter")
-  expect(asked(none, "vault.flow")).toEqual([{ flow: "restore", counts: { vault: 3, tee: 2 } }])
+  await keys(none.setup, "1", "enter")
+  expect(asked(none, "vault.flow")).toEqual([{ flow: "restore", counts: { vault: 3, tee: 2, evm: 1 } }])
 })
 
 test("show the recovery phrase: the CLI's steps in place, the passphrase typed hidden, the words gone when the CLI clears them and when it ends", async () => {

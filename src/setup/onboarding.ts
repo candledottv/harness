@@ -118,14 +118,28 @@ export function signInFrom(run: { exitCode: number; json: unknown; stderr?: stri
   }
   const rows = Array.isArray(body.rows) ? (body.rows as { check?: unknown; state?: unknown }[]) : []
   const device = rows.find((r) => r?.check === "Device token")
+  // Not signed in where the CLI can't open its credential store is said as why, in its own words: no sign-in could be kept.
+  const closed = credentialStoreClosed(body)
+  const signedOut = (code?: string): OnboardingFacts["signIn"] => (closed ? { state: "unreadable", said: closed } : { state: "signed-out", ...(code ? { code } : {}) })
   // `auth status` exits 1 when any check fails, the CLI's own API key's included (a revoked working key
   // read as "not signed in"). Signed in is the device token's check alone, when there is one.
-  if (run.exitCode !== 0 && !device) return { state: "signed-out", ...(typeof body.code === "string" && /^[A-Z][A-Z0-9_]{0,63}$/.test(body.code) ? { code: body.code } : {}) }
+  if (run.exitCode !== 0 && !device) return signedOut(typeof body.code === "string" && /^[A-Z][A-Z0-9_]{0,63}$/.test(body.code) ? body.code : undefined)
   const signedIn = device ? device.state === "PASS" : typeof body.deviceTokenPrefix === "string" || body.signedIn === true
-  if (!signedIn) return { state: "signed-out" }
+  if (!signedIn) return signedOut()
   const account = typeof body.account === "string" && isAddressShaped(body.account) ? body.account : undefined
   const profile = isProfileName(body.profile) ? body.profile : undefined
   return { state: "signed-in", ...(account ? { account } : {}), ...(profile ? { profile } : {}) }
+}
+
+/**
+ * Why the candle CLI can't open its credential store in runs like the core's (no keychain, no CANDLE_KEYRING_PASSPHRASE,
+ * no terminal), from `auth status --json`'s `credentialStore`, which CLI 0.13.77 and later report. Undefined when it
+ * opens, and from an older CLI, which doesn't say.
+ */
+export function credentialStoreClosed(json: unknown): string | undefined {
+  const store = typeof json === "object" && json !== null ? (json as { credentialStore?: { canOpen?: unknown; reason?: unknown } }).credentialStore : undefined
+  if (typeof store !== "object" || store === null || store.canOpen !== false) return undefined
+  return cliSaid(typeof store.reason === "string" ? store.reason : undefined) ?? "The candle CLI can't open its credential store here."
 }
 
 /** The CLI's first line on stderr, as words for the screen: no control characters, a key cut to its start, kept short. */

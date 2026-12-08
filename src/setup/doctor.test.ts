@@ -89,6 +89,9 @@ interface Setup {
   signedProfiles?: string[]
   /** The fake CLI's close-empty script. */
   closeEmpty?: { accounts?: Record<string, number>; off?: boolean }
+  /** CLI 0.13.77 and later: whether its credential store opens here, and `auth status`'s answer (test/fake-candle-cli.ts). */
+  credentialStore?: { canOpen: true } | { canOpen: false; reason: string }
+  authStatus?: { exit: number; body: unknown }
   /** Default engine in config.toml (defaults to "claude-code" for existing Claude CLI fixtures). */
   defaultEngine?: string
 }
@@ -122,6 +125,8 @@ async function setup(s: Setup = {}): Promise<{ env: Record<string, string>; p: P
       ...(s.lpEnabled ? { lpEnabled: true } : {}),
       ...(s.vault ? { vault: s.vault } : {}),
       ...(s.closeEmpty ? { closeEmpty: s.closeEmpty } : {}),
+      ...(s.credentialStore ? { credentialStore: s.credentialStore } : {}),
+      ...(s.authStatus ? { authStatus: s.authStatus } : {}),
     }),
   )
   if (s.cliProfiles) writeFileSync(join(cliConfig, "config.json"), JSON.stringify({ profiles: Object.fromEntries(s.cliProfiles.map((n) => [n, {}])) }))
@@ -1358,6 +1363,24 @@ describe("onboarding and the CLI profile", () => {
     ;({ env } = await setup({ profile: "candle-harness", cliProfiles: ["default"] }))
     const checks = await runDoctor({ env, online: false })
     expect(line(checks)).toMatchObject({ state: "fail", text: "config.toml's candle.profile is candle-harness, which isn't one of the candle CLI's profiles (it has default), so every candle run the Candle Harness makes refuses" })
+  })
+
+  test("a CLI that says its credential store can't open in the Candle Harness's runs: said first, in its words; one that opens, or an older CLI that doesn't say, reads as before", async () => {
+    const line = (checks: Check[]) => checks.find((c) => c.area === "candle" && /profile|credential store/.test(c.text))!
+    const reason = "No keychain available and no CANDLE_KEYRING_PASSPHRASE set; set it to use the encrypted file store on this machine"
+    const closed = { canOpen: false as const, reason }
+    const notSignedIn = { exit: 0, body: { backend: "encrypted-file", profile: "default", rows: [] } }
+    const said = { state: "fail", text: `the candle CLI can't open its credential store in the Candle Harness's runs, so no Candle sign-in can be kept here: ${reason}`, fix: expect.stringContaining("CANDLE_KEYRING_PASSPHRASE") }
+    let { env } = await setup({ cliProfiles: ["default"], credentialStore: closed, authStatus: notSignedIn })
+    expect(line(await runDoctor({ env }))).toMatchObject(said)
+    ;({ env } = await setup({ profile: "candle-harness", cliProfiles: ["candle-harness"], credentialStore: closed, authStatus: notSignedIn }))
+    expect(line(await runDoctor({ env }))).toMatchObject(said)
+    for (const credentialStore of [{ canOpen: true as const }, undefined]) {
+      ;({ env } = await setup({ cliProfiles: ["default"], authStatus: notSignedIn, ...(credentialStore ? { credentialStore } : {}) }))
+      expect(line(await runDoctor({ env }))).toMatchObject({ state: "ok", text: expect.stringContaining("config.toml names no candle.profile") })
+      ;({ env } = await setup({ profile: "candle-harness", cliProfiles: ["candle-harness"], signedProfiles: [], ...(credentialStore ? { credentialStore } : {}) }))
+      expect(line(await runDoctor({ env }))).toMatchObject({ state: "fail", fix: "Run `candle auth login --profile candle-harness`, or `candle-harness setup`." })
+    }
   })
 
   test("the recorded profile is the one whose RPC TEE trades read, not the CLI's active one", async () => {
