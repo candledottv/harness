@@ -4,6 +4,7 @@
 import type { CeremonyEvent } from "../shared/ceremony"
 import { FACTOR_WORDS, type FactorChoice, flowProblem, MAC_FACTORS, NEW_AGENT_WALLET_STEPS, VAULT_FLOWS, type VaultFlowId, type VaultFlowRequest, type VaultFlowStart } from "../shared/vault-flows"
 import { type HomeWallet, vaultGroupLabel, type WalletHome, type WayIn } from "../shared/wallet-home"
+import { short } from "../shared/wallet-names"
 import { type CeremonyRun, newRun, type RunEffect, runEvent, runKey, runLines } from "./ceremony-run"
 import { wrap } from "./format"
 import { blank, chip, type Line, line, type Seg } from "./panes/lines"
@@ -208,7 +209,7 @@ function fieldLines(s: VaultFlowState, home: WalletHome | undefined): Line[] {
     if (f === "chain") return fieldLine(s, f, i, s.chain === "solana" ? "Solana" : "Robinhood Chain", { cycles: true })
     if (f === "from") {
       const key = vaultKeysOf(home)[s.from]
-      return fieldLine(s, f, i, key ? `${key.label} (${key.address.slice(0, 4)}…${key.address.slice(-4)})` : "(unlock to list your vault keys)", { cycles: true })
+      return fieldLine(s, f, i, key ? `${key.label} (${short(key.address)})` : "(unlock to list your vault keys)", { cycles: true })
     }
     if (f === "agent") return fieldLine(s, f, i, agentsOf(home)[s.agent] ?? "(no agent has a key here)", { cycles: true })
     const agent = agentsOf(home)[s.agent]

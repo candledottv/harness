@@ -343,6 +343,8 @@ describe("the factor step and paths (an owner row, as the core proposes it)", ()
     const pane = await openPane(c, view, opened, { CANDLE_CONFIG_DIR: dir })
     await until(() => pane.screen().includes("Where to write the backup"))
     pane.type("/tmp/backup-from-the-pane.json\r")
+    await until(() => pane.screen().includes("Vault passphrase"))
+    pane.type(`${PASS}\r`)
     await pane.proc.exited
     const ran = runs(dir)
     expect(ran.at(-1)!.argv).toEqual(["vault", "backup", "--to", "/tmp/backup-from-the-pane.json"])

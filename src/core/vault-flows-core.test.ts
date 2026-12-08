@@ -151,8 +151,9 @@ async function runFlow(s: Awaited<ReturnType<typeof setup>>, req: VaultFlowReque
   expect(s.transcript().filter((f) => f.dir === "in").map((f) => f.frame.id)).toEqual(answered)
   const marks = events(s.view, started.ceremonyId).flatMap((e) => (e.type === "step" ? [e.sensitive === true] : []))
   expect(marks.every((m) => m === VAULT_FLOWS[req.flow].sensitive)).toBe(true)
-  const run = s.runs().at(-1)!
-  expect(run.promptFd).toBeDefined()
+  // The flow's own run, with the prompt channel: the core reads the home again once it ends.
+  const run = s.runs().findLast((r) => `candle ${r.argv.join(" ")}`.startsWith(VAULT_FLOWS[req.flow].runs))
+  expect(run?.promptFd).toBeDefined()
   return { shown, outcome }
 }
 
@@ -181,7 +182,7 @@ describe("the vault's guided steps", () => {
     const promoted = await runFlow(s, { flow: "promote", from: "treasury", agent: "momentum", label: "momentum-tee" })
     // The confirm names the pinned vault key in full, and the person types it.
     expect(promoted.shown.find((st) => st.kind === "confirm")).toMatchObject({ word: "confirm", text: `Type confirm to promote a new TEE wallet with pinned vault ${TREASURY}: ` })
-    expect(s.runs().at(-1)!.argv).toEqual(["vault", "promote", "--from", "treasury", "--label", "momentum-tee", "--to-key", "Momentum"])
+    expect(s.runs().findLast((r) => r.argv[1] === "promote")?.argv).toEqual(["vault", "promote", "--from", "treasury", "--label", "momentum-tee", "--to-key", "Momentum"])
     expect(s.t.opened).toEqual([])
   }, 120_000)
 
@@ -306,8 +307,8 @@ describe("agent access", () => {
     // A narrowing: at once, with the CLI's --yes where it takes one, and no prompt channel.
     const narrowed = (await s.view.request(KEY_CHANGE_METHOD, { change: "level", key: "Momentum", level: "read" })).result as KeyChangeAnswer
     expect(narrowed).toMatchObject({ state: "done", ok: true })
-    expect(s.runs().at(-1)).toMatchObject({ argv: ["keys", "access", "Momentum", "--access", "read", "--yes", "--json"] })
-    expect(s.runs().at(-1)!.promptFd).toBeUndefined()
+    expect(s.runs().findLast((r) => r.argv[1] === "access")).toMatchObject({ argv: ["keys", "access", "Momentum", "--access", "read", "--yes", "--json"] })
+    expect(s.runs().findLast((r) => r.argv[1] === "access")!.promptFd).toBeUndefined()
     // Widening it back: the CLI's own steps, its typed prefix and the owner's browser confirm drawn in the view.
     s.fresh()
     const widen = (await s.view.request(KEY_CHANGE_METHOD, { change: "level", key: "Momentum", level: "write" })).result as KeyChangeAnswer
@@ -319,7 +320,7 @@ describe("agent access", () => {
     expect(shown.find((st) => st.kind === "confirm")).toMatchObject({ word: "Momentum", text: "Type the key prefix Momentum to widen it: " })
     expect(shown.some((st) => st.text.startsWith("This needs your approval in the browser"))).toBe(true)
     expect(s.transcript().filter((f) => f.dir === "in").map((f) => f.frame.id)).toEqual(answered)
-    expect(s.runs().at(-1)!.argv).toEqual(["keys", "access", "Momentum", "--access", "write"])
+    expect(s.runs().findLast((r) => r.argv[1] === "access")!.argv).toEqual(["keys", "access", "Momentum", "--access", "write"])
     // Widening a key to every wallet the CLI's table never runs from here; a key the harness doesn't hold changes in Candle's
     // console. Neither runs a change.
     const before = s.runs().length

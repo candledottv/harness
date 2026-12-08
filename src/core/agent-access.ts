@@ -7,6 +7,7 @@
 import { type AccessKey, type AccessWallet, type KeyChangeId, type KeyChangeRequest, type KeyChangeWay, KEY_PREFIX, type KeyState, levelOf } from "../shared/agent-access"
 import { apiKeyPrefix } from "../shared/api-key"
 import { terminalText } from "../shared/terminal-text"
+import { short } from "../shared/wallet-names"
 import { type KeyCap, resetWords } from "../shared/wallet-home"
 import { nextWindowStart } from "./limits"
 
@@ -75,7 +76,7 @@ export function parseKeyWallets(json: unknown): SelectedWallet[] | undefined {
     const w = rec(raw)
     if (!w || typeof w.linkedWalletId !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(w.linkedWalletId) || typeof w.address !== "string" || !/^[0-9A-Za-z]{20,64}$/.test(w.address)) return []
     const chain = typeof w.chain === "string" ? terminalText(w.chain, { maxLength: 16 }) : ""
-    return [{ linkedWalletId: w.linkedWalletId, address: w.address, chain, name: typeof w.label === "string" && w.label !== "" ? terminalText(w.label, { maxLength: 40 }) : `${w.address.slice(0, 4)}…${w.address.slice(-4)}` }]
+    return [{ linkedWalletId: w.linkedWalletId, address: w.address, chain, name: typeof w.label === "string" && w.label !== "" ? terminalText(w.label, { maxLength: 40 }) : short(w.address) }]
   })
 }
 
