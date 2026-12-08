@@ -4,7 +4,9 @@
 // question itself; a view answers only what the person typed.
 //
 // A flow that may show a secret (a new passphrase, the recovery phrase) is `sensitive`: each of its steps comes on the
-// `ceremony` topic marked so, and a view keeps none of that text past a `clear` or the end.
+// `ceremony` topic marked so. A view drops that text at a `clear` and at the end. The one thing that may stay is what
+// the CLI said after its last ask or `clear`, only when the flow ended `finished` or `pending` (`CeremonyEvent` in
+// ceremony.ts has the whole rule).
 //
 // What the vault card says to do next comes from `candle vault status --json` alone (no unlock): no vault, one way in,
 // no verified backup, a backup older than the vault's last change. What the spec leaves to the terminal stays there,

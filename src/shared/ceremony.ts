@@ -248,7 +248,15 @@ export interface CeremonyOutcome {
 /**
  * What the `ceremony` topic carries, in order, to the view that started the ceremony. `sensitive`: a step of a ceremony
  * that may show a secret (the recovery phrase, a new passphrase), which the CLI's own frame never marks: draw it
- * outside a webview, keep none of its text past a `clear` or the end, and never put it on the clipboard.
+ * outside a webview, and never put it on the clipboard.
+ *
+ * What the view may keep of a ceremony with a `sensitive` step:
+ * - On a `clear` step, drop the text of every step before it.
+ * - On `ended`, with an outcome other than `finished` or `pending`, drop the text of every step.
+ * - On `ended`, `finished` or `pending`, find the last step that is not a `show` (an ask of any kind, `factor`
+ *   included, or a `clear`). Drop it and every step before it; if there is none, drop every step.
+ * - So all that may stay is what the CLI said after its last ask or `clear`: only in the view that ran the ceremony,
+ *   never journalled, logged or sent elsewhere.
  */
 export type CeremonyEvent =
   | { ceremonyId: string; type: "hello"; cli: string }
