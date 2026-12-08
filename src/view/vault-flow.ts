@@ -5,7 +5,7 @@ import type { CeremonyEvent } from "../shared/ceremony"
 import { FACTOR_WORDS, type FactorChoice, flowProblem, MAC_FACTORS, NEW_AGENT_WALLET_STEPS, VAULT_FLOWS, type VaultFlowId, type VaultFlowRequest, type VaultFlowStart } from "../shared/vault-flows"
 import { type HomeWallet, vaultGroupLabel, type WalletHome, type WayIn } from "../shared/wallet-home"
 import { short } from "../shared/wallet-names"
-import { type CeremonyRun, newRun, type RunEffect, runEvent, runKey, runLines } from "./ceremony-run"
+import { type CeremonyRun, newRun, promptPaneLines, type RunEffect, runEvent, runKey, runLines } from "./ceremony-run"
 import { wrap } from "./format"
 import { blank, chip, type Line, line, type Seg } from "./panes/lines"
 import { C } from "./theme"
@@ -230,7 +230,7 @@ function introLines(s: VaultFlowState, home: WalletHome | undefined, width: numb
   out.push(blank())
   if (s.refused) {
     out.push(...wrap(s.refused.words, width).map((t) => line(t, C.bad)))
-    if (s.refused.line) out.push(blank(), { segs: [{ ...chip("run it in the prompt pane", "wallet"), ref: "flow:prompt" }, { text: "  ⏎ puts it on the input line · esc closes", fg: C.dim }] })
+    if (s.refused.line) out.push(blank(), ...promptPaneLines(s.refused.line, "flow:prompt", " · esc closes", width))
   }
   if (s.problem) out.push(...wrap(s.problem, width).map((t) => line(t, C.look)))
   if (s.starting) out.push(line("Starting…", C.dim))

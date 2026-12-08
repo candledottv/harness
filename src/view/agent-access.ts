@@ -5,7 +5,7 @@
 import type { AccessKey, AgentAccess, CapReset, KeyChangeAnswer, KeyChangeId, KeyChangeRequest, KeyChangeWay } from "../shared/agent-access"
 import type { CeremonyEvent } from "../shared/ceremony"
 import { capWords } from "../shared/wallet-home"
-import { type CeremonyRun, newRun, type RunEffect, runEvent, runKey, runLines } from "./ceremony-run"
+import { type CeremonyRun, newRun, promptPaneLines, type RunEffect, runEvent, runKey, runLines } from "./ceremony-run"
 import { wrap } from "./format"
 import { blank, chip, type Line, line, type Seg } from "./panes/lines"
 import { C } from "./theme"
@@ -236,7 +236,7 @@ export function keysLines(s: KeysState, width: number, now: number, money: (usd:
   out.push(blank())
   if (s.refused) {
     out.push(...wrap(s.refused.words, width).map((t) => line(t, C.bad)))
-    if (s.refused.line) out.push({ segs: [{ ...chip("run it in the prompt pane", "wallet"), ref: "keys:prompt" }, { text: "  ⏎ puts it on the input line", fg: C.dim }] })
+    if (s.refused.line) out.push(...promptPaneLines(s.refused.line, "keys:prompt", "", width))
   }
   if (s.said) out.push(...wrap(s.said.words, width).map((t) => line(t, s.said!.tone === "good" ? C.good : s.said!.tone === "bad" ? C.bad : C.look)))
   if (s.starting) out.push(line("Asking the core…", C.dim))

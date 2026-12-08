@@ -71,6 +71,9 @@ export function topicAllowed(topic: string, role: Role): { known: boolean; allow
   return { known: true, allowed: role === "view" || (role === "harness" && !VIEW_ONLY.has(topic)) }
 }
 
+/** Every topic this role may subscribe to. */
+export const topicsFor = (role: Role): string[] => [...TOPICS].filter((t) => topicAllowed(t, role).allowed)
+
 export class EventHub {
   private readonly seqs = new Map<string, number>()
   private readonly buffers = new Map<string, CoreEvent[]>()

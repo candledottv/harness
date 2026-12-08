@@ -9,7 +9,7 @@ import { act } from "react"
 import { drawScene, TEE } from "../../test/frame-scenes"
 import { fullHome, VAULT_KEY } from "../../test/wallet-home-scene"
 import { CoreClientError } from "../core/client"
-import { type CeremonyEvent, CLI_NO_CHANNEL } from "../shared/ceremony"
+import { type CeremonyEvent, CLI_NO_CHANNEL, updateTheCli } from "../shared/ceremony"
 import { NO_VAULT_ON_WINDOWS, type WalletHome } from "../shared/wallet-home"
 
 process.env.TZ = "UTC"
@@ -98,7 +98,7 @@ for (const [width, height] of [
     await keys(drawn.setup, "enter")
     const picker = drawn.setup.captureCharFrame()
     for (const group of ["YOUR WALLETS", "SAVED", "NEW ADDRESS"]) expect(picker).toContain(group)
-    expect(picker).toContain("scout-1 · agent wallet · Solana  Vault to agent wallet")
+    expect(picker).toContain("scout-1 · agent wallet · Solana  Your vault to an agent wallet")
     await compare(`move-picker-${width}x${height}`, drawn.setup)
     await keys(drawn.setup, "down", "enter", "right", "down", "0", ".", "5")
     const form = drawn.setup.captureCharFrame()
@@ -148,12 +148,12 @@ test("the CLI's steps drawn in place: a secret drawn hidden and sent only to the
   await keys(drawn.setup, "confirm", "enter")
   expect(drawn.session.requests.filter((r) => r.method === "ceremony.answer").at(-1)?.params).toEqual({ ceremonyId: id, step: 3, text: "confirm" })
   await push(drawn, { ceremonyId: id, type: "step", step: { v: 1, type: "step", id: 5, kind: "show", stream: "stdout", text: "Sent: FakeSig1111\n", secret: false } })
-  await push(drawn, { ceremonyId: id, type: "ended", outcome: { kind: "finished", exitCode: 0, words: "Done: vault to agent wallet finished." } })
+  await push(drawn, { ceremonyId: id, type: "ended", outcome: { kind: "finished", exitCode: 0, words: "Done: your vault to an agent wallet finished." } })
   await settle(drawn.setup)
   const frame = drawn.setup.captureCharFrame()
   expect(frame).toContain("Vault passphrase (input hidden): (answered)")
   expect(frame).toContain("Sent: FakeSig1111")
-  expect(frame).toContain("Done: vault to agent wallet finished.")
+  expect(frame).toContain("Done: your vault to an agent wallet finished.")
   await compare("move-ended-120x30", drawn.setup)
   await keys(drawn.setup, "esc")
   expect(drawn.session.wanted.at(-1)).not.toContain("ceremony")
@@ -164,9 +164,12 @@ test("an older CLI: the form says update, and offers today's line for the prompt
   const drawn = await walletTab(120, 30)
   await click(drawn.setup, "treasury")
   const line = `candle vault fund ${TEE} --amount 1 --asset SOL`
-  drawn.session.moveAnswer = () => new CoreClientError(CLI_NO_CHANNEL, `Moving money here needs candle 0.13.74 or later (this machine has 0.13.60): run candle update. Until then it runs in the prompt pane: ${line}`, { line, found: "0.13.60" })
+  drawn.session.moveAnswer = () => new CoreClientError(CLI_NO_CHANNEL, updateTheCli("0.13.60"), { line, found: "0.13.60" })
   await keys(drawn.setup, "m", "enter", "down", "enter", "down", "1", "enter", "enter")
   expect(drawn.setup.captureCharFrame()).toContain("needs candle 0.13.74 or later")
+  // The core's words are every surface's; the prompt pane is the TUI's own to name.
+  expect(updateTheCli("0.13.60")).not.toContain("pane")
+  expect(drawn.setup.captureCharFrame().replace(/[│\s]+/g, " ")).toContain("Until then it runs in the prompt pane: candle vault fund")
   await compare("move-older-cli-120x30", drawn.setup)
   await keys(drawn.setup, "enter")
   expect(lineOf(drawn.setup)).toContain(line)

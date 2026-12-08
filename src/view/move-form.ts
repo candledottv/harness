@@ -25,7 +25,7 @@ import {
 import { chainOf, sameAddress } from "../shared/chains"
 import { HOME_KIND_WORDS, type HomeWallet, NO_VAULT_ON_WINDOWS, type WalletHome } from "../shared/wallet-home"
 import { short } from "../shared/wallet-names"
-import { type CeremonyRun, newRun, runEvent, runKey, runLines, waitingStep } from "./ceremony-run"
+import { type CeremonyRun, newRun, promptPaneLines, runEvent, runKey, runLines, waitingStep } from "./ceremony-run"
 import { wrap } from "./format"
 import { blank, chip, type Line, line, type Seg } from "./panes/lines"
 import { C } from "./theme"
@@ -402,7 +402,7 @@ function reviewLines(s: MoveState, width: number): Line[] {
     out.push({ segs: [{ ...chip("send to this new address", "wallet"), ref: "move:new" }, { text: "  a click, not ⏎ · esc back", fg: C.dim }] })
   } else if (s.refused) {
     out.push(...wrap(s.refused.words, width).map((t) => line(t, C.bad)))
-    if (s.refused.line) out.push(blank(), { segs: [{ ...chip("run it in the prompt pane", "wallet"), ref: "move:prompt" }, { text: "  ⏎ puts it on the input line · esc back", fg: C.dim }] })
+    if (s.refused.line) out.push(blank(), ...promptPaneLines(s.refused.line, "move:prompt", " · esc back", width))
   } else if (s.starting) out.push(line("Starting…", C.dim))
   else out.push({ segs: [{ ...chip("start", "wallet"), ref: "move:start" }, { text: "  ⏎ starts it: the CLI asks each step here · esc back", fg: C.dim }] })
   if (s.problem) out.push(...wrap(s.problem, width).map((t) => line(t, C.look)))

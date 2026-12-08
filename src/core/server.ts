@@ -29,6 +29,7 @@ import { randomBytes } from "node:crypto"
 import { chmod } from "node:fs/promises"
 import { createServer, type Server, type Socket } from "node:net"
 import type { ServerWebSocket } from "bun"
+import type { CoreOffers } from "../shared/core-offers"
 import { peerPid } from "../shared/peer-pid"
 import { terminalText } from "../shared/terminal-text"
 import type { Redactor } from "../shared/redact"
@@ -50,7 +51,7 @@ import {
   type RpcId,
   refused,
 } from "../shared/rpc"
-import { EventHub, type Subscriber, topicAllowed } from "./events"
+import { EventHub, type Subscriber, topicAllowed, topicsFor } from "./events"
 import type { Journal } from "./journal"
 import type { PaneTickets } from "./tickets"
 import { cleanName, type Role, sameSecret, type TokenBook } from "./tokens"
@@ -398,6 +399,12 @@ export class CoreServer {
     this.handlers.set(method, handler)
   }
 
+  /** What a connection of this role may use here: each method the table gives it that this build handles and this mode leaves on, and each topic it may subscribe to. */
+  offersFor(role: Role): CoreOffers {
+    const methods = Object.keys(METHOD_ROLES).filter((m) => accessFor(m, role) !== "no" && this.handlers.has(m) && !(this.options.cloudWs && CLOUD_DISABLED_METHODS.has(m)))
+    return { methods, topics: topicsFor(role) }
+  }
+
   onViewCount(listener: (count: number) => void): void {
     this.viewListeners.push(listener)
   }
@@ -688,9 +695,9 @@ export class CoreServer {
     if (client.role === "view") this.viewsChanged()
     for (const listener of this.attachListeners) listener({ ...client })
     // A code bot and a Build pane learn only what they act as, not the core's agents or account.
-    if (client.role === "bot" || client.role === "build") return { protocol: PROTOCOL_VERSION, coreVersion: this.options.coreVersion, clientId: client.clientId, role: client.role, agent: client.agent, ...(client.bot ? { bot: client.bot } : {}) }
+    if (client.role === "bot" || client.role === "build") return { protocol: PROTOCOL_VERSION, coreVersion: this.options.coreVersion, clientId: client.clientId, role: client.role, agent: client.agent, ...(client.bot ? { bot: client.bot } : {}), offers: this.offersFor(client.role) }
     const identity = this.options.identity()
-    return { protocol: PROTOCOL_VERSION, coreVersion: this.options.coreVersion, ...identity, clientId: client.clientId, role: client.role }
+    return { protocol: PROTOCOL_VERSION, coreVersion: this.options.coreVersion, ...identity, clientId: client.clientId, role: client.role, offers: this.offersFor(client.role) }
   }
 
   /**
@@ -715,7 +722,7 @@ export class CoreServer {
     if (connection.helloTimer) clearTimeout(connection.helloTimer)
     connection.client = client
     await this.options.journal.append({ type: "client.attached", ...(client.agent ? { agent: client.agent } : {}), clientId: client.clientId, role: "pane", clientName: client.clientName, ticketId: entry.ticketId })
-    return { protocol: PROTOCOL_VERSION, coreVersion: this.options.coreVersion, clientId: client.clientId, role: "pane" }
+    return { protocol: PROTOCOL_VERSION, coreVersion: this.options.coreVersion, clientId: client.clientId, role: "pane", offers: this.offersFor("pane") }
   }
 
   private async call(client: ClientInfo, method: string, params: Record<string, unknown>): Promise<unknown> {

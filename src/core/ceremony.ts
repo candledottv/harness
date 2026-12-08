@@ -192,7 +192,7 @@ export function railWords(
     case "vault-fund":
       return { ok: true, words: ["vault", "fund", to!, "--amount", amount!, "--asset", assetWord], lifts: [] }
     case "vault-transfer":
-      if (!ctx.fromLabel) return no("UNKNOWN_SOURCE", "The vault doesn't list that wallet by a label yet: run candle vault list in the pane first.")
+      if (!ctx.fromLabel) return no("UNKNOWN_SOURCE", "The vault doesn't list that wallet by a label yet: list the vault's keys (candle vault list), then pick it again.")
       return { ok: true, words: ["vault", "transfer", to!, "--amount", amount!, "--asset", assetWord, "--from", ctx.fromLabel], lifts: ["--from"] }
     case "tee-sweep":
       return { ok: true, words: ["tee", "sweep", req.from], lifts: [] }
@@ -215,7 +215,7 @@ export function railWords(
 /** What came of a ceremony, in words, from how it ended. */
 export function outcomeOf(r: Pick<Running, "hello" | "broken" | "noChannel" | "endCode" | "cancelled" | "plan" | "kept">, exit: number | null): CeremonyOutcome {
   const line = lineOf(r.plan.words)
-  if (r.noChannel !== undefined || !r.hello) return { kind: "no-channel", exitCode: exit, words: updateTheCli(r.noChannel, line), line }
+  if (r.noChannel !== undefined || !r.hello) return { kind: "no-channel", exitCode: exit, words: updateTheCli(r.noChannel), line }
   const code = r.endCode ?? exit
   if (r.broken !== undefined) {
     return { kind: "broken", exitCode: code, words: `The CLI's prompt channel broke protocol (${r.broken}), so nothing more was asked.${r.plan.fundsOut ? " Check the wallet before sending again." : ""}` }

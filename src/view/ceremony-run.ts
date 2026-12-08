@@ -112,6 +112,14 @@ export function stepLines(st: PromptChannelStep, run: CeremonyRun, answer: strin
  * The run's lines: the command, its notes, each step, then how it ended or what the keys do. `ref`: the overlay's own
  * prefix for its chips (`move`, `flow`, `keys`).
  */
+/** The TUI's own words beside a command the CLI's steps can't be asked for here: the prompt pane runs it as it always has. */
+export function promptPaneLines(command: string, ref: string, after: string, width: number): Line[] {
+  return [
+    ...wrap(`Until then it runs in the prompt pane: ${command}`, width).map((t) => line(t, C.dim)),
+    { segs: [{ ...chip("run it in the prompt pane", "wallet"), ref }, { text: `  ⏎ puts it on the input line${after}`, fg: C.dim }] },
+  ]
+}
+
 export function runLines(run: CeremonyRun, answer: string, width: number, ref: string): Line[] {
   const out: Line[] = [...wrap(run.command, width).map((t) => line(t, C.dim)), ...run.notes.flatMap((n) => wrap(n, width).map((t) => line(t, C.dim)))]
   if (run.warning) out.push(...wrap(run.warning, width).map((t) => line(t, C.look)))
@@ -125,7 +133,8 @@ export function runLines(run: CeremonyRun, answer: string, width: number, ref: s
   if (o) {
     const fg = o.kind === "finished" ? C.good : o.kind === "pending" || o.kind === "cancelled" ? C.look : C.bad
     out.push(...wrap(o.words, width).map((t) => line(t, fg)))
-    out.push(o.line ? { segs: [{ ...chip("run it in the prompt pane", "wallet"), ref: `${ref}:prompt` }, { text: "  ⏎ puts it on the input line · esc closes", fg: C.dim }] } : line("⏎ or esc closes", C.dim))
+    if (o.line) out.push(...promptPaneLines(o.line, `${ref}:prompt`, " · esc closes", width))
+    else out.push(line("⏎ or esc closes", C.dim))
     return out
   }
   const waiting = waitingStep(run)

@@ -3,7 +3,12 @@
 import { afterAll, afterEach, describe, expect, test } from "bun:test"
 import { readFileSync, statSync } from "node:fs"
 import { AGENT_KEY, cleanupHomes, startTestCore, type TestCore, until } from "../../test/core-fixture"
+import { AGENT_ACCESS_METHODS } from "../shared/agent-access"
+import { CEREMONY_METHODS, CEREMONY_TOPIC } from "../shared/ceremony"
+import { offered, offersOf } from "../shared/core-offers"
 import { PROTOCOL_VERSION } from "../shared/rpc"
+import { VAULT_FLOW_METHOD } from "../shared/vault-flows"
+import { WALLET_TOPIC } from "../shared/wallet-topic"
 import { readViewToken } from "./tokens"
 import { METHOD_ROLES } from "./server"
 import { modeOf } from "../../test/mode"
@@ -33,6 +38,33 @@ describe("core.hello", () => {
     expect(modeOf(c.p.viewToken)).toBe(0o600)
     await c.view()
     expect(c.core.server.viewCount()).toBe(2)
+  })
+
+  test("the hello says what the connection may use: the table's methods for its role that this core handles, and the topics its role may read", async () => {
+    const c = await core()
+    const viewHello = (await c.hello((await readViewToken(c.p.viewToken))!)).response.result
+    const view = await c.view()
+    const minted = (await view.request("harness.register", { name: "Claude Code" })).result as { token: string }
+    const harnessHello = (await c.hello(minted.token, { harnessKind: "claude-code" })).response.result
+    const offers = { view: offersOf(viewHello)!, harness: offersOf(harnessHello)! }
+    for (const role of ["view", "harness", "pane", "bot", "build"] as const) {
+      const o = role === "view" || role === "harness" ? offers[role] : c.core.server.offersFor(role)
+      const table = Object.keys(METHOD_ROLES).filter((m) => m !== "core.hello" && (METHOD_ROLES[m]![role] ?? "no") !== "no")
+      expect({ role, methods: [...o.methods].sort() }).toEqual({ role, methods: table.sort() })
+    }
+    for (const m of [...CEREMONY_METHODS, VAULT_FLOW_METHOD, ...AGENT_ACCESS_METHODS, "wallet.home"]) {
+      expect(offers.view.methods).toContain(m)
+      expect(offers.harness.methods).not.toContain(m)
+    }
+    expect(offers.view.topics).toEqual(expect.arrayContaining([CEREMONY_TOPIC, WALLET_TOPIC]))
+    expect(offers.harness.topics).not.toContain(WALLET_TOPIC)
+    expect(offers.harness.topics).not.toContain(CEREMONY_TOPIC)
+    const harness = (await c.harness(view)).client
+    expect((await harness.request("subscribe", { topics: offers.harness.topics })).error).toBeUndefined()
+    for (const topic of offers.view.topics.filter((t) => !offers.harness.topics.includes(t))) expect((await harness.request("subscribe", { topics: [topic] })).error).toBeDefined()
+    // A core with no list offers nothing new.
+    expect(offered({ protocol: PROTOCOL_VERSION, role: "view" }, { methods: [VAULT_FLOW_METHOD] })).toBe(false)
+    expect(offered(viewHello, { methods: [VAULT_FLOW_METHOD, ...AGENT_ACCESS_METHODS], topics: [WALLET_TOPIC] })).toBe(true)
   })
 
   test("a replaced view token is no longer redacted, so the redactor holds only the live one however often views attach", async () => {
