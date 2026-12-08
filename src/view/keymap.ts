@@ -188,11 +188,11 @@ export const KEYMAP: readonly KeyDef[] = [
   },
   {
     id: "walletKeys",
-    chord: "d · m · w · v",
+    chord: "d · m · w · v · h",
     keys: [],
     where: "on the Wallet tab, with the line empty",
-    words: "deposit to the picked wallet (its address, what may be sent, a QR), put a move or a withdrawal from it on the line as today's candle command, or open the vault's card; elsewhere a letter types",
-    hint: (h) => (h.wallet && h.empty ? "deposit, move, withdraw, vault" : undefined),
+    words: "deposit to the picked wallet (its address, what may be sent, a QR), open the Move form on it (m) or on a new address (w), where the CLI's own steps are answered in place, open the vault's card, or every transfer in and out (h); elsewhere a letter types",
+    hint: (h) => (h.wallet && h.empty ? "deposit, move, withdraw, vault, history" : undefined),
   },
   {
     id: "promptPane",

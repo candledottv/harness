@@ -140,6 +140,10 @@ export const ROW_KINDS: Readonly<Record<string, JournalKind | "life" | "turn" | 
   "view.picked": "view",
   "wallets.shown": "view",
   "vault.balances": "view",
+  "ceremony.started": "view",
+  "ceremony.answered": "view",
+  "ceremony.cancelled": "view",
+  "ceremony.ended": "view",
   "wallets.named": "agents",
   "wallets.name.refused": "agents",
   "wallets.grouped": "agents",
@@ -673,6 +677,14 @@ function ownWords(row: JournalRow): string {
       return `${str(row.agent) ? `${agent}'s change` : "a change"} to ${str(row.group) ?? "a group"} was refused: ${clip(String(row.message ?? ""), 160)}`
     case "wallets.name.refused":
       return `${str(row.agent) ? `${agent}'s naming` : "a naming"} was refused: ${clip(String(row.message ?? ""), 160)}`
+    case "ceremony.started":
+      return `you started a move (${str(row.rail) ?? "a rail"}): candle ${clip(Array.isArray(row.argv) ? row.argv.join(" ") : "", 160)}`
+    case "ceremony.answered":
+      return `you answered the CLI's step ${String(row.step)} (${str(row.kind) ?? "a step"})`
+    case "ceremony.cancelled":
+      return `you cancelled a move at the CLI's step ${String(row.step)}`
+    case "ceremony.ended":
+      return `a move (${str(row.rail) ?? "a rail"}) ended ${str(row.outcome) ?? "somehow"}, the CLI's exit ${String(row.exitCode)}`
     case "vault.balances":
       return row.on === true ? "the vault keys' balances are read over your RPC, and counted in the total" : "the vault keys' balances are off"
     case "wallets.shown":

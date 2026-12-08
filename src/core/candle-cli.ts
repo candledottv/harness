@@ -8,8 +8,12 @@
 // rebuilt from it after a restart once ran against "…api-key=[redacted]"). The address is put in where the
 // command runs, and reaches the CLI as CANDLE_SOLANA_RPC_URL, never on its command line: another local user
 // can read a process's arguments.
+import { spawn } from "node:child_process"
+import type { Socket } from "node:net"
 import { allowEnv, type ChildResult, runChild } from "../shared/child"
+import { resolveBin, withAbsolutePath } from "../shared/exec-path"
 import { REDACTED } from "../shared/redact"
+import type { ChannelRun } from "./ceremony"
 
 /** The CLI's own variable for the Solana RPC, which it reads right after --rpc-url (solana-endpoint.ts). */
 export const RPC_URL_ENV = "CANDLE_SOLANA_RPC_URL"
@@ -104,6 +108,49 @@ export class CandleCli {
 
   /** Runs exactly `argv`, exactly as finalArgs made it (and, for an approved card, bound by its hash). */
   async runExact(input: { agent?: string; argv: string[]; json?: boolean; stdin?: string; timeoutMs?: number; calls?: number }): Promise<CliResult> {
+    const { env, args } = this.launch(input)
+    const result = await runChild({
+      cmd: this.deps.cliPath,
+      args,
+      env,
+      cwd: this.deps.parentEnv.HOME ?? "/",
+      timeoutMs: input.timeoutMs ?? CLI_TIMEOUT_MS,
+      ...(input.stdin !== undefined ? { stdin: input.stdin } : {}),
+    })
+    if (!input.json) return result
+    try {
+      return { ...result, json: JSON.parse(result.stdout) }
+    } catch (error) {
+      return { ...result, jsonError: (error as Error).message }
+    }
+  }
+
+  /**
+   * Runs `argv` with the CLI's prompt channel: `--prompt-fd 3` first, and fd 3 one end of a socket pair, the
+   * core's end handed back. Everything the CLI shows and asks comes over it, so nothing else is read.
+   */
+  openChannel(input: { agent?: string; argv: string[] }): ChannelRun {
+    const { env, args } = this.launch(input)
+    const child = spawn(resolveBin(this.deps.cliPath, env.PATH), ["--prompt-fd", "3", ...args], {
+      cwd: this.deps.parentEnv.HOME ?? "/",
+      env: withAbsolutePath(env),
+      stdio: ["ignore", "ignore", "ignore", "pipe"],
+    })
+    const socket = child.stdio[3] as Socket
+    const exited = new Promise<number | null>((resolve) => {
+      child.once("error", () => resolve(null))
+      child.once("exit", (code, signal) => resolve(code ?? (signal === "SIGINT" ? 130 : null)))
+    })
+    return {
+      socket,
+      exited,
+      kill: (signal) => {
+        if (child.exitCode === null && child.signalCode === null) child.kill(signal)
+      },
+    }
+  }
+
+  private launch(input: { agent?: string; argv: string[]; calls?: number }): { env: Record<string, string>; args: string[] } {
     const extra: Record<string, string> = { CANDLE_NO_UPDATE_NOTIFIER: "1" }
     // The CLI's own config folder, when the user moved it: their profiles and vault live there.
     const configDir = this.deps.parentEnv.CANDLE_CONFIG_DIR
@@ -123,19 +170,6 @@ export class CandleCli {
     const moved = rpcToEnv(this.realArgs(input.argv))
     if (moved.rpcUrl !== undefined) extra[RPC_URL_ENV] = moved.rpcUrl
     if (this.deps.evmRpcUrl) extra[EVM_RPC_URL_ENV] = this.deps.evmRpcUrl
-    const result = await runChild({
-      cmd: this.deps.cliPath,
-      args: moved.argv,
-      env: allowEnv(this.deps.parentEnv, extra),
-      cwd: this.deps.parentEnv.HOME ?? "/",
-      timeoutMs: input.timeoutMs ?? CLI_TIMEOUT_MS,
-      ...(input.stdin !== undefined ? { stdin: input.stdin } : {}),
-    })
-    if (!input.json) return result
-    try {
-      return { ...result, json: JSON.parse(result.stdout) }
-    } catch (error) {
-      return { ...result, jsonError: (error as Error).message }
-    }
+    return { env: allowEnv(this.deps.parentEnv, extra), args: moved.argv }
   }
 }

@@ -76,6 +76,8 @@ import { walletWords } from "./approvals"
 import { balanceChipWords, WALLET_TAB } from "./panes/wallet-home"
 import { isWalletHome, useWalletHome } from "./wallet-home-read"
 import { VAULT_BALANCES_METHOD } from "../shared/wallet-home"
+import { CEREMONY_ANSWER_METHOD, CEREMONY_CANCEL_METHOD, CEREMONY_START_METHOD, CEREMONY_TOPIC, type CeremonyEvent, type CeremonyStart, historyCsv, WALLET_HISTORY_METHOD, type WalletHistory } from "../shared/ceremony"
+import { historyFileName, saveToHome } from "./wallet-history-view"
 import { runnableCards, type TriggersAct } from "./triggers-view"
 import { type BotLogHeld, botLogLines, parseBotRef } from "./bots-view"
 
@@ -112,6 +114,8 @@ export interface Session {
 export interface AppProps {
   session: Session
   onQuit: () => void
+  /** Where an export goes: a new file in the home folder, 0600; its path comes back. */
+  saveExport?: (name: string, text: string) => Promise<string>
   /** Stops the attached core and starts this binary's (attach.ts): the status bar's chip beside a core still on an older version. */
   restartCore?: () => Promise<void>
   /** The clock, for tests. */
@@ -336,7 +340,7 @@ function staleCoreProps(session: Session, restart: (() => Promise<void>) | undef
   }
 }
 
-export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250, configChangedAt, spawnPane, spawnBuild, stopAfterMs = 1_000, layouts, configText, popOut, themes, terminal, readTerminal, onboarding, onPaste, workspace }: AppProps) {
+export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250, configChangedAt, spawnPane, spawnBuild, stopAfterMs = 1_000, layouts, configText, popOut, themes, terminal, readTerminal, onboarding, onPaste, workspace, saveExport = saveToHome }: AppProps) {
   const rpcLayouts = useMemo(
     () =>
       layouts
@@ -574,11 +578,13 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
   const pnlChartOn = visible.includes("pnl-chart")
   // Research's reads of the linked token while a Research pane is on screen.
   const parts = researchParts(visible).join(",")
+  // The CLI's steps while the Move form is open: the core starts a move only for a view already subscribed.
+  const moving = ui.overlay?.kind === "move"
   // `asks` too: the agent's changes to the screen come to a main view, never a popped one.
   useEffect(() => {
-    const topics = [...(signalsTopic ? [signalsTopic] : []), ...(buckets ? ["feeds"] : []), ...(pnlOn ? ["pnl"] : []), ...(parts ? ["research"] : []), "asks"]
+    const topics = [...(signalsTopic ? [signalsTopic] : []), ...(buckets ? ["feeds"] : []), ...(pnlOn ? ["pnl"] : []), ...(parts ? ["research"] : []), "asks", ...(moving ? [CEREMONY_TOPIC] : [])]
     session.want?.(topics, { ...(buckets ? { feeds: { buckets: buckets.split(",") } } : {}), ...(signalsKey ? { signals: JSON.parse(signalsKey) } : {}), ...(parts ? { research: { parts: parts.split(",") } } : {}) })
-  }, [session, signalsTopic, buckets, signalsKey, pnlOn, parts])
+  }, [session, signalsTopic, buckets, signalsKey, pnlOn, parts, moving])
   // The chart's points, kept with the core's view so every pane reads one thing.
   usePnlSeries(session, pnlChartOn, ui.pnlSpan ?? "window", view.pnl, now, (pnlSeries) => {
     viewRef.current = { ...viewRef.current, pnlSeries }
@@ -614,6 +620,11 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
       setView(viewRef.current)
     })
     session.onEvent((event) => {
+      // A move's steps, to the Move form that started it: the core sends them to this view alone.
+      if (event.topic === CEREMONY_TOPIC) {
+        if (!event.snapshot && event.data) dispatch({ type: "moveEvent", event: event.data as CeremonyEvent })
+        return
+      }
       if (event.topic === "asks") {
         const ask = event.data as { id?: unknown; agent?: unknown; args?: unknown } | null
         if (!event.snapshot && ask && typeof ask.id === "string" && typeof ask.agent === "string" && typeof ask.args === "object" && ask.args !== null) {
@@ -731,6 +742,7 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
       memory: (agent) => memoryRows(viewRef.current.memory?.agents[agent]),
       tabs: tabNames(),
       ...(onWalletTab() ? { walletTab: { ...(v.walletHome?.home ? { home: v.walletHome.home } : {}) } } : {}),
+      ...(v.walletHome?.home ? { walletHome: v.walletHome.home } : {}),
       tabTicks: allTabs(heldRef.current.file).map((t) => ({ name: t.tab.name, shown: t.shown })),
       layout: layoutInfo(),
       working: (v.conversations[v.status?.activeAgent ?? ""] ?? []).some((e) => e.streaming || e.queued),
@@ -1215,6 +1227,14 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
   })
 
   /** A request to the core; `restore` is the typed line it came from, put back if the core refuses it. */
+  /** The Wallet tab's history as CSV: a new file, 0600, its path said. */
+  const saveHistory = async (history: WalletHistory) => {
+    try {
+      say(`Saved the wallet history as CSV: ${await saveExport(historyFileName(history), historyCsv(history))}`)
+    } catch (error) {
+      say(`Could not save the wallet history: ${message(error)}`, "error")
+    }
+  }
   const call = async <T,>(method: string, params: Record<string, unknown>, done?: (result: T) => string | undefined, restore?: string) => {
     try {
       const result = await session.request<T>(method, params)
@@ -1880,6 +1900,26 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
       }
       case "popOut":
         return popOutPane(effect.pane)
+      // The Move form: what the person typed at a step goes to the core in this one call and is kept nowhere here.
+      case "moveStart":
+        return void session.request<CeremonyStart>(CEREMONY_START_METHOD, { ...effect.request }).then(
+          (answer) => dispatch({ type: "moveStarted", answer }),
+          (error) => {
+            const line = (error as { details?: { line?: unknown } }).details?.line
+            dispatch({ type: "moveRefused", words: message(error), ...(typeof line === "string" ? { line } : {}) })
+          },
+        )
+      case "walletHistory":
+        return void session.request<WalletHistory>(WALLET_HISTORY_METHOD, { fresh: true }).then(
+          (history) => dispatch({ type: "historyRead", history }),
+          (error) => dispatch({ type: "historyRead", failed: message(error) }),
+        )
+      case "historyCsv":
+        return void saveHistory(effect.history)
+      case "ceremonyAnswer":
+        return void session.request(CEREMONY_ANSWER_METHOD, { ceremonyId: effect.ceremonyId, step: effect.step, text: effect.text }).catch((error) => say(message(error), "error"))
+      case "ceremonyCancel":
+        return void session.request(CEREMONY_CANCEL_METHOD, { ceremonyId: effect.ceremonyId }).catch((error) => say(message(error), "error"))
       case "vaultBalances":
         return void call<unknown>(VAULT_BALANCES_METHOD, { on: effect.on }, (home) => {
           if (isWalletHome(home)) {
@@ -2771,6 +2811,9 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
         {...(view.portfolio ? { allWallets: view.portfolio.wallets } : {})}
         {...(view.wallets?.names ? { walletNames: view.wallets.names } : {})}
         onEveryWallet={(which, index) => dispatch({ type: "everyWallet", which, ...(index !== undefined ? { index } : {}), now: now() })}
+        {...(view.walletHome?.home ? { walletHome: view.walletHome.home } : {})}
+        onMoveAct={(ref) => dispatch({ type: "moveAct", ref, now: now() })}
+        onHistoryCsv={(history) => void saveHistory(history)}
         onCopyWallet={(address) => dispatch({ type: "clickCopy", text: address, now: now() })}
         onFillLine={(text) => {
           dispatch({ type: "closeOverlay", now: now() })

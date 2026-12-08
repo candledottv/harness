@@ -51,12 +51,14 @@ describe("Redactor", () => {
       factor: { type: "passphrase", value: "correct horse battery staple" },
       passphrase: "also never",
       nested: { list: [`token ${DEVICE_TOKEN}`, 3, null], ok: true },
+      step: { kind: "secret", secret: true, password: 12345678 },
     })
     expect(out).toEqual({
       type: "cards.approve",
       factor: { type: "passphrase" },
       passphrase: REDACTED,
       nested: { list: [`token ${REDACTED}`, 3, null], ok: true },
+      step: { kind: "secret", secret: true, password: REDACTED },
     })
     expect(JSON.stringify(out)).not.toContain("correct horse")
   })

@@ -1,12 +1,12 @@
 // The Wallet tab on screen: the status bar's balance chip on every tab opens it; the list groups every wallet by who
 // signs, with the total and the agents' worst case; d shows the picked wallet's deposit with its QR drawn here, v the
-// vault card, m and w put today's candle line on the input line and send nothing. Signed out, there's no tab and no
+// vault card; m and w open the Move form (move-form-frame.test.tsx). Signed out, there's no tab and no
 // chip. Kept as frames, as frames.test.tsx keeps the Trade tab's.
 import { afterEach, expect, test } from "bun:test"
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { act } from "react"
-import { drawScene, EMBEDDED, TEE } from "../../test/frame-scenes"
+import { drawScene, EMBEDDED } from "../../test/frame-scenes"
 import { fullHome } from "../../test/wallet-home-scene"
 import { NO_VAULT_ON_WINDOWS, vaultGroupLabel } from "../shared/wallet-home"
 
@@ -66,7 +66,6 @@ async function click(s: Drawn["setup"], label: string) {
   await settle(s)
 }
 
-const lineOf = (s: Drawn["setup"]) => s.captureCharFrame().split("\n").find((r) => r.startsWith("›"))?.trim() ?? ""
 
 for (const [width, height] of SIZES) {
   test(`the balance chip on another tab, then the Wallet tab, at ${width}×${height}`, async () => {
@@ -123,25 +122,24 @@ for (const [width, height] of SIZES) {
   })
 }
 
-test("m and w put today's candle line on the input line for the picked wallet, and send nothing", async () => {
-  const drawn = await drawScene("trending", 160, 45, "trade")
+test("h shows every transfer in and out, newest first, with the wallets not read; ⏎ saves it as CSV", async () => {
+  const drawn = await drawScene("trending", 120, 30, "trade")
   setup = drawn.setup
   await settle(drawn.setup)
   await click(drawn.setup, "$1,964")
-  const before = drawn.session.requests.length
-  await press(drawn.setup, "w")
-  expect(lineOf(drawn.setup)).toContain("candle transfer --to")
-  await act(async () => drawn.setup.mockInput.pressKey("u", { ctrl: true }))
-  await drawn.setup.renderOnce()
-  // The agent wallet, picked by a click on its row.
-  await click(drawn.setup, "scout-1")
-  await press(drawn.setup, "m")
-  expect(lineOf(drawn.setup)).toContain(`candle vault fund ${TEE} --asset SOL --amount`)
-  await act(async () => drawn.setup.mockInput.pressKey("u", { ctrl: true }))
-  await drawn.setup.renderOnce()
-  await press(drawn.setup, "w")
-  expect(lineOf(drawn.setup)).toContain("candle vault transfer  --asset SOL --from scout-1 --amount")
-  expect(drawn.session.requests.slice(before).filter((r) => r.method !== "wallet.home").map((r) => r.method)).toEqual([])
+  await press(drawn.setup, "h")
+  await settle(drawn.setup)
+  const frame = drawn.setup.captureCharFrame()
+  expect(drawn.session.requests.filter((r) => r.method === "wallet.history").map((r) => r.params)).toEqual([{ fresh: true }])
+  expect(frame.indexOf("out 1.5 SOL embedded to scout-1")).toBeLessThan(frame.indexOf("in 250 USDC embedded from Paye…1111"))
+  expect(frame.indexOf("out 1.5 SOL")).toBeGreaterThan(0)
+  expect(frame).toContain("Not read: embedded Hood, Hood transfers aren't read here yet.")
+  await compare("wallet-tab-history-120x30", drawn.setup)
+  await act(async () => drawn.setup.mockInput.pressEnter())
+  await settle(drawn.setup)
+  expect(drawn.session.saved.map((f) => f.name)).toEqual([`candle-wallet-history-${new Date(drawn.session.history.readAt).toISOString().slice(0, 19).replace(/[:T]/g, "-")}.csv`])
+  expect(drawn.session.saved[0]!.text.split("\n")).toHaveLength(4)
+  expect(drawn.setup.captureCharFrame()).toContain("Saved the wallet history as CSV: /exports/candle-wallet-history-")
 })
 
 test("the vault balances' switch is the person's, and the total counts the keys once it's on", async () => {
@@ -170,7 +168,7 @@ test("on Windows the vault's group says why there's no vault, and offers none", 
   await settle(drawn.setup)
   const frame = drawn.setup.captureCharFrame().replace(/[│\s]+/g, " ")
   expect(frame).toContain(vaultGroupLabel("windows").replace(/\s+/g, " "))
-  expect(frame).toContain("runs on macOS and Linux only")
+  expect(frame).toContain("Not on Windows yet. Your vault stays on your Mac or Linux machine")
   expect(frame).not.toContain("add a vault")
   expect(frame).not.toContain("unlock to list")
 })

@@ -94,8 +94,27 @@ import { LatestPrices, PRICE_REFRESH_MS, PriceBook } from "./prices"
 import { Pricing } from "./pricing"
 import { readTrade } from "./reconcile"
 import { VAULT_GONE, VaultMark } from "./vault-mark"
-import { VaultBalances, VaultBalancesChoice, VaultStatusReader, walletHome } from "./wallet-home"
-import { machineOf, type Machine, VAULT_BALANCES_METHOD, WALLET_HOME_METHOD } from "../shared/wallet-home"
+import { type HomeInput, PerpsAccounts, readPerpsAccount, VaultBalances, VaultBalancesChoice, VaultStatusReader, walletHome } from "./wallet-home"
+import { hasPerpsAccount, type HomeKind, machineOf, type Machine, NO_VAULT_ON_WINDOWS, type PerpsAccount, VAULT_BALANCES_METHOD, WALLET_HOME_METHOD, type WalletHome } from "../shared/wallet-home"
+import {
+  CEREMONY_ANSWER_METHOD,
+  CEREMONY_CANCEL_METHOD,
+  CEREMONY_START_METHOD,
+  CEREMONY_TOPIC,
+  CLI_NO_CHANNEL,
+  type MoveEnd,
+  type MoveRequest,
+  NO_VAULT_HERE,
+  newEnd,
+  RAILS,
+  type RailId,
+  railFor,
+  sourcesOf,
+  updateTheCli,
+  WALLET_HISTORY_METHOD,
+} from "../shared/ceremony"
+import { CeremonyRelay, lineOf, railWords } from "./ceremony"
+import { type HistoryRead, type HistoryWallet, readSolanaTransfers, walletHistory } from "./wallet-history"
 import { applyChange, changeFrom, freeAgentName, freshState, keyFrom, OnboardingStore, onboardingProgress, signInFrom, stepBack, testedOn, withFinished, withTested, type OnboardingFacts, type OnboardingState, type OnboardingView } from "../setup/onboarding"
 import { recordAgentLimits, recordAgentRun, storeNewAgentKey, validateKeyPaste } from "../setup/key-add"
 import { openBrowserUrl, pollOAuthDeviceToken, startOAuthDeviceFlow } from "./oauth"
@@ -154,7 +173,7 @@ import { readWorkspaceSnapshot, saveWorkspace } from "./workspace-store"
 import type { WorkspaceSaveParams } from "../shared/workspace"
 import { ViewAsks } from "./view-asks"
 import { clockNote, sessionNote, TradeLog } from "./trade-log"
-import { addressKey, chainOf, type ChainSlug, chainName, defaultEvmChain, enabledChains, EVM_ADDRESS_SOURCE, familyOfAddress, isAddressOn, isEvmAddress, LOOSE_SOLANA_ADDRESS_SOURCE, maybeChain, requestChain, sameAddress, storedChain } from "../shared/chains"
+import { addressKey, chainAsset, chainOf, type ChainSlug, chainName, defaultEvmChain, enabledChains, EVM_ADDRESS_SOURCE, familyOfAddress, isAddressOn, isEvmAddress, LOOSE_SOLANA_ADDRESS_SOURCE, maybeChain, requestChain, sameAddress, storedChain } from "../shared/chains"
 
 export const IDLE_EXIT_MS = 60_000
 /**
@@ -231,6 +250,10 @@ export interface CoreOptions {
   notify?: { native?: boolean; spawn?: (argv: string[]) => Promise<{ exitCode: number; stderr: string }>; quietMs?: number }
   /** Tests only: a wallet's balance in place of the chain's (chain-balance.ts): a stopped TEE wallet's, or a vault key's. */
   chainBalance?: (address: string, chain: ChainSlug) => Promise<ChainBalance>
+  /** Tests only: a wallet's transfers in place of the chain's (wallet-history.ts). */
+  chainHistory?: (address: string, chain: ChainSlug) => Promise<HistoryRead>
+  /** Tests only: a wallet's Hyperliquid account in place of Hyperliquid's `/info` (wallet-home.ts). */
+  perpsAccount?: (address: string) => Promise<PerpsAccount>
   /** Tests only: the machine the wallet home is on, in place of this one's (its vault group's words, and Windows' missing vault). */
   machine?: Machine
   /**
@@ -3925,11 +3948,12 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
     })
     const vaultBalancesChoice = new VaultBalancesChoice({ file: paths.vaultBalances, now })
     const vaultBalances = new VaultBalances({ balance: (address, chain) => balanceOn(address, chain), now })
+    const perpsAccounts = new PerpsAccounts({ read: opts.perpsAccount ?? ((address) => readPerpsAccount(address, { now: now() })), now })
     const homeNow = async (fresh: boolean) => {
       const vault = await vaultStatus.read(fresh)
       const vaultKeys = vault.state === "present" ? destinations.names().vaultKeys : []
       if (vaultBalancesChoice.on() && vaultKeys.length) await vaultBalances.refresh(vaultKeys.map((k) => k.address))
-      return walletHome({
+      const input: HomeInput = {
         now: now(),
         machine,
         portfolio: portfolioNow(),
@@ -3949,7 +3973,12 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
         vaultKeys: vaultKeys.map((k) => ({ address: k.address, ...(k.label ? { label: k.label } : {}) })),
         vaultBalances: { on: vaultBalancesChoice.on(), read: (address) => vaultBalances.get(address) },
         priceOf: (key) => latest.usd(key),
-      })
+        pinnedVault: (address) => destinations.pinnedVault(address),
+        saved: destinations.all().filter((d) => d.kind === "trusted"),
+      }
+      const first = walletHome(input)
+      await perpsAccounts.refresh([...first.embedded.wallets, ...first.agents.wallets].filter(hasPerpsAccount).map((w) => w.address), fresh)
+      return walletHome({ ...input, perps: (address) => perpsAccounts.get(address) })
     }
     s.handle(WALLET_HOME_METHOD, async (params) => homeNow(params.fresh === true))
     s.handle(VAULT_BALANCES_METHOD, async (params, call) => {
@@ -3957,6 +3986,95 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       if (await vaultBalancesChoice.set(params.on)) await j.append({ type: "vault.balances", on: params.on, by: call.client.clientId })
       return homeNow(false)
     })
+    // Moving money (ceremony.ts): the Move form's rail runs as one CLI command over the CLI's prompt channel, each
+    // step to the view that started it alone. Every method is a view's only (METHOD_ROLES), and only a main view starts one.
+    const relay = new CeremonyRelay({
+      open: (plan) => candleCli.openChannel({ ...(plan.agent ? { agent: plan.agent } : {}), argv: plan.argv }),
+      send: (owner, event) => void publish(CEREMONY_TOPIC, event, owner),
+      journal: (row) => j.append(row),
+      ended: (plan, outcome) => {
+        refreshWallets({})
+        if (outcome.kind !== "cancelled" && outcome.kind !== "no-channel") for (const ms of AFTER_FILL_READS_MS) setTimeout(() => void prices.refresh().catch(() => {}), ms).unref?.()
+        if (plan.fundsOut && outcome.kind !== "no-channel") publish("activity", { kind: "ceremony", text: `${RAILS[plan.rail].label}: ${outcome.words}` })
+      },
+    })
+    s.onDetached((client) => relay.detached(client.clientId))
+    s.handle(CEREMONY_START_METHOD, async (params, call) => {
+      mainViewOnly(call, "Moving money")
+      if (READ_ONLY_CLIENTS.has(call.client.clientName)) throw refused("OBSERVER", "The doctor and the sampler only look.")
+      if (!s.events.topicsOf(call.client.clientId).includes(CEREMONY_TOPIC)) throw refused("SUBSCRIBE_FIRST", `Subscribe to the ${CEREMONY_TOPIC} topic first: the CLI's steps come there. Nothing was run.`)
+      const req = params as unknown as MoveRequest
+      const rail = typeof req.rail === "string" && Object.hasOwn(RAILS, req.rail) ? RAILS[req.rail as RailId] : undefined
+      if (!rail) throw invalidParams("rail is one of the Move form's rails.")
+      if (rail.vault && machine === "windows") throw refused(NO_VAULT_HERE, `${NO_VAULT_ON_WINDOWS} Nothing was run.`)
+      const plan = await movePlan(req, rail.id, await homeNow(false))
+      const checked = await cliTool.prepareCeremony(plan.words, { lifts: plan.lifts, ...(plan.agent ? { agent: plan.agent } : {}) })
+      if (!checked.ok) throw refused(checked.code, checked.message)
+      if (checked.newAddress && (typeof req.newAddress !== "string" || !sameAddress(req.newAddress, req.to))) {
+        return { state: "new-address", address: req.to, grouped: checked.newAddress, notes: checked.notes }
+      }
+      const line = lineOf(checked.words)
+      const older = await cliTool.olderThanChannel()
+      if (older) throw refused(CLI_NO_CHANNEL, updateTheCli(older, line), { line, found: older })
+      const ceremonyId = relay.start(call.client.clientId, { rail: rail.id, words: checked.words, argv: checked.argv, ...(plan.agent ? { agent: plan.agent } : {}), fundsOut: checked.fundsOut, ...(checked.exit3 ? { exit3: checked.exit3 } : {}) })
+      await j.append({ type: "ceremony.started", ceremonyId, rail: rail.id, argv: checked.words, ...(plan.agent ? { agent: plan.agent } : {}), by: call.client.clientId })
+      return { state: "started", ceremonyId, rail: rail.id, command: line, notes: checked.notes, ...(checked.warning ? { warning: checked.warning } : {}) }
+    })
+    // The transfers in and out of the account's wallets, read over the person's RPC at most every minute unless asked fresh.
+    const historyReads = new Map<string, HistoryRead>()
+    let historyReadAt = Number.NEGATIVE_INFINITY
+    let historyRead: Promise<void> | undefined
+    s.handle(WALLET_HISTORY_METHOD, async (params) => {
+      const home = await homeNow(false)
+      const wallets: HistoryWallet[] = [...home.embedded.wallets, ...home.agents.wallets, ...(home.vault.balances ? home.vault.keys : [])].map((w) => ({ address: w.address, name: w.name, kind: w.kind, chain: w.chain }))
+      if (params.fresh === true || now() - historyReadAt > 60_000) {
+        historyRead ??= (async () => {
+          for (const w of wallets) {
+            if (chainOf(w.chain).family !== "solana") continue
+            historyReads.set(addressKey(w.address), await (opts.chainHistory?.(w.address, w.chain) ?? readSolanaTransfers({ url: rpcForReads(), address: w.address, now: now() })))
+          }
+          historyReadAt = now()
+        })().finally(() => {
+          historyRead = undefined
+        })
+        await historyRead
+      }
+      const symbols = new Map([...tokenNames.known()].map(([symbol, mint]) => [mint, symbol]))
+      return walletHistory({ now: now(), wallets, read: (w) => historyReads.get(addressKey(w.address)), symbolOf: (chain, mint) => chainAsset(chain, mint)?.symbol ?? symbols.get(mint) ?? short(mint) })
+    })
+    s.handle(CEREMONY_ANSWER_METHOD, async (params, call) => {
+      await relay.answer(call.client.clientId, params.ceremonyId, params.step, params.text)
+      return { answered: true }
+    })
+    s.handle(CEREMONY_CANCEL_METHOD, async (params, call) => relay.cancel(call.client.clientId, params.ceremonyId))
+    // A move's words from the form's fields: both ends found on the wallet home, the rail the pair takes checked to be
+    // the one asked for, and who it runs as.
+    const movePlan = async (req: MoveRequest, rail: RailId, home: WalletHome): Promise<{ words: string[]; lifts: string[]; agent?: string }> => {
+      const sources = sourcesOf(home)
+      const fromHl = rail === "perps-withdraw" || rail === "perps-transfer"
+      const toHl = rail === "perps-deposit" || rail === "perps-transfer"
+      const from = sources.find((e) => typeof req.from === "string" && sameAddress(e.address, req.from) && (e.kind === "hyperliquid") === fromHl)
+      if (!from) throw refused("NOT_YOUR_WALLET", "from is one of your wallets on the Wallet tab. Nothing was run.")
+      let to: MoveEnd | undefined
+      if (rail === "tee-sweep" || rail === "vault-demote") {
+        if (from.kind !== "agent") throw refused("NOT_THIS_RAIL", "Only an agent wallet goes home to its pinned vault key. Nothing was run.")
+        if (!from.pinnedVault) throw refused("NO_PINNED_VAULT", "Candle's wallets read doesn't name this wallet's pinned vault key yet: open the Wallet tab again in a moment. Nothing was run.")
+        if (rail === "tee-sweep" && !from.stopped) throw refused("NOT_STOPPED", "It's still enabled, and the CLI sweeps only a stopped wallet: pick Agent wallet home, stopped for good, to stop it and sweep it in one step. Nothing was run.")
+      } else {
+        const saved = (home.saved ?? []).map((d): MoveEnd => ({ kind: "saved", address: d.address, chain: d.chain, name: d.name }))
+        to = typeof req.to === "string" ? ([...sources, ...saved].find((e) => sameAddress(e.address, req.to) && (e.kind === "hyperliquid") === toHl) ?? newEnd(req.to, from)) : undefined
+        if (!to) throw refused("BAD_TO", "to is the address it goes to, in full, on the chain it leaves from. Nothing was run.")
+        const r = railFor(from, to)
+        if ("none" in r) throw refused("NO_RAIL", `${r.none} Nothing was run.`)
+        if (r.rail !== rail) throw refused("NOT_THIS_RAIL", `That move runs as ${RAILS[r.rail].label}. Nothing was run.`)
+      }
+      const made = railWords(req, { fromChain: from.chain, ...(to ? { toChain: to.chain } : {}), ...(from.label ? { fromLabel: from.label } : {}), fromKind: from.kind === "hyperliquid" ? (from.of ?? "agent") : (from.kind as HomeKind) })
+      if (!made.ok) throw refused(made.code, `${made.message} Nothing was run.`)
+      if (!rail.startsWith("perps-") || from.kind === "embedded" || from.of === "embedded") return { words: made.words, lifts: made.lifts }
+      const agent = from.agents?.find((a) => keys.has(a))
+      if (!agent) throw refused("NO_AGENT_KEY", "No agent's key in the Candle Harness is bound to this wallet, and its Hyperliquid account moves only with that key. Nothing was run.")
+      return { words: made.words, lifts: made.lifts, agent }
+    }
     // Autonomy per wallet: the person's, from a main view only. A popped view, the doctor and the sampler are refused.
     s.events.provideSnapshot("autonomy", () => autonomyDesk.view())
     s.handle("autonomy.set", async (params, call) => {
@@ -5146,6 +5264,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       clearInterval(modelsTimer)
       if (botsSoon) clearTimeout(botsSoon)
       if (walletsTimer) clearInterval(walletsTimer)
+      await relay.stopAll().catch(() => {})
       await engine.stop()
       cards.stop()
       tickets.stop()

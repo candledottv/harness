@@ -31,6 +31,10 @@ export const METHODS: Record<string, string> = {
   "vault.forget": "forgets that this machine had a vault, so owner steps run without the factor",
   "wallet.home": "every wallet by who signs, the total and the agents' worst case: the portfolio read, each key's caps, the vault keys last listed, and candle vault status --json with no unlock",
   "wallet.vaultBalances": "the person's switch to read the vault keys' balances over their RPC and count them in the total",
+  "wallet.history": "every transfer in and out of the account's Solana wallets, newest first: each wallet's signatures and transactions over the person's RPC, read at most once a minute",
+  "ceremony.start": "one Move form rail as one candle command from the closed rail table, run with --prompt-fd over a socket pair after every funds-out guard; a main view's only, subscribed to the ceremony topic",
+  "ceremony.answer": "the starting view's answer to the one step the CLI is waiting on, written to the CLI's prompt channel and nowhere else",
+  "ceremony.cancel": "the starting view's cancel: a cancel frame to the waiting step, or SIGINT while the CLI waits on a security key",
   "auth.startOAuth": "starts Candle's Track 1 single-consent OAuth device flow (POST /api/v1/agent/device/code) and opens the browser",
   "auth.pollOAuth": "polls Track 1 POST /api/v1/agent/device/token once and stores any minted live key at 0600 with no default cap",
   "keys.paste": "validates and stores a pasted live agent key (cndl_live_…) at 0600 with no default cap, refusing cndl_test_",
@@ -195,6 +199,7 @@ export const SPAWNS: Record<string, readonly string[]> = {
   "src/engine/opencode.ts": ["opencode models and opencode auth list, isolated", "opencode serve on 127.0.0.1 for one turn, behind a random password"],
   "src/engine/pi.ts": ["pi --list-models and pi auth check, in a private agent folder"],
   "src/core/core-main.ts": ["osascript (macOS) or notify-send (Linux), a notification with no view open, where the machine can show one: fixed script, the cleaned title and line as arguments, no shell"],
+  "src/core/candle-cli.ts": ["the candle CLI for one Move form rail with --prompt-fd 3: argv from the rail table through the command table's guards, a socket pair at fd 3, CANDLE_API_KEY only where a Hyperliquid rail runs as an agent, an allowlisted environment"],
   "src/core/oauth.ts": ["open (macOS), xdg-open (Linux) or rundll32 url.dll,FileProtocolHandler (Windows) on Candle's OAuth verification URL in the default browser: no shell"],
   "src/core/supervisor.ts": [
     "ps: every process's group, memory and CPU time, once a minute while a code bot runs",

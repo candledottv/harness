@@ -83,6 +83,7 @@ test("the agent's words never become a control, even when they name one", () => 
 
 test("amber means look at this, and appears only where that's what it says", () => {
   const LOOK: Record<string, string> = {
+    "move-form.ts": "a move that can't go, the rail's note, a problem in the form, a new address, a security key waited on, the CLI's warning, a move left pending or cancelled",
     "panes/card.tsx": "a waiting card's edge and expiry, a near limit, an unanswered card",
     "status-bar.tsx": "the cards-waiting count, the debug switch",
     "panes/token.tsx": "a flag, a check that didn't load, a stale read, a trending list that didn't load",

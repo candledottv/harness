@@ -41,8 +41,9 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import CLI_SOURCE from "../src/core/cli-source.json"
+import { type FakeChannel, openFakeChannel, promptFdOf } from "./fake-prompt-channel"
 
-const argv = process.argv.slice(2)
+const { fd: promptFd, argv } = promptFdOf(process.argv.slice(2))
 const dir = process.env.CANDLE_CONFIG_DIR
 // The open descriptors too, where /proc shows them: a pane's `candle` must hold none above 2.
 const fds =
@@ -55,10 +56,19 @@ const fds =
         }
       })
     : undefined
-if (dir) appendFileSync(join(dir, "fake-cli-runs.jsonl"), `${JSON.stringify({ argv, env: process.env, ...(fds ? { fds } : {}), tty: { stdin: process.stdin.isTTY === true, stdout: process.stdout.isTTY === true } })}\n`)
+if (dir) appendFileSync(join(dir, "fake-cli-runs.jsonl"), `${JSON.stringify({ argv, ...(promptFd !== undefined ? { promptFd } : {}), env: process.env, ...(fds ? { fds } : {}), tty: { stdin: process.stdin.isTTY === true, stdout: process.stdout.isTTY === true } })}\n`)
 
 interface FakeCliScript {
   version?: string
+  /** The prompt channel's protocol its hello names (1 unless set). */
+  channelProtocol?: number
+  /**
+   * `transfer --wallet <embedded>` as the owner: `sent` (the default) after a `Proceed? [y/N]` answered y; `owner-not-yet`,
+   * the CLI's refusal while Candle's owner route is in review; `browser`, Candle's browser confirm first.
+   */
+  transfer?: "sent" | "owner-not-yet" | "browser"
+  /** `--factor security-key` on a funds-out row: the unlock waits on the key for this long. */
+  securityKeyMs?: number
   keysList?: unknown
   keysListFail?: { stderr: string; exitCode: number }
   tee?: {
@@ -142,6 +152,8 @@ interface FakeCliScript {
 }
 const scriptFile = dir ? join(dir, "fake-cli.json") : undefined
 const script: FakeCliScript = scriptFile && existsSync(scriptFile) ? JSON.parse(readFileSync(scriptFile, "utf8")) : {}
+// `--prompt-fd <n>` first: the prompt channel (fake-prompt-channel.ts), or an older CLI's refusal of the option.
+const channel: FakeChannel | undefined = promptFd !== undefined ? openFakeChannel(promptFd, { version: script.version ?? "0.13.28", ...(script.channelProtocol !== undefined ? { protocol: script.channelProtocol } : {}), ...(dir ? { dir } : {}) }) : undefined
 
 const json = argv.includes("--json")
 if (argv[0] === "--version") {
@@ -182,6 +194,7 @@ async function ownerConfirm(outcome: "approved" | "denied" | "expired", summary:
  * a byte, ignored: only a signal ends it.
  */
 async function hiddenPrompt(prompt: string): Promise<string> {
+  if (channel) return channel.ask(prompt, !/^Type [a-z]+ to /.test(prompt))
   process.stderr.write(prompt)
   if (!process.stdin.isTTY) return ((await Bun.stdin.text()).split("\n")[0] ?? "").trim()
   process.stdin.setRawMode(true)
@@ -206,6 +219,12 @@ async function hiddenPrompt(prompt: string): Promise<string> {
     process.stdin.resume()
   })
 }
+/** A plain line prompt (`promptLine`): over the channel, or a line on stdin. */
+async function linePrompt(prompt: string): Promise<string> {
+  if (channel) return channel.ask(prompt, false)
+  process.stderr.write(prompt)
+  return ((await Bun.stdin.text()).split("\n")[0] ?? "").trim()
+}
 const UNLOCK_FAILED = { ok: false, code: "VAULT_UNLOCK_FAILED", message: "Could not open the vault: wrong passphrase, or the file is corrupt." }
 const VAULT_MISSING = { ok: false, code: "VAULT_MISSING", message: "No vault on this machine. Run candle vault init." }
 /** Unlocks as the CLI does: false, with the refusal printed, when it doesn't open. */
@@ -213,6 +232,11 @@ async function unlock(): Promise<boolean> {
   if (script.vault?.missing) {
     process.stdout.write(json ? `${JSON.stringify(VAULT_MISSING)}\n` : `${VAULT_MISSING.message}\n`)
     return false
+  }
+  if (channel && script.securityKeyMs !== undefined) {
+    process.stderr.write("Touch your security key to unlock the vault.\n")
+    await channel.factor("security-key", script.securityKeyMs)
+    return true
   }
   const typed = await hiddenPrompt("Vault passphrase (input hidden): ")
   if (typed !== script.vault?.passphrase) {
@@ -344,6 +368,22 @@ if (script.vault && FUNDS_OUT.includes(`${argv[0]} ${argv[1]}`)) {
   if (outcome === "sleep") await Bun.sleep(600_000)
   process.stdout.write(outcome === 0 ? "Sent: FakeSig1111\n" : outcome === 3 ? "Broadcast FakeSig1111, not finalized yet.\n" : "Refused.\n")
   process.exit(outcome === "canary" ? 0 : outcome)
+}
+// `transfer` from the embedded wallet (commands/transfer.ts embeddedTransfer): Candle signs, after `Proceed? [y/N]`.
+if (argv[0] === "transfer" && argv[1] === "--to" && process.env.CANDLE_API_KEY === undefined) {
+  const flag = (name: string) => argv[argv.indexOf(name) + 1]
+  if (script.transfer === "owner-not-yet") {
+    process.stderr.write("The owner's own transfer from the embedded wallet isn't open on Candle yet. Nothing was sent.\n")
+    process.exit(1)
+  }
+  if (script.transfer === "browser") await ownerConfirm("approved", "transfer from the embedded wallet")
+  process.stdout.write(`Transfer ${flag("--amount")} ${flag("--asset")} from the embedded wallet (solana) to ${flag("--to")}\n`)
+  if ((await linePrompt("Proceed? [y/N] ")).trim().toLowerCase() !== "y") {
+    process.stdout.write("Cancelled. Nothing was sent.\n")
+    process.exit(5)
+  }
+  process.stdout.write("Sent: FakeTransferSig1111\n")
+  process.exit(0)
 }
 // `vault list --json` with stdout piped: the prompt on the terminal, the JSON on stdout.
 if (script.vault && argv[0] === "vault" && argv[1] === "list") {

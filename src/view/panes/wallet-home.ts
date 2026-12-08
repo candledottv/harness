@@ -2,7 +2,7 @@
 // the total and the most the agents could still spend today; and beside it the picked wallet in full, its deposit
 // (the address whole, the chain in words, what may be sent, a QR drawn here), or the vault card. Move and withdraw
 // put today's `candle …` line on the input line; nothing here signs or unlocks.
-import { type AgentKey, canSpendWords, homeWallets, type HomeWallet, type KeyCap, type VaultState, type WalletHome, type WayIn } from "../../shared/wallet-home"
+import { type AgentKey, canSpendWords, capWords, EMBEDDED_SPENDS, HOME_KIND_WORDS, homeWallets, type HomeWallet, keyWords, perpsWords, resetWords, VAULT_SPENDS, type VaultState, type WalletHome, type WayIn } from "../../shared/wallet-home"
 import { encodeQr, halfBlocks } from "../qr"
 import { amount, shortAddress, wrap } from "../format"
 import { C, fit } from "../theme"
@@ -38,8 +38,6 @@ export function walletHomeTitle(held: WalletHomeHeld | undefined): string {
   const home = held?.home
   return home ? `Wallet · ${balanceChipWords(home)}` : "Wallet"
 }
-
-const KIND_WORDS: Readonly<Record<HomeWallet["kind"], string>> = { embedded: "embedded wallet", agent: "agent wallet", vault: "vault key" }
 
 /** "12 days ago", "3 h ago", "just now". */
 export function agoWords(at: number, now: number): string {
@@ -111,6 +109,7 @@ export const KEY_STRIP: readonly { key: string; does: string }[] = [
   { key: "m", does: "move" },
   { key: "w", does: "withdraw" },
   { key: "v", does: "vault" },
+  { key: "h", does: "history" },
 ]
 
 function keyStrip(width: number): Line[] {
@@ -155,29 +154,7 @@ export function walletHomeLines(held: WalletHomeHeld | undefined, o: { width: nu
   return out
 }
 
-const WINDOW_WORDS: Readonly<Record<KeyCap["window"], string>> = { day: "a day", week: "a week", month: "a month", life: "over the key's life" }
-
-/** When a cap starts again: "00:00" today or tomorrow, else the date. */
-function resetWords(at: number, now: number): string {
-  const d = new Date(at)
-  const clock = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`
-  return at - now < 86_400_000 ? clock : `${d.toLocaleString("en-US", { month: "short" })} ${d.getDate()}`
-}
-
-/** One cap, and who holds it: "$50 a day, the Candle Harness's · $12 used · resets 00:00". */
-export function capWords(cap: KeyCap, now: number): string {
-  const by = cap.by === "Harness" ? "the Candle Harness's" : "Candle's, on the key"
-  const used = cap.usedUsd === null ? "use not read" : `${dollars(cap.usedUsd)} used`
-  return `${dollars(cap.usd)} ${WINDOW_WORDS[cap.window]}, ${by} · ${used}${cap.resetsAt !== null ? ` · resets ${resetWords(cap.resetsAt, now)}` : ""}`
-}
-
-/** What a key may still spend, in words. */
-export function keyWords(key: AgentKey, now: number): { text: string; fg: string } {
-  if (key.state === "capped") return { text: `can spend ${dollars(key.canSpendUsd ?? 0)} more today`, fg: C.ink }
-  if (key.state === "no-cap") return { text: "no cap set: it can spend without a limit", fg: C.look }
-  if (key.state === "held") return { text: `held by Candle${key.held?.until ? ` until ${resetWords(key.held.until, now)}` : ""}: it spends nothing`, fg: C.look }
-  return { text: "Candle's caps on its key not read yet", fg: C.dim }
-}
+const KEY_FG: Readonly<Record<AgentKey["state"], string>> = { capped: C.ink, "no-cap": C.look, held: C.look, unread: C.dim }
 
 const wayWords = (w: WayIn): string => `${w.factor}${w.label && w.label !== w.factor ? ` "${w.label}"` : ""}${w.available ? "" : " (not here now)"}`
 
@@ -213,16 +190,16 @@ function vaultCard(home: WalletHome, width: number, now: number): Line[] {
 
 /** Who can spend from a wallet, under which caps. */
 function whoCanSpend(w: HomeWallet, home: WalletHome, width: number, now: number): Line[] {
-  if (w.kind === "vault") return wrap("Only you, on this machine, after the vault asks for a way in.", width).map((t) => line(t, C.dim))
+  if (w.kind === "vault") return wrap(VAULT_SPENDS, width).map((t) => line(t, C.dim))
   const out: Line[] = [line("Who can spend", C.head)]
   if (w.agents.length === 0) out.push(line(w.kind === "embedded" ? "  no agent pays from it yet" : "  no agent's key is bound to it", C.dim))
   for (const agent of w.agents) {
     const key = home.agents.keys.find((k) => k.agent === agent)
-    const said = key ? keyWords(key, now) : { text: "its key isn't read", fg: C.dim }
+    const said = key ? { text: keyWords(key, now, dollars), fg: KEY_FG[key.state] } : { text: "its key isn't read", fg: C.dim }
     out.push(...wrap(`${agent} · ${said.text}`, Math.max(10, width - 2)).map((t, i) => (i === 0 ? { segs: [{ text: `  ${agent} · `, fg: C.ink }, { text: t.slice(agent.length + 3), fg: said.fg }] } : line(`  ${t}`, said.fg))))
-    for (const cap of key?.caps ?? []) out.push(...wrap(capWords(cap, now), width - 4).map((t) => line(`    ${t}`, C.dim)))
+    for (const cap of key?.caps ?? []) out.push(...wrap(capWords(cap, now, dollars), width - 4).map((t) => line(`    ${t}`, C.dim)))
   }
-  if (w.kind === "embedded") out.push(...wrap("Candle signs: its key is with Candle's wallet provider, and your agents pay from it under their caps.", width).map((t) => line(t, C.dim)))
+  if (w.kind === "embedded") out.push(...wrap(EMBEDDED_SPENDS, width).map((t) => line(t, C.dim)))
   return out
 }
 
@@ -234,7 +211,7 @@ export function walletDetailTitle(held: WalletHomeHeld | undefined, pick: string
   if (picked === VAULT_ROW) return home.vault.label.length + 4 <= width ? home.vault.label : "Your vault"
   if (deposit) return `Deposit · ${picked.name}`
   // "embedded · embedded wallet" says it twice: the kind and the chain instead.
-  const kind = KIND_WORDS[picked.kind]
+  const kind = HOME_KIND_WORDS[picked.kind]
   if (picked.name.toLowerCase().startsWith(kind.split(" ")[0]!)) return `${kind[0]!.toUpperCase()}${kind.slice(1)} · ${picked.receive.chainWords}`
   return `${picked.name} · ${kind}`
 }
@@ -278,39 +255,10 @@ export function walletDetailLines(held: WalletHomeHeld | undefined, o: { width: 
     line(`${holdings(picked, picked.kind !== "vault" || home.vault.balances)}${usd ? ` ${usd}` : ""}${picked.unpriced ? ` · ${picked.unpriced} not priced` : ""}`, C.ink),
     ...(picked.unread ? wrap(`not read: ${picked.unread}`, width).map((t) => line(t, C.look)) : []),
     ...(picked.stopped ? [line("its key is stopped: it trades no more, and its funds go home with a sweep", C.look)] : []),
+    ...(picked.perps ? wrap(`Hyperliquid ${perpsWords(picked.perps, dollars)}`, width).map((t) => line(t, picked.perps?.read ? C.ink : C.dim)) : []),
     line(""),
     ...whoCanSpend(picked, home, width, o.now),
     line(""),
     { segs: [{ ...chip("deposit", "wallet"), ref: "deposit" }, { text: " ", fg: C.ink }, { ...chip("move", "wallet"), ref: "move" }, { text: " ", fg: C.ink }, { ...chip("withdraw", "wallet"), ref: "withdraw" }] },
   ]
-}
-
-/** A line for the input line, and where the cursor goes in it: at the gap the person fills first. */
-export interface Fill {
-  text: string
-  cursor: number
-}
-
-const gapAt = (before: string, after: string): Fill => ({ text: `${before}${after}`, cursor: before.length })
-
-/**
- * Today's line that moves funds between your own wallets for the picked one: an agent wallet funded from the vault,
- * a stopped one swept home, a vault key funding an agent wallet, or the embedded wallet's own transfer.
- */
-export function moveFill(picked: HomeWallet | typeof VAULT_ROW | undefined): Fill {
-  if (picked === undefined || picked === VAULT_ROW) return gapAt("candle vault fund ", "")
-  if (picked.kind === "embedded") return gapAt("candle transfer --to ", "")
-  const asset = ` --asset ${picked.native.symbol}`
-  if (picked.kind === "agent") return picked.stopped ? sweep(picked) : gapAt(`candle vault fund ${picked.address}${asset} --amount `, "")
-  return gapAt("candle vault fund ", `${asset}${picked.label ? ` --from ${picked.label}` : ""} --amount `)
-}
-
-const sweep = (w: HomeWallet): Fill => gapAt(`candle tee sweep ${w.address}${w.agents.length === 1 ? ` as ${w.agents[0]}` : ""}`, "")
-
-/** Today's line that sends funds out from the picked wallet to an address. */
-export function withdrawFill(picked: HomeWallet | typeof VAULT_ROW | undefined): Fill {
-  if (picked === undefined || picked === VAULT_ROW) return gapAt("candle vault transfer ", "")
-  if (picked.kind === "embedded") return gapAt("candle transfer --to ", "")
-  if (picked.stopped) return sweep(picked)
-  return gapAt("candle vault transfer ", ` --asset ${picked.native.symbol}${picked.label ? ` --from ${picked.label}` : ""} --amount `)
 }

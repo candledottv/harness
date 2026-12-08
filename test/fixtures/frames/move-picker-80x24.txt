@@ -1,0 +1,50 @@
+ [SOL]|HL  agent-a ▾  today $12.00 / $100.00      $1,964  key ▾  ctrl-x ×2 kill 
+ 1 Research  2 Build  3 Live  4 Wallet   settings ▾                             
+╭─ Wallet · $1,964 ──────────────────────╮╭─ treasury · vault key ─────────────╮
+│no cap set: swing can spend without a   ││Trea…1111  ⧉   Solana               │
+│limit                                   ││balance off                         │
+│ ╭─ move ───────────────────────────────────────────────────────────────────╮ │
+│E│ Where it goes, from treasury                                             │ │
+│ │                                                                          │ │
+│ │ YOUR WALLETS                                                             │ │
+│A│ ▸ embedded · embedded wallet · Solana  Vault to anywhere                 │ │
+│ │   scout-1 · agent wallet · Solana  Vault to agent wallet                 │ │
+│Y│ SAVED                                                                    │ │
+│ │   none saved on Candle                                                   │ │
+│ │ NEW ADDRESS                                                              │ │
+│ │   (type or paste an address)                                             │ │
+│▸│                                                                          │ │
+│ │ ↑/↓ ⏎ picks · type an address · esc back                                 │ │
+│d╰──────────────────────────────────────────────────────────────────────────╯ │
+│h history                               ││                                    │
+│                                        ││                                    │
+│                                        ││                                    │
+╰─ ⇱ ────────────────────────────────────╯╰─ ⇱ ────────────────────────────────╯
+                                                                                
+› type a command o…  d · m · w · v · h deposit, move, withdraw, vault, history  
+
+--- colours ---
+0: 6cb6ff/16263a×21 ffffff/0e0e10×1 959dab/0e0e10×6 f6f8fb/0e0e10×6 959dab/0e0e10×10 ffffff/0e0e10×5 6cb6ff/16263a×15 f2536d/3a1619×16
+1: ffffff/0a0a0a×1 6cb6ff/0a0a0a×10 ffffff/0a0a0a×2 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 6cb6ff/0a0a0a×6 ffffff/0a0a0a×2 f6f8fb/0a0a0a+9×8 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×28
+2: 32fe9f/111113×2 f6f8fb/111113×17 32fe9f/111113×23 252a33/111113×2 f6f8fb/111113×22 252a33/111113×14
+3: 32fe9f/111113×1 f5a524/111113×37 ffffff/111113×3 32fe9f/111113×1 252a33/111113×1 f6f8fb/111113×9 dde2ea/111113×1 6cb6ff/16263a×3 dde2ea/111113×8 ffffff/111113×15 252a33/111113×1
+4: 32fe9f/111113×1 f5a524/111113×5 ffffff/111113×35 32fe9f/111113×1 252a33/111113×1 dde2ea/111113×11 ffffff/111113×25 252a33/111113×1
+5: 32fe9f/111113×1 ffffff/111113×1 32fe9f/111113×2 f6f8fb/111113×6 32fe9f/111113×68 ffffff/111113×1 252a33/111113×1
+6: 32fe9f/111113×1 f6f8fb/111113+1×1 32fe9f/111113×1 ffffff/111113×1 f6f8fb/111113×28 ffffff/111113×45 32fe9f/111113×1 ffffff/111113×1 252a33/111113×1
+7: 32fe9f/111113×1 dde2ea/111113×1 32fe9f/111113×1 ffffff/111113×74 32fe9f/111113×1 ffffff/111113×1 252a33/111113×1
+8: 32fe9f/111113×1 dde2ea/111113×1 32fe9f/111113×1 ffffff/111113×1 f6f8fb/111113×12 ffffff/111113×61 32fe9f/111113×1 ffffff/111113×1 252a33/111113×1
+9: 32fe9f/111113×1 f6f8fb/111113+1×1 32fe9f/111113×1 ffffff/111113×1 f6f8fb/1d2430×37 959dab/1d2430×19 ffffff/1d2430×16 ffffff/111113×1 32fe9f/111113×1 ffffff/111113×1 252a33/111113×1
+10: 32fe9f/111113×1 dde2ea/111113×1 32fe9f/111113×1 ffffff/111113×1 f6f8fb/111113×33 959dab/111113×23 ffffff/111113×17 32fe9f/111113×1 ffffff/111113×1 252a33/111113×1
+11: 32fe9f/111113×1 f6f8fb/111113+1×1 32fe9f/111113×1 ffffff/111113×1 f6f8fb/111113×5 ffffff/111113×68 32fe9f/111113×1 ffffff/111113×1 252a33/111113×1
+12: 32fe9f/111113×1 959dab/111113×1 32fe9f/111113×1 ffffff/111113×1 959dab/111113×22 ffffff/111113×51 32fe9f/111113×1 ffffff/111113×1 252a33/111113×1
+13: 32fe9f/111113×1 959dab/111113×1 32fe9f/111113×1 ffffff/111113×1 f6f8fb/111113×11 ffffff/111113×62 32fe9f/111113×1 ffffff/111113×1 252a33/111113×1
+14: 32fe9f/111113×1 959dab/111113×1 32fe9f/111113×1 ffffff/111113×1 f6f8fb/111113×2 959dab/111113×26 ffffff/111113×45 32fe9f/111113×1 ffffff/111113×1 252a33/111113×1
+15: 32fe9f/111113×1 f6f8fb/1d2430×1 32fe9f/111113×1 ffffff/111113×74 32fe9f/111113×1 ffffff/111113×1 252a33/111113×1
+16: 32fe9f/111113×1 ffffff/111113×1 32fe9f/111113×1 ffffff/111113×1 959dab/111113×40 ffffff/111113×33 32fe9f/111113×1 ffffff/111113×1 252a33/111113×1
+17: 32fe9f/111113×1 959dab/111113×1 32fe9f/111113×76 ffffff/111113×1 252a33/111113×1
+18: 32fe9f/111113×1 959dab/111113×1 6cb6ff/16263a×9 ffffff/111113×30 32fe9f/111113×1 252a33/111113×1 ffffff/111113×36 252a33/111113×1
+19: 32fe9f/111113×1 ffffff/111113×40 32fe9f/111113×1 252a33/111113×1 ffffff/111113×36 252a33/111113×1
+20: 32fe9f/111113×1 ffffff/111113×40 32fe9f/111113×1 252a33/111113×1 ffffff/111113×36 252a33/111113×1
+21: 32fe9f/111113×2 6cb6ff/16263a×3 32fe9f/111113×37 252a33/111113×2 6cb6ff/16263a×3 252a33/111113×33
+22: 959dab/0a0a0a×1 ffffff/0a0a0a×79
+23: f6f8fb/0e0e10×2 959dab/0e0e10×17 ffffff/0e0e10×2 dde2ea/0e0e10×17 959dab/0e0e10×42

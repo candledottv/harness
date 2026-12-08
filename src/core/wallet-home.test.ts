@@ -3,8 +3,8 @@
 // each group and machine gets.
 import { describe, expect, test } from "bun:test"
 import { accessFor, METHOD_ROLES } from "./server"
-import { agentKey, agentsCanSpend, parseVaultStatus, VAULT_STATUS_ARGS, VaultStatusReader, walletHome, type HomeInput } from "./wallet-home"
-import { canSpendWords, machineOf, NO_VAULT_ON_WINDOWS, receiveFor, vaultGroupLabel, type VaultState, WALLET_METHODS } from "../shared/wallet-home"
+import { agentKey, agentsCanSpend, HYPERLIQUID_INFO_URL, parseVaultStatus, PerpsAccounts, perpsAccountOf, readPerpsAccount, VAULT_STATUS_ARGS, VaultStatusReader, walletHome, type HomeInput } from "./wallet-home"
+import { canSpendWords, capWords, HOME_KIND_WORDS, keyWords, machineOf, NO_VAULT_ON_WINDOWS, type PerpsAccount, perpsWords, receiveFor, vaultGroupLabel, type VaultState, WALLET_METHODS } from "../shared/wallet-home"
 import type { PortfolioView, WalletView } from "../shared/wallets-view"
 import type { Role } from "./tokens"
 
@@ -114,6 +114,49 @@ describe("the home", () => {
   })
 })
 
+describe("each wallet's Hyperliquid account", () => {
+  const STATE = { marginSummary: { accountValue: "1250.5", totalMarginUsed: "300", totalNtlPos: "900", totalRawUsd: "950" }, withdrawable: "880.25", assetPositions: [{ position: { coin: "ETH" } }, { position: { coin: "BTC" } }] }
+
+  test("Hyperliquid's own withdrawable, never one worked out here; an answer that isn't an account says so", () => {
+    expect(perpsAccountOf(STATE, NOW)).toEqual({ read: true, accountUsd: 1250.5, marginUsedUsd: 300, withdrawableUsd: 880.25, positions: 2, readAt: NOW })
+    expect(perpsAccountOf({ marginSummary: { accountValue: "10", totalMarginUsed: "0" } }, NOW)).toEqual({ read: false, why: "Hyperliquid's answer wasn't an account" })
+    expect(perpsAccountOf(null, NOW).read).toBe(false)
+  })
+
+  test("one keyless POST to Hyperliquid's /info for the wallet; a failure says why and never throws", async () => {
+    const asked: { url: string; body: unknown }[] = []
+    const ok = (async (url: string, init: RequestInit) => {
+      asked.push({ url, body: JSON.parse(String(init.body)) })
+      return new Response(JSON.stringify(STATE))
+    }) as unknown as typeof fetch
+    expect(await readPerpsAccount(EVM, { now: NOW, fetch: ok })).toMatchObject({ read: true, withdrawableUsd: 880.25 })
+    expect(asked).toEqual([{ url: HYPERLIQUID_INFO_URL, body: { type: "clearinghouseState", user: EVM } }])
+    expect(await readPerpsAccount(EVM, { now: NOW, fetch: (async () => new Response("", { status: 429 })) as unknown as typeof fetch })).toEqual({ read: false, why: "Hyperliquid answered 429" })
+    expect(await readPerpsAccount(EVM, { now: NOW, fetch: (async () => { throw new Error("offline") }) as unknown as typeof fetch })).toEqual({ read: false, why: "Hyperliquid didn't answer" })
+  })
+
+  test("on an EVM wallet that isn't a vault key only; a Solana wallet has none", () => {
+    const account: PerpsAccount = { read: true, accountUsd: 10, marginUsedUsd: 0, withdrawableUsd: 10, positions: 0, readAt: NOW }
+    const home = walletHome(input({ portfolio: portfolio([wallet({}), wallet({ address: EVM, chain: "hood", kind: "tee", label: "hood-1", nativeSymbol: "ETH" })]), perps: () => account }))
+    expect(home.agents.wallets.map((w) => w.perps)).toEqual([account])
+    expect(home.embedded.wallets.map((w) => w.perps)).toEqual([undefined])
+  })
+
+  test("read again once a minute old, or when the person asks for a fresh home", async () => {
+    let clock = NOW
+    const reads: string[] = []
+    const accounts = new PerpsAccounts({ now: () => clock, read: async (address) => (reads.push(address), { read: false, why: "x" }) })
+    await accounts.refresh([EVM], false)
+    await accounts.refresh([EVM], false)
+    expect(reads).toHaveLength(1)
+    await accounts.refresh([EVM], true)
+    clock += 60_000
+    await accounts.refresh([EVM], false)
+    expect(reads).toHaveLength(3)
+    expect(accounts.get(EVM.toLowerCase())).toEqual({ read: false, why: "x" })
+  })
+})
+
 describe("the vault, read with no unlock", () => {
   const status = {
     ok: true,
@@ -184,6 +227,16 @@ describe("the vault, read with no unlock", () => {
 describe("words", () => {
   test("the vault's group names the machine", () => {
     expect([machineOf("darwin"), machineOf("linux"), machineOf("win32")].map(vaultGroupLabel)).toEqual(["Your vault · keys on this Mac", "Your vault · keys on this computer", "Your vault · keys on this PC"])
+  })
+
+  test("one copy for every surface: each kind's name, a key's day and its caps, a Hyperliquid account", () => {
+    const money = (usd: number) => `$${usd}`
+    expect(HOME_KIND_WORDS).toEqual({ embedded: "embedded wallet", agent: "agent wallet", vault: "vault key" })
+    const k = agentKey({ agent: "scout", harness: { perDayUsd: 50 }, spentTodayUsd: 12, candle: { read: false } }, NOW)
+    expect(keyWords(k, NOW, money)).toBe("can spend $38 more today")
+    expect(capWords(k.caps[0]!, NOW, money)).toMatch(/^\$50 a day, the Candle Harness's · \$12 used · resets \d\d:\d\d$/)
+    expect(perpsWords({ read: true, accountUsd: 1200, marginUsedUsd: 300, withdrawableUsd: 900, positions: 2, readAt: NOW }, money)).toBe("$1200 · $900 can leave · $300 margin used · 2 positions")
+    expect(NO_VAULT_ON_WINDOWS).toBe("Not on Windows yet. Your vault stays on your Mac or Linux machine, and every agent wallet can still come home to it from there.")
   })
 
   test("what may be sent, by chain", () => {
