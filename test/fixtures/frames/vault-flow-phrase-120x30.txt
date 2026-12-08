@@ -11,12 +11,12 @@
 │   scout-1     │                                                                                      │               │
 │ YOUR VAULT · K│ Vault passphrase (input hidden): (answered)                                          │nlocked it     │
 │ ▸ 2 ways in · │ Type understood to continue, or anything else to stop: (answered)                    │               │
-│   treasury    │ 1. framephrase1 2. framephrase2 3. framephrase3 4. framephrase4                      │ur RPC about   │
-│               │ 5. framephrase5 6. framephrase6 7. framephrase7 8. framephrase8                      │re. Off until  │
-│ d deposit  m m│ 9. framephrase9 10. framephrase10 11. framephrase11 12. framephrase12                │               │
-│ h history     │ 13. framephrase13 14. framephrase14 15. framephrase15 16. framephrase16              │               │
-│               │ 17. framephrase17 18. framephrase18 19. framephrase19 20. framephrase20              │               │
-│               │ 21. framephrase21 22. framephrase22 23. framephrase23 24. framephrase24              │k up           │
+│   treasury    │      1. framephrase1   2. framephrase2   3. framephrase3   4. framephrase4           │ur RPC about   │
+│               │      5. framephrase5   6. framephrase6   7. framephrase7   8. framephrase8           │re. Off until  │
+│ d deposit  m m│      9. framephrase9  10. framephrase10  11. framephrase11  12. framephrase12        │               │
+│ h history     │     13. framephrase13  14. framephrase14  15. framephrase15  16. framephrase16       │               │
+│               │     17. framephrase17  18. framephrase18  19. framephrase19  20. framephrase20       │               │
+│               │     21. framephrase21  22. framephrase22  23. framephrase23  24. framephrase24       │k up           │
 │               │ Press Enter when you have saved the 24 words offline; the screen will clear for the  │phrase         │
 │               │ check: ⏎                                                                             │               │
 │               │                                                                                      │               │
@@ -43,12 +43,12 @@
 10: 252a33/111113×1 ffffff/111113×1 dde2ea/111113×14 32fe9f/111113×1 ffffff/111113×86 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
 11: 252a33/111113×1 ffffff/111113×1 f6f8fb/111113+1×14 32fe9f/111113×1 ffffff/111113×1 f6f8fb/111113×32 959dab/111113×11 ffffff/111113×42 32fe9f/111113×1 dde2ea/111113×10 ffffff/111113×5 252a33/111113×1
 12: 252a33/111113×1 ffffff/111113×1 f6f8fb/111113×14 32fe9f/111113×1 ffffff/111113×1 f6f8fb/111113×54 959dab/111113×11 ffffff/111113×20 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
-13: 252a33/111113×1 ffffff/111113×1 dde2ea/111113×14 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×63 ffffff/111113×22 32fe9f/111113×1 959dab/111113×12 ffffff/111113×3 252a33/111113×1
-14: 252a33/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×63 ffffff/111113×22 32fe9f/111113×1 959dab/111113×13 ffffff/111113×2 252a33/111113×1
-15: 252a33/111113×1 ffffff/111113×1 959dab/111113×1 6cb6ff/16263a×9 959dab/111113×2 6cb6ff/16263a×2 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×69 ffffff/111113×16 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
-16: 252a33/111113×1 ffffff/111113×1 959dab/111113×1 6cb6ff/16263a×9 ffffff/111113×4 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×71 ffffff/111113×14 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
-17: 252a33/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×71 ffffff/111113×14 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
-18: 252a33/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×71 ffffff/111113×14 32fe9f/111113×1 6cb6ff/16263a×5 ffffff/111113×10 252a33/111113×1
+13: 252a33/111113×1 ffffff/111113×1 dde2ea/111113×14 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×74 ffffff/111113×11 32fe9f/111113×1 959dab/111113×12 ffffff/111113×3 252a33/111113×1
+14: 252a33/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×74 ffffff/111113×11 32fe9f/111113×1 959dab/111113×13 ffffff/111113×2 252a33/111113×1
+15: 252a33/111113×1 ffffff/111113×1 959dab/111113×1 6cb6ff/16263a×9 959dab/111113×2 6cb6ff/16263a×2 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×77 ffffff/111113×8 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+16: 252a33/111113×1 ffffff/111113×1 959dab/111113×1 6cb6ff/16263a×9 ffffff/111113×4 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×78 ffffff/111113×7 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+17: 252a33/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×78 ffffff/111113×7 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+18: 252a33/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×78 ffffff/111113×7 32fe9f/111113×1 6cb6ff/16263a×5 ffffff/111113×10 252a33/111113×1
 19: 252a33/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×1 f6f8fb/111113×83 ffffff/111113×2 32fe9f/111113×1 6cb6ff/16263a×7 ffffff/111113×8 252a33/111113×1
 20: 252a33/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×1 f6f8fb/1d2430×6 959dab/1d2430×2 ffffff/1d2430×76 ffffff/111113×1 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
 21: 252a33/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×86 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1

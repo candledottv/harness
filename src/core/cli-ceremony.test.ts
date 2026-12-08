@@ -298,8 +298,10 @@ describe.skipIf(!PANES)("in the pane", () => {
     pane.type("understood\r")
     await until(() => pane.screen().includes("Press Enter when you have saved the 24 words"))
     pane.type("\r")
-    await until(() => pane.screen().includes("Type word 3"))
-    pane.type("wrong\r")
+    for (const n of [3, 11, 20]) {
+      await until(() => pane.screen().includes(`Type word ${n}`))
+      pane.type("wrong\r")
+    }
     await pane.proc.exited
     // It was on the pane...
     for (const word of PHRASE.split(" ")) expect(pane.screen()).toContain(word)

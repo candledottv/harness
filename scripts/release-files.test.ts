@@ -195,7 +195,8 @@ test("the release workflow checks, signs and verifies exactly the folder's files
 
 test("pin-cli rewrites install.sh's pins from Candle's latest.json, and the shipped pins are exactly that", () => {
   const script = readFileSync(join(ROOT, "install.sh"), "utf8")
-  const latest = JSON.parse(readFileSync(join(ROOT, "test", "fixtures", "candle-cli-release", "cli-v0.13.47-latest.json"), "utf8"))
+  const tag = /^CLI_TAG='(cli-v[0-9.]+)'$/m.exec(script)?.[1]
+  const latest = JSON.parse(readFileSync(join(ROOT, "test", "fixtures", "candle-cli-release", `${tag}-latest.json`), "utf8"))
   expect(withPins(script, latest)).toBe(script)
   const moved = withPins(script, { ...latest, version: "0.13.10", tag: "cli-v0.13.10" })
   expect(moved).toContain("CLI_TAG='cli-v0.13.10'")

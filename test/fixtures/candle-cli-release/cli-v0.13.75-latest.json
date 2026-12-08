@@ -1,0 +1,53 @@
+{
+  "version": "0.13.75",
+  "tag": "cli-v0.13.75",
+  "assets": {
+    "darwin-arm64": {
+      "name": "candle-darwin-arm64",
+      "sha256": "283e1064fa6644089bdcb43fe6ec7547f136953a107c894dcfe28f163b3d220b",
+      "size": 66998258
+    },
+    "darwin-x64": {
+      "name": "candle-darwin-x64",
+      "sha256": "2476b4fe6599d0b2ade762c428243450e6aa729a8b006213178f3400b4deafa4",
+      "size": 73768352
+    },
+    "linux-x64": {
+      "name": "candle-linux-x64",
+      "sha256": "a3fabb3e0ed305a6d6ab96128392bd0a00657671cb7359d4f7a09f9df206ce8e",
+      "size": 85607624
+    },
+    "linux-arm64": {
+      "name": "candle-linux-arm64",
+      "sha256": "0f27158ac90eebeef799f2cebf1032e7182f3299d0748d31f9e2a9c9a13a5489",
+      "size": 85510136
+    }
+  },
+  "helpers": {
+    "darwin-arm64": {
+      "name": "candle-fido2-darwin-arm64",
+      "sha256": "b4afb2f23b34f0449e61af8c109c608decd294737e997afaef2e59106e20458d",
+      "size": 63943538
+    },
+    "darwin-x64": {
+      "name": "candle-fido2-darwin-x64",
+      "sha256": "5d1dd5a6e0ce55e6968b83e40d7c361fe0cc943b0c14d705bbf6dc1ce0b101e9",
+      "size": 70737312
+    },
+    "linux-x64": {
+      "name": "candle-fido2-linux-x64",
+      "sha256": "0989ec5a72de701e0fa63cf5878a0781a704607ecbb9fead0bcd1be975caa956",
+      "size": 82568392
+    },
+    "linux-arm64": {
+      "name": "candle-fido2-linux-arm64",
+      "sha256": "13e248fefd2dffe62ec999ecb29115dc8e21e3bcbffba2e6315914a8a67aa164",
+      "size": 82495480
+    }
+  },
+  "macosHelper": {
+    "name": "candle-enclave-0.13.75.app.zip",
+    "sha256": "f5316a3f26ed71c7974a8bf4bb761b0f48cfb336b0d5d2aa6e11c4a11631c102",
+    "size": 115894
+  }
+}

@@ -3,8 +3,9 @@
 // holds a run routes keys here and app.tsx sends what it asks.
 //
 // What the person types lives in the overlay's `answer` alone and is cleared the moment it's sent. A `clear` drops
-// everything shown before it, as the terminal would; a run whose steps came marked sensitive keeps none of its shown
-// text once it ends. Nothing is ever answered for the person: a typed confirm is typed by them.
+// everything shown before it, as the terminal would; a run whose steps came marked sensitive keeps, once it ends, only what
+// the CLI said after the last thing it asked, and that only if it ran to its end. Nothing is ever answered for the
+// person: a typed confirm is typed by them.
 import type { CeremonyEvent, CeremonyOutcome } from "../shared/ceremony"
 import type { PromptChannelStep } from "../shared/prompt-channel-contract"
 import { wrap } from "./format"
@@ -52,7 +53,7 @@ export function waitingStep(run: CeremonyRun | undefined): PromptChannelStep | u
   return run.answered.includes(last.id) ? undefined : last
 }
 
-/** One event for this run: a clear drops what was shown before it, and a sensitive run's end drops all it showed. */
+/** One event for this run: a clear drops what was shown before it, and a sensitive run's end all but its closing notes. */
 export function runEvent(run: CeremonyRun, e: CeremonyEvent): CeremonyRun {
   if (run.ceremonyId !== e.ceremonyId || run.outcome) return run
   if (e.type === "step") {
@@ -63,7 +64,11 @@ export function runEvent(run: CeremonyRun, e: CeremonyEvent): CeremonyRun {
   if (e.type === "done") return { ...run, done: [...run.done, e.id] }
   if (e.type === "ended") {
     if (!run.sensitive) return { ...run, outcome: e.outcome }
-    return { ...run, outcome: e.outcome, steps: [], wiped: true }
+    // One that ran to its end keeps what the CLI said after the last thing it asked or cleared: its closing notes. A
+    // secret it showed came before it asked for that secret back, so it goes.
+    const ran = e.outcome.kind === "finished" || e.outcome.kind === "pending"
+    const last = run.steps.map((st) => st.kind !== "show").lastIndexOf(true)
+    return { ...run, outcome: e.outcome, steps: ran && last >= 0 ? run.steps.slice(last + 1) : [], wiped: true }
   }
   return run
 }
@@ -88,7 +93,8 @@ export function runKey(run: CeremonyRun, answer: string, key: { name: string }, 
 export function stepLines(st: PromptChannelStep, run: CeremonyRun, answer: string, width: number): Line[] {
   const waiting = waitingStep(run)?.id === st.id
   const text = st.text.replace(/\n+$/, "")
-  if (st.kind === "show") return text === "" ? [] : wrap(text, width).map((t) => line(t, st.stream === "stderr" ? C.dim : C.ink))
+  // The CLI's own columns (its fields, the phrase's rows) are kept wherever a line fits.
+  if (st.kind === "show") return text === "" ? [] : text.split("\n").flatMap((l) => (l.trimEnd().length <= width ? [l.trimEnd()] : wrap(l, width))).map((t) => line(t, st.stream === "stderr" ? C.dim : C.ink))
   if (st.kind === "clear") return [line("· the CLI cleared its screen: what it showed before is gone from here too", C.dim)]
   const asked = wrap(text, width - 1)
   const head = asked.slice(0, -1).map((t) => line(t, C.hi))
@@ -105,7 +111,10 @@ export function stepLines(st: PromptChannelStep, run: CeremonyRun, answer: strin
         ? [{ text: " ⏎", fg: C.dim }]
         : [{ text: ` ${answer}`, fg: C.hi, bold: true }, { text: "▏", fg: C.hi }]
   const choices = st.kind === "line" ? st.choices.map((c) => line(`  ${c.answer}  ${c.label}`, C.dim)) : []
-  return [...head, ...choices, { segs: [{ text: last, fg: C.hi }, ...typed], ...(waiting ? { bg: C.sel } : {}) }]
+  const lit = waiting ? { bg: C.sel } : {}
+  // A prompt that names a whole address leaves no room after it: what's typed goes on its own line, never cut.
+  if (last.length + typed.reduce((n, s) => n + s.text.length, 0) > width) return [...head, ...choices, { segs: [{ text: last, fg: C.hi }], ...lit }, { segs: typed, ...lit }]
+  return [...head, ...choices, { segs: [{ text: last, fg: C.hi }, ...typed], ...lit }]
 }
 
 /**
@@ -125,9 +134,11 @@ export function runLines(run: CeremonyRun, answer: string, width: number, ref: s
   if (run.warning) out.push(...wrap(run.warning, width).map((t) => line(t, C.look)))
   if (run.sensitive && !run.outcome) out.push(...wrap("It may show a secret: write it down away from any screen. Nothing of it is kept here once the CLI clears it or ends.", width).map((t) => line(t, C.look)))
   out.push(blank())
+  const kept = run.outcome && run.wiped && run.sensitive && run.steps.length > 0
+  if (kept) out.push(line("What it showed before your last answer is gone from this window. Then it said:", C.dim), blank())
   for (const st of run.steps) out.push(...stepLines(st, run, answer, width))
   if (run.steps.length === 0 && !run.outcome) out.push(line("Starting the CLI…", C.dim))
-  if (run.outcome && run.wiped && run.sensitive) out.push(line("What it showed is gone from this window.", C.dim))
+  if (run.outcome && run.wiped && run.sensitive && !kept) out.push(line("What it showed is gone from this window.", C.dim))
   out.push(blank())
   const o = run.outcome
   if (o) {

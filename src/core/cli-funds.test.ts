@@ -304,7 +304,7 @@ describe.skipIf(!PANES)("in the pane", () => {
     await until(() => pane.screen().includes("Vault passphrase"))
     pane.type(`${PASS}\r`)
     await until(() => pane.screen().includes("Type confirm"))
-    expect(pane.screen()).toContain(`To: ${inGroupsOfFour(VAULT)}`)
+    expect(pane.screen()).toContain(`to   ${inGroupsOfFour(VAULT)}`)
     pane.type("no\r")
     await pane.proc.exited
     await until(() => s.t.core.operations.get(card.opId)?.state === "failed")

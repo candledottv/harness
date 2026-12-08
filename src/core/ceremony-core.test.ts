@@ -97,8 +97,8 @@ describe("moving money over the CLI's prompt channel", () => {
     expect(answered.result).toEqual({ answered: true })
 
     const confirm = await waitingOn(s.view, id, "confirm")
-    expect(confirm).toMatchObject({ kind: "confirm", word: "confirm", text: "Type confirm to send: " })
-    expect(steps(s.view, id).some((st) => st.kind === "show" && st.text.startsWith("To: NewP 1ace"))).toBe(true)
+    expect(confirm).toMatchObject({ kind: "confirm", word: "confirm", text: `Type confirm to send 0.5 SOL to ${NEW_ADDRESS}: ` })
+    expect(steps(s.view, id).some((st) => st.kind === "show" && st.text.startsWith("to   NewP 1ace"))).toBe(true)
     await s.view.request("ceremony.answer", { ceremonyId: id, step: confirm.id, text: "confirm" })
 
     const outcome = await ended(s.view, id)
