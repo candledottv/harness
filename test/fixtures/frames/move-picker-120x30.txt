@@ -10,8 +10,8 @@
 │ AGENT WALLETS │ Where it goes, from treasury                                                         │               │
 │   scout-1     │                                                                                      │               │
 │ YOUR VAULT · K│ YOUR WALLETS                                                                         │               │
-│   2 ways in · │ ▸ embedded · embedded wallet · Solana  Vault to anywhere                             │               │
-│ ▸ treasury    │   scout-1 · agent wallet · Solana  Vault to agent wallet                             │               │
+│   2 ways in · │ ▸ embedded · embedded wallet · Solana  Your vault to anywhere                        │               │
+│ ▸ treasury    │   scout-1 · agent wallet · Solana  Your vault to an agent wallet                     │               │
 │               │ SAVED                                                                                │               │
 │ d deposit  m m│   none saved on Candle                                                               │               │
 │ h history     │ NEW ADDRESS                                                                          │               │
@@ -42,8 +42,8 @@
 9: 32fe9f/111113×1 ffffff/111113×1 f6f8fb/111113+1×13 959dab/111113×1 32fe9f/111113×1 ffffff/111113×1 f6f8fb/111113×28 ffffff/111113×57 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
 10: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×14 32fe9f/111113×1 ffffff/111113×86 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
 11: 32fe9f/111113×1 ffffff/111113×1 f6f8fb/111113+1×14 32fe9f/111113×1 ffffff/111113×1 f6f8fb/111113×12 ffffff/111113×73 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
-12: 32fe9f/111113×1 ffffff/111113×1 959dab/111113×14 32fe9f/111113×1 ffffff/111113×1 f6f8fb/1d2430×37 959dab/1d2430×19 ffffff/1d2430×28 ffffff/111113×1 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
-13: 32fe9f/111113×1 ffffff/111113×1 f6f8fb/1d2430×14 32fe9f/111113×1 ffffff/111113×1 f6f8fb/111113×33 959dab/111113×23 ffffff/111113×29 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+12: 32fe9f/111113×1 ffffff/111113×1 959dab/111113×14 32fe9f/111113×1 ffffff/111113×1 f6f8fb/1d2430×37 959dab/1d2430×24 ffffff/1d2430×23 ffffff/111113×1 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+13: 32fe9f/111113×1 ffffff/111113×1 f6f8fb/1d2430×14 32fe9f/111113×1 ffffff/111113×1 f6f8fb/111113×33 959dab/111113×31 ffffff/111113×21 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
 14: 32fe9f/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×1 f6f8fb/111113×5 ffffff/111113×80 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
 15: 32fe9f/111113×1 ffffff/111113×1 959dab/111113×1 6cb6ff/16263a×9 959dab/111113×2 6cb6ff/16263a×2 32fe9f/111113×1 ffffff/111113×1 959dab/111113×22 ffffff/111113×63 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
 16: 32fe9f/111113×1 ffffff/111113×1 959dab/111113×1 6cb6ff/16263a×9 ffffff/111113×4 32fe9f/111113×1 ffffff/111113×1 f6f8fb/111113×11 ffffff/111113×74 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1

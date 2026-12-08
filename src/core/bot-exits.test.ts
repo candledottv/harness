@@ -11,6 +11,7 @@ import { BotPositions } from "./bot-book"
 import { CodeBotDesk, type CodeBotDeskDeps } from "./bot-protocol"
 import { BotExits, type BotExitsDeps, EMPTY_RECHECK_MS, exitReason, pctWords, READ_AFTER_FILL_MS, REFUSED_RETRY_MS } from "./bot-exits"
 import type { BotEntry } from "./bots-file"
+import { until } from "../../test/core-fixture"
 import type { Holding } from "./cards"
 import { FailedSells } from "./failed-sells"
 import { Journal, type JournalRow } from "./journal"
@@ -281,7 +282,7 @@ describe("a bot's exit, sold as its own", () => {
     const s = await setup({ holding: () => ({ amountRaw: 3_000_000n, decimals: 6 }) })
     const id = await s.enterReadBack()
     s.exits.flatten(bot(), { how: "view" })
-    await Bun.sleep(10)
+    await until(() => s.rows("bot.exit_held").length > 0)
     expect(s.sent).toHaveLength(0)
     expect(s.rows("bot.position_left")).toEqual([])
     expect(s.positions.get(id)?.closedAt).toBeUndefined()

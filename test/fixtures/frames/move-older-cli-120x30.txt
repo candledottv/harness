@@ -14,10 +14,10 @@
 │ ▸ treasury    │   Fee      the Solana network fee, about 0.000005 SOL                                │               │
 │               │   After    in scout-1, where its agent's key can spend it within its caps            │               │
 │ d deposit  m m│                                                                                      │               │
-│ h history     │ Moving money here needs candle 0.13.74 or later (this machine has 0.13.60): run      │               │
-│               │ candle update. Until then it runs in the prompt pane: candle vault fund              │               │
-│               │ TeeFake111111111111111111111111111111111111 --amount 1 --asset SOL                   │               │
+│ h history     │ This needs candle 0.13.74 or later (this machine has 0.13.60): run candle update.    │               │
 │               │                                                                                      │               │
+│               │ Until then it runs in the prompt pane: candle vault fund                             │               │
+│               │ TeeFake111111111111111111111111111111111111 --amount 1 --asset SOL                   │               │
 │               │  run it in the prompt pane   ⏎ puts it on the input line · esc back                  │               │
 │               ╰──────────────────────────────────────────────────────────────────────────────────────╯               │
 │                                                            │ │                                                       │
@@ -46,10 +46,10 @@
 13: 32fe9f/111113×1 ffffff/111113×1 f6f8fb/1d2430×14 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×2 959dab/111113×9 dde2ea/111113×42 ffffff/111113×32 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
 14: 32fe9f/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×2 959dab/111113×9 dde2ea/111113×62 ffffff/111113×12 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
 15: 32fe9f/111113×1 ffffff/111113×1 959dab/111113×1 6cb6ff/16263a×9 959dab/111113×2 6cb6ff/16263a×2 32fe9f/111113×1 ffffff/111113×86 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
-16: 32fe9f/111113×1 ffffff/111113×1 959dab/111113×1 6cb6ff/16263a×9 ffffff/111113×4 32fe9f/111113×1 ffffff/111113×1 f2536d/111113×79 ffffff/111113×6 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
-17: 32fe9f/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×1 f2536d/111113×71 ffffff/111113×14 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
-18: 32fe9f/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×1 f2536d/111113×66 ffffff/111113×19 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
-19: 32fe9f/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×86 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+16: 32fe9f/111113×1 ffffff/111113×1 959dab/111113×1 6cb6ff/16263a×9 ffffff/111113×4 32fe9f/111113×1 ffffff/111113×1 f2536d/111113×81 ffffff/111113×4 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+17: 32fe9f/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×86 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+18: 32fe9f/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×1 959dab/111113×56 ffffff/111113×29 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+19: 32fe9f/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×1 959dab/111113×66 ffffff/111113×19 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
 20: 32fe9f/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×1 6cb6ff/16263a×27 959dab/111113×40 ffffff/111113×18 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
 21: 32fe9f/111113×1 ffffff/111113×15 32fe9f/111113×88 ffffff/111113×15 252a33/111113×1
 22: 32fe9f/111113×1 ffffff/111113×60 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×55 252a33/111113×1

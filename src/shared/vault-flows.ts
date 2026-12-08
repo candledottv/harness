@@ -207,7 +207,7 @@ export function vaultTodos(vault: VaultState): VaultTodo[] {
 /** The steps of "new agent wallet": promote, then fund it from a vault key on the Move form's own rail. */
 export const NEW_AGENT_WALLET_STEPS = ["Make it (promote)", "Fund it"] as const
 
-/** What stays in the terminal (spec 6.6), each with its command: the prompt pane runs it as today. */
+/** What stays in the terminal (spec 6.6), each with its command, run as it always has been. */
 export const IN_THE_TERMINAL: readonly { does: string; line: string }[] = [
   { does: "promote or rename many keys from a file", line: "candle vault promote-batch --pairs-from " },
   { does: "move a key's signer to another machine", line: "candle keys signer move " },

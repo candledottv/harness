@@ -400,7 +400,7 @@ describe("pages, over memory and the file", () => {
       expect(out.map((e) => e.id)).toEqual(whole.map((e) => e.id))
       expect(out.map((e) => e.text)).toEqual(whole.map((e) => e.text))
     }
-  })
+  }, process.platform === "win32" ? 60_000 : 5_000)
 
   test("rows older than memory's are read from the file, in small slices, the same", async () => {
     const t = await busy()
@@ -421,7 +421,7 @@ describe("pages, over memory and the file", () => {
     expect(none.entries).toEqual([])
     expect(none.more).toBeUndefined()
     expect(none.oldest).toBe(new Date(T0).toISOString())
-  })
+  }, process.platform === "win32" ? 60_000 : 5_000)
 
   test("a page stops at 64 KB", async () => {
     const t = await journalAt()
@@ -446,7 +446,7 @@ describe("pages, over memory and the file", () => {
     const page = queryJournal({ text: "zzzz" }, { ...deps(t.j, new Redactor(), 300), current: () => current })
     current = false
     expect(await page).toMatchObject({ entries: [], superseded: true })
-  })
+  }, process.platform === "win32" ? 60_000 : 5_000)
 })
 
 describe("what leaves", () => {

@@ -4034,7 +4034,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       }
       const line = lineOf(checked.words)
       const older = await cliTool.olderThanChannel()
-      if (older) throw refused(CLI_NO_CHANNEL, updateTheCli(older, line), { line, found: older })
+      if (older) throw refused(CLI_NO_CHANNEL, updateTheCli(older), { line, found: older })
       const ceremonyId = relay.start(call.client.clientId, { kind: "move", id: rail.id, label: rail.label, words: checked.words, argv: checked.argv, ...(plan.agent ? { agent: plan.agent } : {}), fundsOut: checked.fundsOut, ...(checked.exit3 ? { exit3: checked.exit3 } : {}) })
       await j.append({ type: "ceremony.started", ceremonyId, rail: rail.id, argv: checked.words, ...(plan.agent ? { agent: plan.agent } : {}), by: call.client.clientId })
       return { state: "started", ceremonyId, rail: rail.id, command: line, notes: checked.notes, ...(checked.warning ? { warning: checked.warning } : {}) }
@@ -4113,7 +4113,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       if (!s.events.topicsOf(call.client.clientId).includes(CEREMONY_TOPIC)) throw refused("SUBSCRIBE_FIRST", `Subscribe to the ${CEREMONY_TOPIC} topic first: the CLI's steps come there. Nothing was run.`)
       const line = lineOf(words)
       const older = await cliTool.olderThanChannel()
-      if (older) throw refused(CLI_NO_CHANNEL, updateTheCli(older, line), { line, found: older })
+      if (older) throw refused(CLI_NO_CHANNEL, updateTheCli(older), { line, found: older })
       return line
     }
     // The vault's guided steps (vault-flows.ts): a flow from the closed table to the CLI's own command, run over the

@@ -47,8 +47,8 @@ export interface Rail {
 }
 
 export const RAILS: Readonly<Record<RailId, Rail>> = {
-  "vault-fund": { id: "vault-fund", runs: "candle vault fund", label: "Vault to agent wallet", signs: "Signed on this machine by your vault.", vault: true, web: false },
-  "vault-transfer": { id: "vault-transfer", runs: "candle vault transfer", label: "Vault to anywhere", signs: "Signed on this machine by your vault.", vault: true, web: false },
+  "vault-fund": { id: "vault-fund", runs: "candle vault fund", label: "Your vault to an agent wallet", signs: "Signed on this machine by your vault.", vault: true, web: false },
+  "vault-transfer": { id: "vault-transfer", runs: "candle vault transfer", label: "Your vault to anywhere", signs: "Signed on this machine by your vault.", vault: true, web: false },
   "tee-sweep": { id: "tee-sweep", runs: "candle tee sweep", label: "Agent wallet home", signs: "Signed on this machine by your vault.", vault: true, web: false },
   "vault-demote": { id: "vault-demote", runs: "candle vault demote", label: "Agent wallet home, stopped for good", signs: "Signed on this machine by your vault.", vault: true, web: false },
   transfer: { id: "transfer", runs: "candle transfer", label: "Embedded wallet out", signs: "Signed by Candle, once you confirm.", vault: false, web: true },
@@ -141,7 +141,7 @@ export function railFor(from: MoveEnd, to: MoveEnd): { rail: RailId } | { none: 
   if (from.kind === "agent") {
     if (from.stopped) return to.kind === "vault" && from.pinnedVault !== undefined && sameAddress(to.address, from.pinnedVault) ? { rail: "tee-sweep" } : { none: "A stopped agent wallet goes only home, to its pinned vault key, with a sweep." }
     if (otherChain(from, to)) return to.kind === "agent" && shareAgent(from, to) ? { rail: "bridge" } : { none: "Only the bridge crosses chains, and only to the same key's agent wallet on the other chain." }
-    return from.label ? { rail: "vault-transfer" } : { none: "Its key isn't one this machine's vault lists: run candle vault list in the pane first." }
+    return from.label ? { rail: "vault-transfer" } : { none: "Its key isn't one this machine's vault lists: list the vault's keys (candle vault list), then pick it again." }
   }
   if (from.kind === "embedded") {
     if (otherChain(from, to)) return to.kind === "embedded" ? { rail: "bridge" } : { none: "Only the bridge crosses chains, to the embedded wallet on the other chain." }
@@ -241,7 +241,7 @@ export interface CeremonyOutcome {
   kind: CeremonyOutcomeKind
   exitCode: number | null
   words: string
-  /** No channel: today's line, for the prompt pane. */
+  /** No channel: today's command, which still runs as it always has, outside the CLI's prompt channel. */
   line?: string
 }
 
@@ -256,8 +256,8 @@ export type CeremonyEvent =
   | { ceremonyId: string; type: "done"; id: number }
   | { ceremonyId: string; type: "ended"; outcome: CeremonyOutcome }
 
-export const updateTheCli = (found: string | undefined, line: string): string =>
-  `Moving money here needs candle ${CHANNEL_CLI} or later${found ? ` (this machine has ${found})` : ""}: run candle update. Until then it runs in the prompt pane: ${line}`
+/** Why the CLI's steps can't be asked here, in words for every surface: the command it would have run comes beside it as `line`. */
+export const updateTheCli = (found: string | undefined): string => `This needs candle ${CHANNEL_CLI} or later${found ? ` (this machine has ${found})` : ""}: run candle update.`
 
 /** One transfer in or out of one of the account's wallets. */
 export interface HistoryRow {

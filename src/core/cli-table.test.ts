@@ -111,7 +111,7 @@ describe("the read at 0.13.18", () => {
       "wallets authorize": "ceremony pane agent",
     })
     expect(CLI_ROWS.some((r) => r.path === "accounts create")).toBe(false)
-    expect(rowFor("keys rotate")!.held).toContain("from the Wallet tab's keys (k)")
+    expect(rowFor("keys rotate")!.held).toContain("from the wallet's agent access")
     expect(rowFor("keys resume")!.pane!.factorFirst).toBe(true)
     expect(rowFor("wallets authorize")!.pane!.factorFirst).toBe(false)
   })

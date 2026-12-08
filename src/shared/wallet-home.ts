@@ -162,7 +162,7 @@ export interface VaultGroup {
   label: string
   signs: typeof ONLY_YOU_SIGN
   vault: VaultState
-  /** The vault keys the person last listed (`candle vault list`, in the prompt pane); listing them needs an unlock. */
+  /** The vault keys the person last listed (`candle vault list`); listing them needs an unlock. */
   keys: HomeWallet[]
   /** The person's choice: read the keys' balances over their RPC, and count them in the total. Off until they say. */
   balances: boolean
