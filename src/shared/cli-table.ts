@@ -427,9 +427,10 @@ const ROWS: readonly RowInput[] = [
   r("keys stop", "less-access", "cli", "owner", { note: "Candle stops everything the key does, sells and its bots' exits included, until candle keys resume.", takes: 1 }),
   r("keys resume", "owner", "pane", "owner", { takes: 1 }),
   // A new secret for an existing key (0.13.18). The CLI replaces only its own profile's copy; the Candle Harness
-  // holds each agent's key itself, and its copy stops working when the grace window ends.
+  // holds each agent's key itself, so only the Wallet tab's keys rotate one (wallet.keyChange): the new secret
+  // goes where the core keeps the agent's key, never to the screen. Typed or asked for, it stays held.
   r("keys rotate", "owner", "later", "owner", {
-    held: "Rotating gives the key a new secret, and the Candle Harness holds its own copy of each agent's key, which stops working when the old secret does. The Candle Harness doesn't store a rotated secret yet: for an agent's key, make a fresh one with candle keys create and revoke the old one once the agent runs on it.",
+    held: "Rotating gives the key a new secret, and the Candle Harness holds its own copy of each agent's key. Rotate an agent's key from the Wallet tab's keys (k): the new secret goes where the Candle Harness keeps the key, and is never shown. A key it doesn't hold rotates in your own terminal.",
   }),
   r("keys wallets", "read", "cli", "agent"),
   r("keys wallets set", "less-access", "cli", "agent", { note: "From a key it can only narrow the set." }),

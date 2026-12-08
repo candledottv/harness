@@ -390,6 +390,16 @@ export class CandleMcpPool {
     await Promise.all([...this.children.values()].map((child) => child.stop()))
   }
 
+  /** One agent's child stopped and started again on its new secret, after a rotation. */
+  async rekey(agent: { name: string; apiKey: string }): Promise<void> {
+    const child = this.children.get(agent.name)
+    if (child) {
+      await child.stop()
+      this.children.delete(agent.name)
+    }
+    await this.add(agent)
+  }
+
   /** Every child stopped and started again (after `candle update`), so each runs the CLI as it now is. */
   async restart(): Promise<void> {
     await Promise.all(

@@ -138,6 +138,8 @@ export interface WayIn {
   factor: "passphrase" | "security key" | "passkey" | "Touch ID" | "another factor"
   label: string
   available: boolean
+  /** The CLI's id for it: what removing it takes. */
+  id?: string
 }
 
 export type VaultState =
@@ -148,6 +150,8 @@ export type VaultState =
       lastBackupAt: number | null
       /** Where the last backup went, in words: "iCloud", "a removable drive". */
       lastBackupWhere: string | null
+      /** When the vault last changed (a key, a name, a way in): a backup before it misses the change. */
+      lastChangedAt?: number | null
       readAt: number
     }
   | { state: "missing"; readAt: number }

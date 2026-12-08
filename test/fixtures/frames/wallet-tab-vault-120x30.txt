@@ -13,21 +13,21 @@
 │ ▸ 2 ways in · backup verified 12 days ago                  │ │   Balances     off   show balances                    │
 │   treasury                                    balance off  │ │   Reading a vault key's balance asks your RPC about   │
 │                                                            │ │   its address, which ties it to you there. Off until  │
-│ d deposit  m move  w withdraw  v vault  h history          │ │   you show them.                                      │
+│ d deposit  m move  w withdraw  v vault  k keys             │ │   you show them.                                      │
+│ h history                                                  │ │                                                       │
+│                                                            │ │ Steps, here as the CLI asks them                      │
+│                                                            │ │    add a way in   remove a way in   back up           │
+│                                                            │ │    verify a backup   show the recovery phrase         │
+│                                                            │ │    new vault key   new agent wallet                   │
+│                                                            │ │    unlock to list                                     │
 │                                                            │ │                                                       │
-│                                                            │ │  unlock to list   back up                             │
-│                                                            │ │                                                       │
-│                                                            │ │                                                       │
-│                                                            │ │                                                       │
-│                                                            │ │                                                       │
-│                                                            │ │                                                       │
-│                                                            │ │                                                       │
-│                                                            │ │                                                       │
-│                                                            │ │                                                       │
-│                                                            │ │                                                       │
-╰─ ⇱ ────────────────────────────────────────────────────────╯ ╰─ ⇱ ───────────────────────────────────────────────────╯
+│                                                            │ │ In the terminal                                       │
+│                                                            │ │   promote or rename many keys from a file             │
+│                                                            │ │      candle vault promote-batch --pairs-from          │
+│                                                            │ │   move a key's signer to another machine              │
+╰─ ⇱ ────────────────────────────────────────────────────────╯ ╰─ ⇱ ─────────────────────────────────────── ↓ 10 more ─╯
                                                                                                                         
-› type a command o…  tab market  d · m · w · v · h deposit, move, withdraw, vault, history   ctrl-k palette    ? help   
+› type a command or …  d · m · w · v · k · h deposit, move, withdraw, vault, keys, history   ctrl-k palette    ? help   
 
 --- colours ---
 0: ffffff/0e0e10×1 32fe9f/0e0e10×6 ffffff/0e0e10×1 6cb6ff/16263a×21 ffffff/0e0e10×1 959dab/0e0e10×6 f6f8fb/0e0e10×6 959dab/0e0e10×10 ffffff/0e0e10×2 959dab/0e0e10×9 f6f8fb/0e0e10×7 ffffff/0e0e10×2 959dab/0e0e10×8 32d583/0e0e10×6 ffffff/0e0e10×3 6cb6ff/1f3654×8 6cb6ff/16263a×7 f2536d/3a1619×16
@@ -45,18 +45,18 @@
 12: 252a33/111113×1 ffffff/111113×1 f6f8fb/111113×41 ffffff/111113×18 252a33/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 dde2ea/111113×2 959dab/111113×13 dde2ea/111113×5 6cb6ff/16263a×15 ffffff/111113×19 252a33/111113×1
 13: 252a33/111113×1 ffffff/111113×1 dde2ea/111113×46 959dab/111113×11 ffffff/111113×2 252a33/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×51 ffffff/111113×3 252a33/111113×1
 14: 252a33/111113×1 ffffff/111113×60 252a33/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×52 ffffff/111113×2 252a33/111113×1
-15: 252a33/111113×1 ffffff/111113×1 959dab/111113×1 6cb6ff/16263a×9 959dab/111113×2 6cb6ff/16263a×6 959dab/111113×2 6cb6ff/16263a×10 959dab/111113×2 6cb6ff/16263a×7 959dab/111113×2 6cb6ff/16263a×9 ffffff/111113×9 252a33/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×16 ffffff/111113×38 252a33/111113×1
-16: 252a33/111113×1 ffffff/111113×60 252a33/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×55 252a33/111113×1
-17: 252a33/111113×1 ffffff/111113×60 252a33/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 6cb6ff/16263a×16 dde2ea/111113×1 6cb6ff/16263a×9 ffffff/111113×28 252a33/111113×1
-18: 252a33/111113×1 ffffff/111113×60 252a33/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×55 252a33/111113×1
-19: 252a33/111113×1 ffffff/111113×60 252a33/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×55 252a33/111113×1
-20: 252a33/111113×1 ffffff/111113×60 252a33/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×55 252a33/111113×1
-21: 252a33/111113×1 ffffff/111113×60 252a33/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×55 252a33/111113×1
+15: 252a33/111113×1 ffffff/111113×1 959dab/111113×1 6cb6ff/16263a×9 959dab/111113×2 6cb6ff/16263a×6 959dab/111113×2 6cb6ff/16263a×10 959dab/111113×2 6cb6ff/16263a×7 959dab/111113×2 6cb6ff/16263a×6 ffffff/111113×12 252a33/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×16 ffffff/111113×38 252a33/111113×1
+16: 252a33/111113×1 ffffff/111113×1 959dab/111113×1 6cb6ff/16263a×9 ffffff/111113×49 252a33/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×55 252a33/111113×1
+17: 252a33/111113×1 ffffff/111113×60 252a33/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 f6f8fb/111113×32 ffffff/111113×22 252a33/111113×1
+18: 252a33/111113×1 ffffff/111113×60 252a33/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×2 6cb6ff/16263a×14 959dab/111113×1 6cb6ff/16263a×17 959dab/111113×1 6cb6ff/16263a×9 ffffff/111113×10 252a33/111113×1
+19: 252a33/111113×1 ffffff/111113×60 252a33/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×2 6cb6ff/16263a×17 959dab/111113×1 6cb6ff/16263a×26 ffffff/111113×8 252a33/111113×1
+20: 252a33/111113×1 ffffff/111113×60 252a33/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×2 6cb6ff/16263a×15 959dab/111113×1 6cb6ff/16263a×18 ffffff/111113×18 252a33/111113×1
+21: 252a33/111113×1 ffffff/111113×60 252a33/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×2 6cb6ff/16263a×16 ffffff/111113×36 252a33/111113×1
 22: 252a33/111113×1 ffffff/111113×60 252a33/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×55 252a33/111113×1
-23: 252a33/111113×1 ffffff/111113×60 252a33/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×55 252a33/111113×1
-24: 252a33/111113×1 ffffff/111113×60 252a33/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×55 252a33/111113×1
-25: 252a33/111113×1 ffffff/111113×60 252a33/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×55 252a33/111113×1
-26: 252a33/111113×1 ffffff/111113×60 252a33/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×55 252a33/111113×1
-27: 252a33/111113×2 6cb6ff/16263a×3 252a33/111113×57 ffffff/0a0a0a×1 252a33/111113×2 6cb6ff/16263a×3 252a33/111113×52
+23: 252a33/111113×1 ffffff/111113×60 252a33/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 f6f8fb/111113×15 ffffff/111113×39 252a33/111113×1
+24: 252a33/111113×1 ffffff/111113×60 252a33/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×41 ffffff/111113×13 252a33/111113×1
+25: 252a33/111113×1 ffffff/111113×60 252a33/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×4 6cb6ff/16263a×41 ffffff/111113×9 252a33/111113×1
+26: 252a33/111113×1 ffffff/111113×60 252a33/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×40 ffffff/111113×14 252a33/111113×1
+27: 252a33/111113×2 6cb6ff/16263a×3 252a33/111113×57 ffffff/0a0a0a×1 252a33/111113×2 6cb6ff/16263a×3 252a33/111113×39 959dab/111113×11 252a33/111113×2
 28: 959dab/0a0a0a×1 ffffff/0a0a0a×119
-29: f6f8fb/0e0e10×2 959dab/0e0e10×17 ffffff/0e0e10×2 dde2ea/0e0e10×3 959dab/0e0e10×9 dde2ea/0e0e10×17 959dab/0e0e10×42 6cb6ff/16263a×16 959dab/0e0e10×2 6cb6ff/16263a×8 959dab/0e0e10×2
+29: f6f8fb/0e0e10×2 959dab/0e0e10×19 ffffff/0e0e10×2 dde2ea/0e0e10×21 959dab/0e0e10×48 6cb6ff/16263a×16 959dab/0e0e10×2 6cb6ff/16263a×8 959dab/0e0e10×2

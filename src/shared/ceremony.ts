@@ -245,10 +245,14 @@ export interface CeremonyOutcome {
   line?: string
 }
 
-/** What the `ceremony` topic carries, in order, to the view that started the ceremony. */
+/**
+ * What the `ceremony` topic carries, in order, to the view that started the ceremony. `sensitive`: a step of a ceremony
+ * that may show a secret (the recovery phrase, a new passphrase), which the CLI's own frame never marks: draw it
+ * outside a webview, keep none of its text past a `clear` or the end, and never put it on the clipboard.
+ */
 export type CeremonyEvent =
   | { ceremonyId: string; type: "hello"; cli: string }
-  | { ceremonyId: string; type: "step"; step: PromptChannelStep }
+  | { ceremonyId: string; type: "step"; step: PromptChannelStep; sensitive?: true }
   | { ceremonyId: string; type: "done"; id: number }
   | { ceremonyId: string; type: "ended"; outcome: CeremonyOutcome }
 

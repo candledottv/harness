@@ -186,6 +186,8 @@ export const ROW_KINDS: Readonly<Record<string, JournalKind | "life" | "turn" | 
   "onboarding.limits": "core",
   "oauth.started": "core",
   "key.added": "core",
+  "key.changed": "view",
+  "key.rotated": "core",
   "key.injected": "core",
 }
 
@@ -678,13 +680,21 @@ function ownWords(row: JournalRow): string {
     case "wallets.name.refused":
       return `${str(row.agent) ? `${agent}'s naming` : "a naming"} was refused: ${clip(String(row.message ?? ""), 160)}`
     case "ceremony.started":
+      if (str(row.flow)) return `you started the vault's step ${str(row.flow)}`
+      if (str(row.change)) return `you started a change to key ${str(row.keyPrefix) ?? "…"} (${str(row.change)}) at the CLI's own steps`
       return `you started a move (${str(row.rail) ?? "a rail"}): candle ${clip(Array.isArray(row.argv) ? row.argv.join(" ") : "", 160)}`
     case "ceremony.answered":
       return `you answered the CLI's step ${String(row.step)} (${str(row.kind) ?? "a step"})`
     case "ceremony.cancelled":
       return `you cancelled a move at the CLI's step ${String(row.step)}`
     case "ceremony.ended":
+      if (str(row.flow)) return `the vault's step ${str(row.flow)} ended ${str(row.outcome) ?? "somehow"}, the CLI's exit ${String(row.exitCode)}`
+      if (str(row.change)) return `a change to a key (${str(row.change)}) ended ${str(row.outcome) ?? "somehow"}, the CLI's exit ${String(row.exitCode)}`
       return `a move (${str(row.rail) ?? "a rail"}) ended ${str(row.outcome) ?? "somehow"}, the CLI's exit ${String(row.exitCode)}`
+    case "key.changed":
+      return `you ${row.ok === true ? "changed" : "tried to change"} key ${str(row.keyPrefix) ?? "…"} at once (${str(row.change) ?? "a change"}): it only narrows`
+    case "key.rotated":
+      return `${agent}'s key rotated: the new secret (${str(row.keyPrefix) ?? "…"}) is kept where the key was, never shown`
     case "vault.balances":
       return row.on === true ? "the vault keys' balances are read over your RPC, and counted in the total" : "the vault keys' balances are off"
     case "wallets.shown":

@@ -56,7 +56,7 @@ import { BUDGET_WAIT, CORE_TRADE_REQUESTS, KeyBudget, PLAN_LIMITS, requestsOf } 
 import { Usage } from "./usage"
 import { ASK_CLIENT, OBSERVER_CLIENTS, READ_ONLY_CLIENTS } from "./client"
 import { CliCards, UploadStage } from "./cli-cards"
-import { CliTool } from "./cli-tool"
+import { CliTool, resolveCall } from "./cli-tool"
 import { Destinations, fromVaultList, vaultKeysOn } from "./destinations"
 import { EMPTY_REFRESH_MS, EmptyAccountsBook, PREVIEW_CALLS } from "./empty-accounts"
 import { CliTrades } from "./cli-trade"
@@ -115,6 +115,12 @@ import {
 } from "../shared/ceremony"
 import { CeremonyRelay, lineOf, railWords } from "./ceremony"
 import { type HistoryRead, type HistoryWallet, readSolanaTransfers, walletHistory } from "./wallet-history"
+import { DepositWatch, depositsLanded, holdingsRose, homeKey } from "./wallet-topic"
+import { accessKey, changeWords, DONE_WORDS, KEY_CHANGE_LABELS, type KeyRow, parseKeyRows, parseKeyWallets, rotatedKey, type SelectedWallet } from "./agent-access"
+import { flowWords } from "./vault-flows"
+import { type AgentAccess, type KeyChangeAnswer, type KeyChangeId, type KeyChangeRequest, type KeyChangeWay, KEY_CHANGE_METHOD, KEY_CHANGE_WORDS, KEY_PREFIX, levelOf, WALLET_KEYS_METHOD } from "../shared/agent-access"
+import { NO_VAULT_FLOWS_HERE, VAULT_FLOW_METHOD, VAULT_FLOWS, type VaultFlowId, type VaultFlowRequest, type VaultFlowStart } from "../shared/vault-flows"
+import { WALLET_TOPIC, type WalletTopicEvent } from "../shared/wallet-topic"
 import { applyChange, changeFrom, freeAgentName, freshState, keyFrom, OnboardingStore, onboardingProgress, signInFrom, stepBack, testedOn, withFinished, withTested, type OnboardingFacts, type OnboardingState, type OnboardingView } from "../setup/onboarding"
 import { recordAgentLimits, recordAgentRun, storeNewAgentKey, validateKeyPaste } from "../setup/key-add"
 import { openBrowserUrl, pollOAuthDeviceToken, startOAuthDeviceFlow } from "./oauth"
@@ -600,6 +606,8 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
     // What holds the core up now, in words: set with the idle rule.
     let holdWords: () => string[] = () => []
     let publishPortfolio: (() => void) | undefined
+    // The wallet home on the `wallet` topic, sent when it changed: set once the home can be built.
+    let publishHome: (() => void) | undefined
     // The Away summary waits for the portfolio read a view's attach makes; set once it exists.
     let awayPortfolioRead: (() => void) | undefined
     // TEE wallets Candle stops listing: noted on each good portfolio read, once the store exists.
@@ -3111,6 +3119,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       publish("portfolio", portfolioNow())
       publish("wallets", walletsTopic())
       publish("autonomy", autonomyDesk.view())
+      publishHome?.()
       replanFeeds()
     }
 
@@ -3980,11 +3989,18 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       await perpsAccounts.refresh([...first.embedded.wallets, ...first.agents.wallets].filter(hasPerpsAccount).map((w) => w.address), fresh)
       return walletHome({ ...input, perps: (address) => perpsAccounts.get(address) })
     }
-    s.handle(WALLET_HOME_METHOD, async (params) => homeNow(params.fresh === true))
+    // A home read for any reason goes on the `wallet` topic when it changed.
+    let homeSaid: ((home: WalletHome) => void) | undefined
+    const homeRead = async (fresh: boolean) => {
+      const home = await homeNow(fresh)
+      homeSaid?.(home)
+      return home
+    }
+    s.handle(WALLET_HOME_METHOD, async (params) => homeRead(params.fresh === true))
     s.handle(VAULT_BALANCES_METHOD, async (params, call) => {
       if (typeof params.on !== "boolean") throw invalidParams("on: true or false.")
       if (await vaultBalancesChoice.set(params.on)) await j.append({ type: "vault.balances", on: params.on, by: call.client.clientId })
-      return homeNow(false)
+      return homeRead(false)
     })
     // Moving money (ceremony.ts): the Move form's rail runs as one CLI command over the CLI's prompt channel, each
     // step to the view that started it alone. Every method is a view's only (METHOD_ROLES), and only a main view starts one.
@@ -3994,8 +4010,11 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       journal: (row) => j.append(row),
       ended: (plan, outcome) => {
         refreshWallets({})
+        if (plan.kind === "key") accessRows = undefined
+        // A vault flow or a key's change moves what the home says: read it again (the vault's status too), and say so on the topic.
+        if (plan.kind !== "move") void homeRead(plan.kind === "vault").catch(() => {})
         if (outcome.kind !== "cancelled" && outcome.kind !== "no-channel") for (const ms of AFTER_FILL_READS_MS) setTimeout(() => void prices.refresh().catch(() => {}), ms).unref?.()
-        if (plan.fundsOut && outcome.kind !== "no-channel") publish("activity", { kind: "ceremony", text: `${RAILS[plan.rail].label}: ${outcome.words}` })
+        if (plan.fundsOut && outcome.kind !== "no-channel") publish("activity", { kind: "ceremony", text: `${plan.label}: ${outcome.words}` })
       },
     })
     s.onDetached((client) => relay.detached(client.clientId))
@@ -4016,7 +4035,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       const line = lineOf(checked.words)
       const older = await cliTool.olderThanChannel()
       if (older) throw refused(CLI_NO_CHANNEL, updateTheCli(older, line), { line, found: older })
-      const ceremonyId = relay.start(call.client.clientId, { rail: rail.id, words: checked.words, argv: checked.argv, ...(plan.agent ? { agent: plan.agent } : {}), fundsOut: checked.fundsOut, ...(checked.exit3 ? { exit3: checked.exit3 } : {}) })
+      const ceremonyId = relay.start(call.client.clientId, { kind: "move", id: rail.id, label: rail.label, words: checked.words, argv: checked.argv, ...(plan.agent ? { agent: plan.agent } : {}), fundsOut: checked.fundsOut, ...(checked.exit3 ? { exit3: checked.exit3 } : {}) })
       await j.append({ type: "ceremony.started", ceremonyId, rail: rail.id, argv: checked.words, ...(plan.agent ? { agent: plan.agent } : {}), by: call.client.clientId })
       return { state: "started", ceremonyId, rail: rail.id, command: line, notes: checked.notes, ...(checked.warning ? { warning: checked.warning } : {}) }
     })
@@ -4024,29 +4043,223 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
     const historyReads = new Map<string, HistoryRead>()
     let historyReadAt = Number.NEGATIVE_INFINITY
     let historyRead: Promise<void> | undefined
+    const historyWallets = (home: WalletHome): HistoryWallet[] => [...home.embedded.wallets, ...home.agents.wallets, ...(home.vault.balances ? home.vault.keys : [])].map((w) => ({ address: w.address, name: w.name, kind: w.kind, chain: w.chain }))
+    const historySymbol = (chain: ChainSlug, mint: string) => chainAsset(chain, mint)?.symbol ?? new Map([...tokenNames.known()].map(([symbol, m]) => [m, symbol])).get(mint) ?? short(mint)
+    // One wallet's history read and kept; each transfer in that the read before didn't hold goes on the `wallet` topic.
+    const readHistoryOf = async (w: HistoryWallet, wallets: readonly HistoryWallet[]): Promise<void> => {
+      if (chainOf(w.chain).family !== "solana") return
+      const next = await (opts.chainHistory?.(w.address, w.chain) ?? readSolanaTransfers({ url: rpcForReads(), address: w.address, now: now() }))
+      const landed = depositsLanded(historyReads.get(addressKey(w.address)), next)
+      historyReads.set(addressKey(w.address), next)
+      if (landed.length === 0) return
+      for (const row of walletHistory({ now: now(), wallets, read: (x) => (sameAddress(x.address, w.address) ? { transfers: landed, readAt: next.readAt } : undefined), symbolOf: historySymbol }).rows.reverse()) {
+        publish(WALLET_TOPIC, { type: "deposit", row } satisfies WalletTopicEvent)
+      }
+    }
     s.handle(WALLET_HISTORY_METHOD, async (params) => {
       const home = await homeNow(false)
-      const wallets: HistoryWallet[] = [...home.embedded.wallets, ...home.agents.wallets, ...(home.vault.balances ? home.vault.keys : [])].map((w) => ({ address: w.address, name: w.name, kind: w.kind, chain: w.chain }))
+      const wallets = historyWallets(home)
       if (params.fresh === true || now() - historyReadAt > 60_000) {
         historyRead ??= (async () => {
-          for (const w of wallets) {
-            if (chainOf(w.chain).family !== "solana") continue
-            historyReads.set(addressKey(w.address), await (opts.chainHistory?.(w.address, w.chain) ?? readSolanaTransfers({ url: rpcForReads(), address: w.address, now: now() })))
-          }
+          for (const w of wallets) await readHistoryOf(w, wallets)
           historyReadAt = now()
         })().finally(() => {
           historyRead = undefined
         })
         await historyRead
       }
-      const symbols = new Map([...tokenNames.known()].map(([symbol, mint]) => [mint, symbol]))
-      return walletHistory({ now: now(), wallets, read: (w) => historyReads.get(addressKey(w.address)), symbolOf: (chain, mint) => chainAsset(chain, mint)?.symbol ?? symbols.get(mint) ?? short(mint) })
+      return walletHistory({ now: now(), wallets, read: (w) => historyReads.get(addressKey(w.address)), symbolOf: historySymbol })
+    })
+    // The `wallet` topic: the home when it changed, so no view reads it on a timer; and a deposit once its transfer in
+    // is in the wallet's history. A holding that rose cues that wallet's history read, nothing more.
+    let lastHome: { home: WalletHome; key: string } | undefined
+    let lastPortfolio: ReturnType<typeof portfolioNow> | undefined
+    homeSaid = (home) => {
+      const key = homeKey(home)
+      if (key !== lastHome?.key) publish(WALLET_TOPIC, { type: "home", home } satisfies WalletTopicEvent)
+      lastHome = { home, key }
+    }
+    const depositWatch = new DepositWatch({
+      now,
+      heard: () => s.events.subscriberCount(WALLET_TOPIC) > 0,
+      read: async (address) => {
+        const wallets = historyWallets(lastHome?.home ?? (await homeNow(false)))
+        const w = wallets.find((x) => sameAddress(x.address, address))
+        if (w) await readHistoryOf(w, wallets)
+      },
+    })
+    s.events.provideSnapshot(WALLET_TOPIC, (): WalletTopicEvent | null => (lastHome ? { type: "home", home: lastHome.home } : null))
+    publishHome = () => {
+      const portfolio = portfolioNow()
+      depositWatch.cue(holdingsRose(lastPortfolio, portfolio))
+      if (portfolio.readAt) lastPortfolio = portfolio
+      if (s.events.subscriberCount(WALLET_TOPIC) === 0) return
+      void homeNow(false)
+        .then((home) => homeSaid?.(home))
+        .catch(() => {})
+    }
+    s.events.onSubscriptionsChanged(() => {
+      if (!lastHome && s.events.subscriberCount(WALLET_TOPIC) > 0) publishHome?.()
     })
     s.handle(CEREMONY_ANSWER_METHOD, async (params, call) => {
       await relay.answer(call.client.clientId, params.ceremonyId, params.step, params.text)
       return { answered: true }
     })
     s.handle(CEREMONY_CANCEL_METHOD, async (params, call) => relay.cancel(call.client.clientId, params.ceremonyId))
+    // What starting the CLI's own steps takes: the main view, subscribed to where they come, and a CLI that speaks the channel.
+    const stepsFor = async (call: { client: { clientId: string; clientName: string; role: string } }, what: string, words: readonly string[]) => {
+      mainViewOnly(call, what)
+      onlyLooks(call)
+      if (!s.events.topicsOf(call.client.clientId).includes(CEREMONY_TOPIC)) throw refused("SUBSCRIBE_FIRST", `Subscribe to the ${CEREMONY_TOPIC} topic first: the CLI's steps come there. Nothing was run.`)
+      const line = lineOf(words)
+      const older = await cliTool.olderThanChannel()
+      if (older) throw refused(CLI_NO_CHANNEL, updateTheCli(older, line), { line, found: older })
+      return line
+    }
+    // The vault's guided steps (vault-flows.ts): a flow from the closed table to the CLI's own command, run over the
+    // prompt channel as a move is. A flow that may show a secret marks every step it relays sensitive.
+    s.handle(VAULT_FLOW_METHOD, async (params, call) => {
+      mainViewOnly(call, "The vault's steps")
+      if (machine === "windows") throw refused(NO_VAULT_HERE, `${NO_VAULT_FLOWS_HERE} Nothing was run.`)
+      const req = params as unknown as VaultFlowRequest
+      const flow = typeof req.flow === "string" && Object.hasOwn(VAULT_FLOWS, req.flow) ? VAULT_FLOWS[req.flow as VaultFlowId] : undefined
+      if (!flow) throw invalidParams("flow is one of the vault's steps.")
+      const home = await homeNow(true)
+      const vault = home.vault.vault
+      if (vault.state === "unsupported") throw refused(NO_VAULT_HERE, `${vault.why} Nothing was run.`)
+      if (vault.state === "unreadable") throw refused("VAULT_UNREAD", `The vault's status didn't read: ${vault.why} Nothing was run.`)
+      if (flow.needs === "vault" && vault.state !== "present") throw refused("NO_VAULT", "There's no vault on this machine yet: set one up first. Nothing was run.")
+      if (flow.needs === "no-vault" && vault.state === "present") throw refused("VAULT_EXISTS", "This machine already has a vault. Nothing was run.")
+      const words = flowWords(req, { mac: machine === "mac", ways: vault.state === "present" ? vault.waysIn : [], vaultLabels: home.vault.keys.flatMap((k) => (k.label ? [k.label] : [])), prefixOf })
+      if (!words.ok) throw refused(words.code, `${words.message} Nothing was run.`)
+      const checked = cliTool.prepareFlow(words.words)
+      if (!checked.ok) throw refused(checked.code, checked.message)
+      const line = await stepsFor(call, "The vault's steps", checked.words)
+      const ceremonyId = relay.start(call.client.clientId, { kind: "vault", id: flow.id, label: flow.label, words: checked.words, argv: checked.argv, fundsOut: false, nothing: flow.nothing, ...(flow.sensitive ? { sensitive: true as const } : {}) })
+      await j.append({ type: "ceremony.started", ceremonyId, flow: flow.id, by: call.client.clientId })
+      return { state: "started", ceremonyId, flow: flow.id, command: line, notes: checked.notes, sensitive: flow.sensitive } satisfies VaultFlowStart
+    })
+    // Agent access (agent-access.ts): every key on the account from the owner's `candle keys list`, and each change to
+    // one decided by the CLI's own table alone: a `less-access` row runs at once, an owner or ceremony row runs as the
+    // CLI's own steps, and anything else isn't run here. No other path in the core changes a key's authority.
+    let accessRows: { rows: KeyRow[]; readAt: number } | undefined
+    const cliSaid = (run: { exitCode: number | null; json?: unknown } | undefined, what: string) => {
+      const said = (run?.json as { error?: { message?: unknown } } | undefined)?.error?.message
+      return typeof said === "string" ? terminalText(said, { maxLength: 300 }) : run ? `${what} ended with exit ${run.exitCode ?? "?"}.` : `${what} didn't answer.`
+    }
+    const keyRows = async (fresh: boolean): Promise<{ rows: KeyRow[]; readAt: number } | { failed: string }> => {
+      if (!fresh && accessRows && now() - accessRows.readAt < 30_000) return accessRows
+      const run = await ownerJson(["keys", "list"])
+      const rows = run?.exitCode === 0 ? parseKeyRows(run.json) : undefined
+      if (!rows) return { failed: cliSaid(run, "candle keys list") }
+      accessRows = { rows, readAt: now() }
+      return accessRows
+    }
+    const agentOfPrefix = (prefix: string) => [...agentPrefixes()].find(([, p]) => p === prefix)?.[0]
+    const selectedOf = async (row: KeyRow, agent: string | undefined): Promise<SelectedWallet[] | null> => {
+      if (row.walletScope !== "selected" || !agent) return null
+      const run = await candleCli.runExact({ agent, argv: candleCli.finalArgs({ args: ["keys", "wallets", row.prefix], json: true }), json: true }).catch(() => undefined)
+      return (run?.exitCode === 0 ? parseKeyWallets(run.json) : undefined) ?? null
+    }
+    const resolveChange = (words: readonly string[], agent: string | undefined) =>
+      resolveCall({ command: words[0], subcommand: words[1], args: words.slice(2), ...(agent ? { agent } : {}) }, { defaultAgent: agent ?? "", agents: new Set(agent ? [agent] : []) })
+    const NOT_HELD = "It changes with the key's own secret, which the Candle Harness doesn't hold: change it in Candle's agent console."
+    const wayOf = (req: KeyChangeRequest, row: KeyRow, agent: string | undefined): KeyChangeWay => {
+      const made = changeWords(req, { row, held: agent !== undefined, selected: [] })
+      if (!made.ok) return { way: "not-here", why: made.message }
+      const resolved = resolveChange(made.words, agent)
+      if (!resolved.ok) return { way: "not-here", why: resolved.code === "UNKNOWN_AGENT" ? NOT_HELD : resolved.message }
+      const { rule, row: cli } = resolved.call
+      if (rule === "less-access") return { way: "at-once" }
+      if (rule === "owner" || rule === "ceremony") return { way: "steps" }
+      return { way: "not-here", why: cli.note ?? cli.held ?? `candle ${cli.path} isn't run from here.` }
+    }
+    /** The change a key's action makes: the other level, the other embedded choice, the other scope. */
+    const toggleOf = (change: KeyChangeId, row: KeyRow): KeyChangeRequest => {
+      const base = { change, key: row.prefix }
+      if (change === "level") return { ...base, level: levelOf(row.scopes) === "Read" ? "write" : "read" }
+      if (change === "embedded") return { ...base, embedded: row.embeddedWallet === "allowed" ? "deny" : "allow" }
+      if (change === "scope") return { ...base, scope: row.walletScope === "all" ? "selected" : "all" }
+      if (change === "cap") return { ...base, capUsd: "clear" }
+      if (change === "wallets") return { ...base, wallets: [] }
+      if (change === "approve-signer") return { ...base, code: "0000" }
+      return base
+    }
+    s.handle(WALLET_KEYS_METHOD, async (params): Promise<AgentAccess> => {
+      const read = await keyRows(params.fresh === true)
+      if ("failed" in read) return { readAt: now(), keys: [], failed: read.failed }
+      const home = lastHome?.home ?? (await homeNow(false))
+      const access = await Promise.all(
+        read.rows.map(async (row) => {
+          const agent = agentOfPrefix(row.prefix)
+          const harnessCaps = agent ? (home.agents.keys.find((k) => k.agent === agent)?.caps.filter((c) => c.by === "Harness") ?? []) : []
+          const bound = agent ? home.agents.wallets.filter((w) => w.agents.includes(agent)).map((w) => ({ address: w.address, name: w.name, chain: chainOf(w.chain).displayName })) : []
+          return accessKey(row, { now: now(), ...(agent ? { agent } : {}), harnessCaps, selected: await selectedOf(row, agent), bound, way: (change) => wayOf(toggleOf(change, row), row, agent) })
+        }),
+      )
+      return { readAt: read.readAt, keys: access }
+    })
+    const keepRotated =
+      (agent: string, old: string) =>
+      async (stdout: string, exit: number | null): Promise<string | undefined> => {
+        const key = rotatedKey(stdout, old)
+        if (!key) return exit === 0 ? `The CLI printed no new secret the Candle Harness could keep, so ${agent} runs on the old one until it stops working.` : undefined
+        redactor.add(key)
+        const valid = validateKeyPaste(key)
+        if (!valid.ok) return `The new secret wasn't one the Candle Harness can keep, so ${agent} runs on the old one until it stops working.`
+        if (cloudWs) await injectInMemoryKey(agent, valid.key, { replace: true, by: "keys rotate" })
+        else {
+          const stored = await storeNewAgentKey(paths, agent, valid.key, { replace: true })
+          if (!stored.ok) return `The new secret wasn't kept (${stored.why}), so ${agent} runs on the old one until it stops working.`
+          await addAgent(agent, { replace: true, by: "keys rotate" })
+        }
+        await pool.rekey({ name: agent, apiKey: valid.key }).catch(() => {})
+        void wallets.refresh(agent).catch(() => {})
+        await j.append({ type: "key.rotated", agent, keyPrefix: apiKeyPrefix(valid.key), was: apiKeyPrefix(old) })
+        return `The new secret is where the Candle Harness keeps ${agent}'s key, and ${agent} runs on it now. It was never shown.`
+      }
+    s.handle(KEY_CHANGE_METHOD, async (params, call): Promise<KeyChangeAnswer> => {
+      mainViewOnly(call, "Changing an agent's key")
+      onlyLooks(call)
+      const req = params as unknown as KeyChangeRequest
+      if (typeof req.change !== "string" || !Object.hasOwn(KEY_CHANGE_WORDS, req.change)) throw invalidParams("change is one of the changes to a key.")
+      if (typeof req.key !== "string" || !KEY_PREFIX.test(req.key)) throw invalidParams("key is a key's prefix, as the Wallet tab lists it.")
+      const read = await keyRows(true)
+      if ("failed" in read) throw refused("KEYS_UNREAD", `${read.failed} Nothing changed.`)
+      const row = read.rows.find((r) => r.prefix === req.key)
+      if (!row) throw refused("NO_SUCH_KEY", "No key on the account has that prefix. Nothing changed.")
+      const agent = agentOfPrefix(row.prefix)
+      const made = changeWords(req, { row, held: agent !== undefined, selected: req.change === "wallets" ? await selectedOf(row, agent) : null })
+      if (!made.ok) throw refused(made.code, `${made.message} Nothing changed.`)
+      const resolved = resolveChange(made.words, agent)
+      if (!resolved.ok) throw refused(resolved.code === "UNKNOWN_AGENT" ? "NOT_HELD_HERE" : resolved.code, `${resolved.code === "UNKNOWN_AGENT" ? NOT_HELD : resolved.message} Nothing changed.`)
+      const cli = resolved.call
+      const line = lineOf(cli.argv)
+      if (cli.rule === "less-access") {
+        const run = await candleCli.runExact({ ...(cli.agent ? { agent: cli.agent } : {}), argv: candleCli.finalArgs({ args: cli.argv, json: cli.json }), json: cli.json }).catch(() => undefined)
+        const ok = run?.exitCode === 0
+        accessRows = undefined
+        await j.append({ type: "key.changed", change: req.change, keyPrefix: row.prefix, ok, by: call.client.clientId })
+        if (ok) void homeRead(false).catch(() => {})
+        return { state: "done", ok, words: ok ? DONE_WORDS[req.change](row.prefix) : `${cliSaid(run, `candle keys ${cli.argv[1]}`)} Nothing changed.`, command: line }
+      }
+      if (cli.rule !== "owner" && cli.rule !== "ceremony") throw refused("NOT_HERE", `${cli.row.note ?? cli.row.held ?? `candle ${cli.row.path} isn't run from here.`} Nothing changed.`)
+      await stepsFor(call, "Changing an agent's key", cli.argv)
+      const old = agent ? keys.get(agent) : undefined
+      const ceremonyId = relay.start(call.client.clientId, {
+        kind: "key",
+        id: req.change,
+        label: KEY_CHANGE_LABELS[req.change],
+        words: cli.argv,
+        argv: candleCli.finalArgs({ args: cli.argv, withRpcUrl: cli.withRpcUrl }),
+        ...(cli.agent ? { agent: cli.agent } : {}),
+        fundsOut: false,
+        nothing: "Nothing changed.",
+        ...(req.change === "rotate" && agent && old ? { keep: keepRotated(agent, old) } : {}),
+      })
+      await j.append({ type: "ceremony.started", ceremonyId, change: req.change, keyPrefix: row.prefix, by: call.client.clientId })
+      return { state: "started", ceremonyId, change: req.change, command: line, notes: [] }
+    })
     // A move's words from the form's fields: both ends found on the wallet home, the rail the pair takes checked to be
     // the one asked for, and who it runs as.
     const movePlan = async (req: MoveRequest, rail: RailId, home: WalletHome): Promise<{ words: string[]; lifts: string[]; agent?: string }> => {

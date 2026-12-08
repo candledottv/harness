@@ -73,7 +73,10 @@ import { settingsColumn, type TabOffer, Tabs } from "./tabs"
 import { type AgentPreview, planView, type ViewPlan } from "./view-tool"
 import { C, fit as fitText, money, type TerminalColours } from "./theme"
 import { walletWords } from "./approvals"
-import { balanceChipWords, WALLET_TAB } from "./panes/wallet-home"
+import { balanceChipWords, DEPOSITS_KEPT, WALLET_TAB } from "./panes/wallet-home"
+import { WALLET_TOPIC, type WalletTopicEvent } from "../shared/wallet-topic"
+import { type AgentAccess, KEY_CHANGE_METHOD, type KeyChangeAnswer, WALLET_KEYS_METHOD } from "../shared/agent-access"
+import { VAULT_FLOW_METHOD, type VaultFlowStart } from "../shared/vault-flows"
 import { isWalletHome, useWalletHome } from "./wallet-home-read"
 import { VAULT_BALANCES_METHOD } from "../shared/wallet-home"
 import { CEREMONY_ANSWER_METHOD, CEREMONY_CANCEL_METHOD, CEREMONY_START_METHOD, CEREMONY_TOPIC, type CeremonyEvent, type CeremonyStart, historyCsv, WALLET_HISTORY_METHOD, type WalletHistory } from "../shared/ceremony"
@@ -578,22 +581,22 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
   const pnlChartOn = visible.includes("pnl-chart")
   // Research's reads of the linked token while a Research pane is on screen.
   const parts = researchParts(visible).join(",")
-  // The CLI's steps while the Move form is open: the core starts a move only for a view already subscribed.
-  const moving = ui.overlay?.kind === "move"
-  // `asks` too: the agent's changes to the screen come to a main view, never a popped one.
+  // The CLI's steps while the Move form, a vault step or the keys are open: the core starts one only for a view already subscribed.
+  const moving = ui.overlay?.kind === "move" || ui.overlay?.kind === "vaultFlow" || ui.overlay?.kind === "keys"
+  // `asks` too: the agent's changes to the screen come to a main view, never a popped one. The wallet home while signed in.
   useEffect(() => {
-    const topics = [...(signalsTopic ? [signalsTopic] : []), ...(buckets ? ["feeds"] : []), ...(pnlOn ? ["pnl"] : []), ...(parts ? ["research"] : []), "asks", ...(moving ? [CEREMONY_TOPIC] : [])]
+    const topics = [...(signalsTopic ? [signalsTopic] : []), ...(buckets ? ["feeds"] : []), ...(pnlOn ? ["pnl"] : []), ...(parts ? ["research"] : []), "asks", ...(moving ? [CEREMONY_TOPIC] : []), ...(signedIn ? [WALLET_TOPIC] : [])]
     session.want?.(topics, { ...(buckets ? { feeds: { buckets: buckets.split(",") } } : {}), ...(signalsKey ? { signals: JSON.parse(signalsKey) } : {}), ...(parts ? { research: { parts: parts.split(",") } } : {}) })
-  }, [session, signalsTopic, buckets, signalsKey, pnlOn, parts, moving])
+  }, [session, signalsTopic, buckets, signalsKey, pnlOn, parts, moving, signedIn])
   // The chart's points, kept with the core's view so every pane reads one thing.
   usePnlSeries(session, pnlChartOn, ui.pnlSpan ?? "window", view.pnl, now, (pnlSeries) => {
     viewRef.current = { ...viewRef.current, pnlSeries }
     setView(viewRef.current)
   })
   // The wallet home while signed in: the status bar's chip on every tab, and the Wallet tab.
-  useWalletHome(session, signedIn, view.portfolio?.readAt, signedIn && ui.tab >= held.file.tabs.length, (home, failed) => {
+  useWalletHome(session, signedIn, signedIn && ui.tab >= held.file.tabs.length, (home, failed) => {
     const was = viewRef.current.walletHome
-    viewRef.current = { ...viewRef.current, walletHome: home ? { home } : { ...(was?.home ? { home: was.home } : {}), ...(failed ? { failed } : {}) } }
+    viewRef.current = { ...viewRef.current, walletHome: { ...(home ? { home } : was?.home ? { home: was.home } : {}), ...(!home && failed ? { failed } : {}), ...(was?.deposits ? { deposits: was.deposits } : {}) } }
     setView(viewRef.current)
   })
   // The Journal's rows while it's on screen: read again when the search changes or Activity says something new.
@@ -623,6 +626,16 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
       // A move's steps, to the Move form that started it: the core sends them to this view alone.
       if (event.topic === CEREMONY_TOPIC) {
         if (!event.snapshot && event.data) dispatch({ type: "moveEvent", event: event.data as CeremonyEvent })
+        return
+      }
+      // The wallet home when it changed, and each deposit as it lands.
+      if (event.topic === WALLET_TOPIC) {
+        const said = event.data as WalletTopicEvent | null
+        const was = viewRef.current.walletHome
+        if (said?.type === "home" && isWalletHome(said.home)) viewRef.current = { ...viewRef.current, walletHome: { home: said.home, ...(was?.deposits ? { deposits: was.deposits } : {}) } }
+        else if (said?.type === "deposit" && !event.snapshot) viewRef.current = { ...viewRef.current, walletHome: { ...was, deposits: [...(was?.deposits ?? []), said.row].slice(-DEPOSITS_KEPT) } }
+        else return
+        setView(viewRef.current)
         return
       }
       if (event.topic === "asks") {
@@ -1909,6 +1922,28 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
             dispatch({ type: "moveRefused", words: message(error), ...(typeof line === "string" ? { line } : {}) })
           },
         )
+      // A vault step and a change to a key: the core starts the CLI's own steps, or runs a narrowing at once.
+      case "vaultFlowStart":
+        return void session.request<VaultFlowStart>(VAULT_FLOW_METHOD, { ...effect.request }).then(
+          (answer) => dispatch({ type: "vaultFlowStarted", answer }),
+          (error) => {
+            const line = (error as { details?: { line?: unknown } }).details?.line
+            dispatch({ type: "vaultFlowRefused", words: message(error), ...(typeof line === "string" ? { line } : {}) })
+          },
+        )
+      case "keysRead":
+        return void session.request<AgentAccess>(WALLET_KEYS_METHOD, { fresh: effect.fresh }).then(
+          (access) => dispatch({ type: "keysGot", access }),
+          (error) => dispatch({ type: "keysGot", failed: message(error) }),
+        )
+      case "keyChange":
+        return void session.request<KeyChangeAnswer>(KEY_CHANGE_METHOD, { ...effect.request }).then(
+          (answer) => dispatch({ type: "keyChanged", answer }),
+          (error) => {
+            const line = (error as { details?: { line?: unknown } }).details?.line
+            dispatch({ type: "keyRefused", words: message(error), ...(typeof line === "string" ? { line } : {}) })
+          },
+        )
       case "walletHistory":
         return void session.request<WalletHistory>(WALLET_HISTORY_METHOD, { fresh: true }).then(
           (history) => dispatch({ type: "historyRead", history }),
@@ -2813,6 +2848,8 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
         onEveryWallet={(which, index) => dispatch({ type: "everyWallet", which, ...(index !== undefined ? { index } : {}), now: now() })}
         {...(view.walletHome?.home ? { walletHome: view.walletHome.home } : {})}
         onMoveAct={(ref) => dispatch({ type: "moveAct", ref, now: now() })}
+        onFlowAct={(ref) => dispatch({ type: "flowAct", ref, now: now() })}
+        onKeysAct={(ref) => dispatch({ type: "keysAct", ref, now: now() })}
         onHistoryCsv={(history) => void saveHistory(history)}
         onCopyWallet={(address) => dispatch({ type: "clickCopy", text: address, now: now() })}
         onFillLine={(text) => {

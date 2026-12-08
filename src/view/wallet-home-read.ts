@@ -1,5 +1,6 @@
-// The wallet home, asked of the core while signed in: again on each portfolio read, and fresh (the vault's status
-// read again) as the Wallet tab opens. The status bar's balance chip and the Wallet tab read what came back.
+// The wallet home, asked of the core once on signing in and fresh (the vault's status read again) as the Wallet tab
+// opens. Every change after that comes on the `wallet` topic (wallet-topic.ts), so nothing here reads it on a timer.
+// The status bar's balance chip and the Wallet tab read what came back.
 import { useEffect, useRef } from "react"
 import { WALLET_HOME_METHOD, type WalletHome } from "../shared/wallet-home"
 
@@ -10,15 +11,16 @@ export const isWalletHome = (r: unknown): r is WalletHome =>
 export function useWalletHome(
   session: { request<T>(method: string, params?: Record<string, unknown>): Promise<T> },
   on: boolean,
-  read: number | null | undefined,
   opened: boolean,
   got: (home: WalletHome | undefined, failed?: string) => void,
 ): void {
   const wasOpen = useRef(false)
   useEffect(() => {
-    const fresh = opened && !wasOpen.current
+    const before = wasOpen.current
     wasOpen.current = opened
-    if (!on) return
+    const fresh = opened && !before
+    // Leaving the tab reads nothing: the topic keeps the home.
+    if (!on || (before && !opened)) return
     let live = true
     session.request<unknown>(WALLET_HOME_METHOD, fresh ? { fresh: true } : {}).then(
       (r) => {
@@ -33,5 +35,5 @@ export function useWalletHome(
     }
     // `got` is the frame's own, stable for its life.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session, on, read, opened])
+  }, [session, on, opened])
 }

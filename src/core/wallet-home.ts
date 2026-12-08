@@ -64,7 +64,8 @@ function wayIn(envelope: Record<string, unknown>): WayIn {
             : "passkey"
           : "another factor"
   const label = typeof envelope.label === "string" ? terminalText(envelope.label, { maxLength: 40 }) : ""
-  return { factor, label, available: envelope.availability === "available" }
+  const id = typeof envelope.id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(envelope.id) ? envelope.id : undefined
+  return { factor, label, available: envelope.availability === "available", ...(id ? { id } : {}) }
 }
 
 const BACKUP_WHERE: Readonly<Record<string, string>> = {
@@ -92,6 +93,8 @@ export function parseVaultStatus(run: { exitCode: number; json?: unknown } | und
       lastVerifiedBackupAt: time(sidecar?.lastVerifiedBackupAt),
       lastBackupAt: time(sidecar?.lastBackupAt),
       lastBackupWhere: where,
+      // Every write to the vault sets `updatedAt`; a backup writes only the sidecar, so it never moves it.
+      lastChangedAt: time(body.updatedAt),
       readAt: now,
     }
   }

@@ -23,27 +23,16 @@ import {
   sourcesOf,
 } from "../shared/ceremony"
 import { chainOf, sameAddress } from "../shared/chains"
-import type { PromptChannelStep } from "../shared/prompt-channel-contract"
 import { HOME_KIND_WORDS, type HomeWallet, NO_VAULT_ON_WINDOWS, type WalletHome } from "../shared/wallet-home"
 import { short } from "../shared/wallet-names"
+import { type CeremonyRun, newRun, runEvent, runKey, runLines, waitingStep } from "./ceremony-run"
 import { wrap } from "./format"
 import { blank, chip, type Line, line, type Seg } from "./panes/lines"
 import { C } from "./theme"
 
 export type MoveField = "from" | "to" | "asset" | "amount" | "dex"
 
-export interface MoveRun {
-  ceremonyId: string
-  command: string
-  notes: string[]
-  warning?: string
-  steps: PromptChannelStep[]
-  /** The device waits that ended. */
-  done: number[]
-  /** The steps answered or cancelled: what was typed isn't kept. */
-  answered: number[]
-  outcome?: CeremonyOutcome
-}
+export type MoveRun = CeremonyRun
 
 export interface MoveState {
   kind: "move"
@@ -83,8 +72,6 @@ export interface MoveStep {
   effect?: MoveEffect
   fill?: string
 }
-
-const ANSWERED: ReadonlySet<PromptChannelStep["kind"]> = new Set(["line", "secret", "confirm", "path"])
 
 /** The form, opened on the picked wallet (`m`), or with the picker on a new address (`w`). */
 export function openMove(home: WalletHome | undefined, picked: HomeWallet | "vault" | undefined, opts: { withdraw?: boolean } = {}): MoveState | string {
@@ -158,21 +145,14 @@ export function moveRequest(s: MoveState, newAddress?: string): MoveRequest | st
   }
 }
 
-/** The step the CLI waits on the person for, if any. */
-export function waitingStep(run: MoveRun | undefined): PromptChannelStep | undefined {
-  if (!run || run.outcome) return undefined
-  const last = run.steps.findLast((st) => ANSWERED.has(st.kind) || st.kind === "factor")
-  if (!last) return undefined
-  if (last.kind === "factor") return run.done.includes(last.id) ? undefined : last
-  return run.answered.includes(last.id) ? undefined : last
-}
+export { waitingStep }
 
 /** The start's answer: running, or an address to click through first. */
 export function moveStarted(s: MoveState, answer: CeremonyStart): MoveState {
   const { starting: _s, early, ...rest } = s
   if (answer.state === "new-address") return { ...rest, stage: "review", newAddress: { address: answer.address, grouped: answer.grouped } }
   const { newAddress: _n, refused: _r, ...clean } = rest
-  let next: MoveState = { ...clean, stage: "running", run: { ceremonyId: answer.ceremonyId, command: answer.command, notes: answer.notes, ...(answer.warning ? { warning: answer.warning } : {}), steps: [], done: [], answered: [] } }
+  let next: MoveState = { ...clean, stage: "running", run: newRun(answer) }
   for (const e of early ?? []) next = moveEvent(next, e)
   return next
 }
@@ -188,10 +168,8 @@ export function moveEvent(s: MoveState, e: CeremonyEvent): MoveState {
   if (s.starting && !s.run) return { ...s, early: [...(s.early ?? []), e] }
   const run = s.run
   if (!run || run.ceremonyId !== e.ceremonyId || run.outcome) return s
-  if (e.type === "step") return { ...s, run: { ...run, steps: [...run.steps, e.step] } }
-  if (e.type === "done") return { ...s, run: { ...run, done: [...run.done, e.id] } }
-  if (e.type === "ended") return { ...s, answer: "", run: { ...run, outcome: e.outcome } }
-  return s
+  const next = runEvent(run, e)
+  return next === run ? s : { ...s, run: next, ...(next.outcome ? { answer: "" } : {}) }
 }
 
 const typedChar = (key: { name: string; ctrl?: boolean; meta?: boolean; sequence?: string }): string | undefined => {
@@ -327,17 +305,8 @@ function runningKey(s: MoveState, key: { name: string }, ch: string | undefined,
     if (enter || key.name === "escape") return {}
     return { state: s }
   }
-  const waiting = waitingStep(run)
-  if (key.name === "escape") return { state: { ...s, answer: "" }, effect: { type: "ceremonyCancel", ceremonyId: run.ceremonyId } }
-  if (!waiting || waiting.kind === "factor") return { state: s }
-  if (key.name === "backspace") return { state: { ...s, answer: s.answer.slice(0, -1) } }
-  if (enter) {
-    const choice = waiting.kind === "line" && waiting.choices.length > 0 && !waiting.choices.some((c) => c.answer === s.answer)
-    if (choice) return { state: s }
-    return { state: { ...s, answer: "", run: { ...run, answered: [...run.answered, waiting.id] } }, effect: { type: "ceremonyAnswer", ceremonyId: run.ceremonyId, step: waiting.id, text: s.answer } }
-  }
-  if (ch !== undefined && s.answer.length < 4096) return { state: { ...s, answer: s.answer + ch } }
-  return { state: s }
+  const next = runKey(run, s.answer, key, ch, enter)!
+  return { state: { ...s, answer: next.answer, run: next.run }, ...(next.effect ? { effect: next.effect } : {}) }
 }
 
 // The lines.
@@ -440,47 +409,7 @@ function reviewLines(s: MoveState, width: number): Line[] {
   return out
 }
 
-function stepLines(st: PromptChannelStep, run: MoveRun, s: MoveState, width: number): Line[] {
-  const waiting = waitingStep(run)?.id === st.id
-  const text = st.text.replace(/\n+$/, "")
-  if (st.kind === "show") return text === "" ? [] : wrap(text, width).map((t) => line(t, st.stream === "stderr" ? C.dim : C.ink))
-  if (st.kind === "clear") return [line("·", C.dim)]
-  const asked = wrap(text, width - 1)
-  const head = asked.slice(0, -1).map((t) => line(t, C.hi))
-  const last = asked.at(-1) ?? ""
-  if (st.kind === "factor") {
-    const ended = run.done.includes(st.id)
-    return [...head, line(last, C.hi), line(ended ? "  ✓ done" : `  waiting on your ${st.factor === "touch-id" ? "Touch ID" : st.factor === "passkey" ? "passkey" : "security key"}…`, ended ? C.good : C.look)]
-  }
-  const answer: Seg[] = !waiting
-    ? [{ text: " (answered)", fg: C.dim }]
-    : st.kind === "secret"
-      ? [{ text: s.answer.length ? " [hidden, typed]" : " [hidden]", fg: C.dim }, { text: "▏", fg: C.hi }]
-      : [{ text: ` ${s.answer}`, fg: C.hi, bold: true }, { text: "▏", fg: C.hi }]
-  const choices = st.kind === "line" ? st.choices.map((c) => line(`  ${c.answer}  ${c.label}`, C.dim)) : []
-  return [...head, ...choices, { segs: [{ text: last, fg: C.hi }, ...answer], ...(waiting ? { bg: C.sel } : {}) }]
-}
-
-function runningLines(s: MoveState, width: number): Line[] {
-  const run = s.run!
-  const out: Line[] = [...wrap(run.command, width).map((t) => line(t, C.dim)), ...run.notes.flatMap((n) => wrap(n, width).map((t) => line(t, C.dim)))]
-  if (run.warning) out.push(...wrap(run.warning, width).map((t) => line(t, C.look)))
-  out.push(blank())
-  for (const st of run.steps) out.push(...stepLines(st, run, s, width))
-  if (run.steps.length === 0 && !run.outcome) out.push(line("Starting the CLI…", C.dim))
-  out.push(blank())
-  const o = run.outcome
-  if (o) {
-    const fg = o.kind === "finished" ? C.good : o.kind === "pending" || o.kind === "cancelled" ? C.look : C.bad
-    out.push(...wrap(o.words, width).map((t) => line(t, fg)))
-    out.push(o.line ? { segs: [{ ...chip("run it in the prompt pane", "wallet"), ref: "move:prompt" }, { text: "  ⏎ puts it on the input line · esc closes", fg: C.dim }] } : line("⏎ or esc closes", C.dim))
-    return out
-  }
-  const waiting = waitingStep(run)
-  const keys = !waiting ? "the CLI is working: it says how it ends" : waiting.kind === "factor" ? "esc cancels the wait" : "⏎ answers · esc cancels"
-  out.push({ segs: [{ ...chip("cancel", "wallet"), ref: "move:cancel" }, { text: `  ${keys}`, fg: C.dim }] })
-  return out
-}
+const runningLines = (s: MoveState, width: number): Line[] => runLines(s.run!, s.answer, width, "move")
 
 /** The form's lines, for its stage. */
 export function moveLines(s: MoveState, home: WalletHome | undefined, width: number): Line[] {

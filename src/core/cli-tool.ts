@@ -835,6 +835,19 @@ export class CliTool {
     }
   }
 
+  /**
+   * A vault flow's words, built from its closed table (vault-flows.ts) with every field checked there: its row in the
+   * CLI's table, and the argv it runs as. A path the person typed is the flow's own field, never an agent's.
+   */
+  prepareFlow(words: readonly string[]): CeremonyCheck {
+    const [command, sub, ...rest] = words
+    const entry = command !== undefined && sub !== undefined ? sourceFor(command, sub) : undefined
+    const row = (rest[0] !== undefined && !rest[0].startsWith("-") ? rowFor(`${command} ${sub} ${rest[0]}`) : undefined) ?? rowFor(`${command} ${sub}`)
+    if (!entry || !row || row.rule === "never" || row.rule === "mcp") return { ok: false, code: "NOT_IN_THE_HARNESS", message: `candle ${words.slice(0, 3).join(" ")} isn't one of the vault's steps here. Nothing was run.` }
+    const withRpcUrl = (entry.flags?.value ?? []).includes("--rpc-url")
+    return { ok: true, words: [...words], argv: this.deps.cli.finalArgs({ args: [...words], withRpcUrl }), notes: [], fundsOut: false }
+  }
+
   /** One owner read's JSON, or undefined when it didn't answer. */
   private async ownerRead(args: string[]): Promise<unknown> {
     const run = await this.deps.cli.runExact({ argv: this.deps.cli.finalArgs({ args, json: true, withRpcUrl: false }), json: true }).catch(() => undefined)
