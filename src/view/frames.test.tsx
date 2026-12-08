@@ -324,7 +324,7 @@ test("Research's reads are asked for only while one of its panes is on screen: c
     expect(s.captureCharFrame()).toContain("1 Research")
     if (parts.length) {
       // The list pane to pick from reads its list too.
-      expect(drawn.session.wanted.at(-1)).toEqual(["feeds", "research", "asks"])
+      expect(drawn.session.wanted.at(-1)).toEqual(["feeds", "research", "asks", "wallet"])
       expect(drawn.session.filters.at(-1)).toEqual({ feeds: { buckets: ["onfire"] }, research: { parts: [...parts] } })
     } else {
       expect(s.captureCharFrame()).toContain("╭─ Check")
@@ -334,7 +334,7 @@ test("Research's reads are asked for only while one of its panes is on screen: c
       await clickText(s, "╭─ Check")
       await press(() => s.mockInput.pressArrow("left"))
       expect(s.captureCharFrame()).toContain("╭─ Token")
-      expect(drawn.session.wanted.at(-1)).toEqual(["asks"])
+      expect(drawn.session.wanted.at(-1)).toEqual(["asks", "wallet"])
     }
     await press(() => s.mockInput.pressArrow("up"))
     await press(() => s.mockInput.pressKey("3"))
@@ -363,20 +363,20 @@ test("Candle Intelligence's tape is subscribed only while the tab on screen show
     await s.renderOnce()
   }
   // The Live tab has no Signals pane: nothing beyond the view's own topics, and the agent's asks.
-  expect(drawn.session.wanted.at(-1) ?? []).toEqual(["asks"])
+  expect(drawn.session.wanted.at(-1) ?? []).toEqual(["asks", "wallet"])
   for (const arrow of ["up", "right", "down"] as const) await press(() => s.mockInput.pressArrow(arrow))
   // The Cockpit's Feed asks for On Fire too.
-  expect(drawn.session.wanted.at(-1)).toEqual(["signals", "feeds", "asks"])
+  expect(drawn.session.wanted.at(-1)).toEqual(["signals", "feeds", "asks", "wallet"])
   const rows = s.captureCharFrame().split("\n")
   const y = rows.findIndex((r) => r.includes("Signals") && r.includes("all ▾"))
   const x = rows[y]!.indexOf("all ▾")
   await press(() => s.mockMouse.click(x + 1, y))
-  expect(drawn.session.wanted.at(-1)).toEqual(["signals:mine", "feeds", "asks"])
+  expect(drawn.session.wanted.at(-1)).toEqual(["signals:mine", "feeds", "asks", "wallet"])
   expect(s.captureCharFrame()).toContain("Signals · your rules")
   expect(s.captureCharFrame()).toContain("mine ▾")
   // Back on the Live tab, the stream is let go.
   for (const arrow of ["up", "left"] as const) await press(() => s.mockInput.pressArrow(arrow))
-  expect(drawn.session.wanted.at(-1)).toEqual(["asks"])
+  expect(drawn.session.wanted.at(-1)).toEqual(["asks", "wallet"])
 })
 
 test("Candle's lists are subscribed only while a pane on screen shows them; leaving the tab drops them", async () => {
@@ -396,10 +396,10 @@ test("Candle's lists are subscribed only while a pane on screen shows them; leav
     // Along the tab bar, as a tab is picked there.
     for (const arrow of ["up", "right", "right"] as const) await press(() => s.mockInput.pressArrow(arrow))
     expect(s.captureCharFrame()).toContain("╭─ New")
-    expect(drawn.session.wanted.at(-1)).toEqual(["feeds", "asks"])
+    expect(drawn.session.wanted.at(-1)).toEqual(["feeds", "asks", "wallet"])
     expect(drawn.session.filters.at(-1)).toEqual({ feeds: { buckets: [...buckets] } })
     for (const arrow of ["left", "left"] as const) await press(() => s.mockInput.pressArrow(arrow))
-    expect(drawn.session.wanted.at(-1)).toEqual(["asks"])
+    expect(drawn.session.wanted.at(-1)).toEqual(["asks", "wallet"])
     expect(drawn.session.filters.at(-1)).toEqual({})
     await act(async () => s.dispose())
     setup = undefined

@@ -31,6 +31,12 @@
 //   `vault transfer`, `vault fund`, `tee sweep`, `external sweep` and `vault demote`, which unlock,
 //   print where it goes in groups of four, and take a typed `confirm` (anything else is exit 1, nothing
 //   sent), then do what `paneOutcome` says; and `vault list --json`, `vaultList` once unlocked
+//   the vault's guided steps with the words CLI 0.13.74 asks in: `vault init`, `vault factor add|remove`, `vault backup`,
+//   `vault verify-backup`, `vault phrase show`, `vault restore --phrase`, `vault new-key` and `vault promote`; a made
+//   passphrase is fake-cli.json's `generated`, shown once
+//   agent access: `keys stop|revoke` at once, `keys resume` refused for the web session, `keys rotate` (the prefix typed
+//   back, the browser confirm, the new secret on stdout alone), `keys access|update` (widening: the prefix typed back and
+//   the browser confirm), `keys limit`, `keys wallets set|scope`, and `keys signer approve` (the fingerprint typed back)
 //   `wallets --json` with no key (the owner's profile): fake-cli.json's `ownerWallets`, when set
 //   `wallets close-empty` as 0.13.5 runs it, from fake-cli.json's `closeEmpty`
 //   lp       LP_NOT_ENABLED, as Candle answered every key on 2026-10-27, unless fake-cli.json's
@@ -119,6 +125,14 @@ interface FakeCliScript {
   canary?: { phrase: string; key: string }
   /** `vault phrase show`'s made-up 24 words, shown once unlocked and `understood` is typed. */
   phrase?: string
+  /** The passphrase `vault init`, `vault factor add passphrase` and `vault restore` make: shown once, as the CLI's 8 words. */
+  generated?: string
+  /** `crash: "after-words"`: the CLI dies by SIGKILL right after it shows a secret, before anything clears it. */
+  crash?: "after-words"
+  /** `keys rotate`'s new secret: a key of the real shape with this prefix. */
+  rotate?: { prefix: string }
+  /** The fingerprint `keys signer approve` takes back, in full. */
+  signerFingerprint?: string
   /** `auth status --json`'s key prefix; null for a profile holding no key of its own. */
   authKeyPrefix?: string | null
   /** `auth status --json`'s whole answer and exit, as recorded (fixtures/candle-recorded/cli-0.13.5/clicmd-auth-status*): over authKeyPrefix. */
@@ -286,16 +300,69 @@ if (argv[0] === "auth" && argv[1] === "status" && script.authStatus) answer(scri
 if (argv[0] === "auth" && argv[1] === "status" && script.authKeyPrefix !== undefined) {
   answer({ signedIn: true, profile: "default", ...(script.authKeyPrefix ? { keyPrefix: script.authKeyPrefix } : {}) }, 0)
 }
-// `vault init`: the passphrase twice at hidden prompts, as cli/src/commands/vault-init.ts asks,
-// then the vault exists (kept in fake-cli.json, so `vault status` and every unlock find it). One already there is refused.
+/** One prompt, hidden or not: over the channel, else a line read raw from the terminal. */
+const ask = (prompt: string, hidden: boolean): Promise<string> => (channel ? channel.ask(prompt, hidden) : hiddenPrompt(prompt))
+const clearScreen = () => (channel ? channel.clear() : process.stdout.write("\x1b[2J\x1b[H"))
+const saveScript = (next: FakeCliScript) => scriptFile && writeFileSync(scriptFile, JSON.stringify(next))
+/** A passphrase the CLI makes, shown once as its words, then typed back where `typedBack`. Exit 1 on a mismatch. */
+async function shownPassphrase(heading: string, typedBack: boolean): Promise<string> {
+  const made = script.generated ?? "amber basin cedar delta ember fable grove harbor"
+  process.stderr.write(`${heading}\n`)
+  process.stderr.write("Write it down now; it is shown once.\n")
+  process.stdout.write(`    ${made}\n\n`)
+  if (script.crash === "after-words") process.kill(process.pid, "SIGKILL")
+  if (typedBack && (await ask("Type it back in full to confirm (input hidden): ", true)) !== made) {
+    process.stdout.write("That didn't match. Nothing was changed.\n")
+    process.exit(1)
+  }
+  if (!typedBack) await ask("Press Enter when you have saved it: ", false)
+  return made
+}
+/** A passphrase the person chooses: typed twice, hidden, 16 characters or more. */
+async function ownPassphrase(first: string): Promise<string> {
+  const a = await ask(first, true)
+  const b = await ask("Type it again to confirm: ", true)
+  if (a.length < 16 || a !== b) answer({ ok: false, code: "PASSPHRASE_MISMATCH", message: a.length < 16 ? "A passphrase is 16 characters or more." : "The two didn't match." }, 1)
+  return a
+}
+/** The 24 words as commands/vault-phrase.ts shows them: a warning, `understood`, six rows of four, Enter, a clear, three typed back. */
+async function phraseCeremony(): Promise<never> {
+  process.stderr.write("Anyone with these 24 words has every key in this vault. Write them on paper, away from any screen.\n")
+  if ((await ask("Type understood to continue, or anything else to stop: ", false)) !== "understood") {
+    process.stdout.write("Stopped. Nothing was shown.\n")
+    process.exit(1)
+  }
+  const words = (script.phrase ?? "").split(" ")
+  process.stdout.write("\n")
+  for (let row = 0; row < 6; row++) process.stdout.write(`    ${words.slice(row * 4, row * 4 + 4).map((w, i) => `${String(row * 4 + i + 1).padStart(2)}. ${w.padEnd(14)}`).join("")}\n`)
+  process.stdout.write("\n")
+  if (script.crash === "after-words") process.kill(process.pid, "SIGKILL")
+  await ask("Press Enter when you have saved the 24 words offline; the screen will clear for the check: ", false)
+  clearScreen()
+  process.stderr.write("Three of them back, to check you have them.\n")
+  for (const n of [3, 11, 20]) {
+    if ((await ask(`Type word ${n}: `, false)).trim() !== words[n - 1]) {
+      clearScreen()
+      process.stdout.write("PHRASE_NOT_CONFIRMED: that isn't the word. Show the phrase again to check it.\n")
+      process.exit(1)
+    }
+  }
+  clearScreen()
+  process.stdout.write("Read-back matched. This vault now records that its recovery phrase was shown.\n")
+  process.exit(0)
+}
+// `vault init` (commands/vault-init.ts at 0.13.74): a passphrase it makes or one chosen, the vault, then the offer of the
+// 24 words. It's kept in fake-cli.json, so `vault status` and every unlock find it. One already there is refused.
 if (argv[0] === "vault" && argv[1] === "init" && script.vault) {
   if (!script.vault.missing) answer({ ok: false, code: "VAULT_EXISTS", message: "A vault already exists on this machine." }, 1)
-  const first = await hiddenPrompt("New vault passphrase (input hidden): ")
-  const again = await hiddenPrompt("Repeat it: ")
-  if (first.length < 8 || first !== again) answer({ ok: false, code: "PASSPHRASE_MISMATCH", message: first.length < 8 ? "The passphrase must be at least 8 characters." : "The passphrases didn't match." }, 1)
-  if (scriptFile) writeFileSync(scriptFile, JSON.stringify({ ...script, vault: { passphrase: first } }))
-  process.stdout.write("Vault created at ~/.config/candle/vault.enc (passphrase factor).\n")
-  process.exit(0)
+  process.stderr.write("This makes a vault on this machine: keys only you can sign with.\n")
+  const own = (await ask("Passphrase for this vault. Press Enter to have one generated (8 words, shown once), or type own to choose your own (16+ characters, typed twice, never shown): ", false)).trim() === "own"
+  const pass = own ? await ownPassphrase("Choose a vault passphrase, 16 characters or more (input hidden): ") : await shownPassphrase("Your vault passphrase", false)
+  saveScript({ ...script, vault: { passphrase: pass } })
+  process.stdout.write("Vault created\n")
+  if ((await ask("Show the recovery phrase now? Type yes to see it, anything else to skip: ", false)) !== "yes") process.exit(0)
+  if ((await ask("Vault passphrase, again, to show the recovery phrase (input hidden): ", true)) !== pass) answer(UNLOCK_FAILED, 1)
+  await phraseCeremony()
 }
 /** Changes the fake Candle's own state, as the real CLI's call to Candle would. */
 const editMcp = (edit: (s: Record<string, unknown>) => void) => {
@@ -391,15 +458,137 @@ if (script.vault && argv[0] === "vault" && argv[1] === "list") {
   answer(script.vaultList ?? { ok: true, entries: [] }, 0)
 }
 if (argv[0] === "wallets" && argv.length <= 2 && script.ownerWallets !== undefined && process.env.CANDLE_API_KEY === undefined) answer(script.ownerWallets, 0)
-// `vault phrase show` (commands/vault-phrase.ts): a fresh unlock, `understood`, the 24 words, then three typed back.
-// Exit 1 before the words or after them: the read-back failed.
+// `vault phrase show` (commands/vault-phrase.ts): a fresh unlock, then the words' ceremony. Exit 1 before the words or
+// after them: the read-back failed.
 if (script.vault && argv[0] === "vault" && argv[1] === "phrase" && argv[2] === "show") {
   if (!(await unlock())) process.exit(1)
-  if ((await hiddenPrompt("Type understood to show your 24 words: ")) !== "understood") process.exit(1)
-  const words = (script.phrase ?? "").split(" ")
-  process.stdout.write(`${script.phrase ?? ""}\n`)
-  const back = await hiddenPrompt("Type words 3, 11 and 20, separated by spaces: ")
-  process.exit(back === [words[2], words[10], words[19]].join(" ") ? 0 : 1)
+  await phraseCeremony()
+}
+const flagOf = (name: string) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined)
+const ways = () => ((script.vault?.status as { envelopes?: { id: string; factor: string }[] } | undefined)?.envelopes ?? [{ id: "fake-envelopeId-1", factor: "passphrase" }]).map((e) => ({ ...e }))
+const withWays = (envelopes: { id: string; factor: string }[]) => saveScript({ ...script, vault: { ...script.vault, status: { ...((script.vault?.status as object) ?? { ok: true, version: 2, generation: 7 }), envelopes, updatedAt: new Date().toISOString() } } })
+// `vault factor add <kind>` (commands/vault-factor.ts): the unlock, then the new way in: a passphrase made and typed back,
+// or a security key's PIN and touch. Touch ID and a passkey are a Mac's.
+if (script.vault && argv[0] === "vault" && argv[1] === "factor" && argv[2] === "add") {
+  if (!(await unlock())) process.exit(1)
+  const kind = argv[3]
+  if (kind === "passphrase") await shownPassphrase("The new passphrase", true)
+  else if (kind === "security-key") {
+    await ask("PIN for YubiKey 5 (input hidden): ", true)
+    process.stderr.write("Touch YubiKey 5 to register the vault's credential on it.\n")
+    if (channel) await channel.factor("security-key", script.securityKeyMs ?? 30)
+  } else answer({ ok: false, code: "FACTOR_UNSUPPORTED", message: `${kind} is on macOS only.` }, 1)
+  withWays([...ways(), { id: `fake-envelopeId-${ways().length + 1}`, factor: kind === "passphrase" ? "passphrase" : "passkey-prf" }])
+  process.stdout.write(`Added a way in: ${kind}.\n`)
+  process.exit(0)
+}
+if (script.vault && argv[0] === "vault" && argv[1] === "factor" && argv[2] === "remove") {
+  if (!(await unlock())) process.exit(1)
+  const all = ways()
+  if (!all.some((e) => e.id === argv[3])) answer({ ok: false, code: "VAULT_ENVELOPE_UNKNOWN", message: `No way in ${argv[3]}.` }, 1)
+  if (all.filter((e) => e.factor === "passphrase" && e.id !== argv[3]).length === 0) answer({ ok: false, code: "VAULT_LAST_PASSPHRASE", message: "That's the vault's last passphrase: add another first." }, 1)
+  withWays(all.filter((e) => e.id !== argv[3]))
+  process.stdout.write(`Removed way in ${argv[3]}.\n`)
+  process.exit(0)
+}
+// `vault backup --to <path|icloud>`: the unlock, the encrypted copy, then its own 8-step check.
+if (script.vault && argv[0] === "vault" && argv[1] === "backup") {
+  if (!(await unlock())) process.exit(1)
+  const to = flagOf("--to")
+  process.stderr.write("Writing the encrypted copy, then checking it in 8 steps.\n")
+  process.stdout.write(`Backup written to ${to === "icloud" ? "iCloud Drive" : to}\nSteps all 8 passed, in order\n`)
+  process.exit(0)
+}
+if (script.vault && argv[0] === "vault" && argv[1] === "verify-backup") {
+  if (!(await unlock())) process.exit(1)
+  if (argv[2]?.includes("broken")) answer({ ok: false, code: "VAULT_VERIFY_FAILED", message: "Step 3 of 8 failed: the backup doesn't open." }, 1)
+  process.stdout.write("Backup verified\nSteps all 8 passed, in order\n")
+  process.exit(0)
+}
+// `vault restore --phrase`: the 24 words hidden, then a new passphrase made or chosen. It refuses a vault already here.
+if (script.vault && argv[0] === "vault" && argv[1] === "restore") {
+  if (!script.vault.missing) answer({ ok: false, code: "VAULT_EXISTS", message: "A vault already exists on this machine." }, 1)
+  const typed = (await ask("Recovery phrase (24 words, input hidden): ", true)).trim().split(/\s+/)
+  if (typed.length !== 24) answer({ ok: false, code: "PHRASE_INVALID", message: "A recovery phrase is 24 words." }, 1)
+  const own = (await ask("Passphrase for the new vault. Press Enter to have one generated (8 words, shown once, typed back), or type own to choose your own (16+ characters, typed twice, never shown): ", false)).trim() === "own"
+  const pass = own ? await ownPassphrase("Choose a passphrase for the new vault, 16 characters or more (input hidden): ") : await shownPassphrase("The new vault's passphrase", true)
+  saveScript({ ...script, vault: { passphrase: pass } })
+  process.stdout.write("Vault restored: 3 keys found again.\n")
+  process.exit(0)
+}
+if (script.vault && argv[0] === "vault" && argv[1] === "new-key") {
+  if (!(await unlock())) process.exit(1)
+  const label = flagOf("--label") ?? "key"
+  const address = flagOf("--chain") === "evm" ? `0x${"ab".repeat(20)}` : `NewVau1t${"k".repeat(36)}`
+  const entries = ((script.vaultList as { entries?: unknown[] } | undefined)?.entries ?? []) as unknown[]
+  saveScript({ ...script, vaultList: { ...((script.vaultList as object) ?? { ok: true }), entries: [...entries, { label, address, chain: flagOf("--chain") ?? "solana" }] } })
+  process.stdout.write(`New ${flagOf("--chain")} key ${label}: ${address}\n`)
+  process.exit(0)
+}
+// `vault promote --from <label> --label <name> --to-key <prefix>`: the unlock, then a typed confirm naming the pinned vault key.
+if (script.vault && argv[0] === "vault" && argv[1] === "promote") {
+  if (!(await unlock())) process.exit(1)
+  const from = ((script.vaultList as { entries?: { label?: string; address?: string }[] } | undefined)?.entries ?? []).find((e) => e.label === flagOf("--from"))
+  if (!from?.address) answer({ ok: false, code: "VAULT_KEY_UNKNOWN", message: `No vault key labelled ${flagOf("--from")}.` }, 1)
+  process.stderr.write(`A new TEE wallet ${flagOf("--label")} for key ${flagOf("--to-key")}, pinned to your vault key ${from!.label}.\n`)
+  if ((await ask(`Type confirm to promote a new TEE wallet with pinned vault ${from!.address}: `, false)) !== "confirm") {
+    process.stdout.write("Not confirmed. Nothing was made.\n")
+    process.exit(5)
+  }
+  process.stdout.write(`Promoted: ${flagOf("--label")} PromotedTee${"w".repeat(33)}, bound to ${flagOf("--to-key")}.\n`)
+  process.exit(0)
+}
+// Agent access (commands/keys.ts): what narrows asks nothing (or takes --yes); what widens asks for the key's prefix
+// typed back, then Candle's browser confirm. A resume always needs the person's session on the web.
+const keyRow = (prefix: string, edit: (row: Record<string, unknown>) => void) => {
+  const listed = (script.keysList as { keys?: Record<string, unknown>[] } | undefined)?.keys
+  if (!listed) return
+  for (const row of listed) if (row.keyPrefix === prefix) edit(row)
+  saveScript(script)
+}
+if (argv[0] === "keys" && (argv[1] === "stop" || argv[1] === "revoke")) {
+  keyRow(argv[2]!, (row) => (row[argv[1] === "stop" ? "pausedAt" : "revokedAt"] = new Date().toISOString()))
+  answer(argv[1] === "stop" ? { success: true, paused: true, changed: true } : { success: true, keyPrefix: argv[2], clearedLocal: false }, 0)
+}
+if (argv[0] === "keys" && argv[1] === "resume") {
+  process.stderr.write(`Resuming ${argv[2]} widens it, which needs your signed-in session: resume it in Candle's web key manager.\n`)
+  process.exit(1)
+}
+if (argv[0] === "keys" && argv[1] === "rotate") {
+  const prefix = argv[2]!
+  if ((await ask(`Rotate ${prefix}? The old secret stops working in 1h. Type the prefix to confirm: `, false)) !== prefix) {
+    process.stderr.write("KEY_ROTATE_CANCELLED: nothing changed.\n")
+    process.exit(1)
+  }
+  await ownerConfirm("approved", `Rotate key ${prefix}`)
+  const next = script.rotate?.prefix ?? "Rotatedk"
+  process.stderr.write(`New secret for ${prefix}. The old one works for 1 more hour.\n`)
+  process.stdout.write(`${["cndl", "live", ""].join("_")}${next}${"r".repeat(43 - next.length)}\n`)
+  process.exit(0)
+}
+if (argv[0] === "keys" && (argv[1] === "access" || argv[1] === "update") && !script.mcpScripts) {
+  const prefix = argv[2]!
+  const widens = flagOf("--access") === "write" || flagOf("--embedded-wallet") === "allow"
+  if (widens) {
+    if ((await ask(`Type the key prefix ${prefix} to ${argv[1] === "access" ? "widen" : "allow"} it: `, false)) !== prefix) answer({ ok: false, code: "CONFIRMATION_FAILED", message: "Nothing changed." }, 1)
+    await ownerConfirm("approved", `${argv[1] === "access" ? "Widen" : "Allow the embedded wallet for"} key ${prefix}`)
+  } else if (!argv.includes("--yes") && (await ask(`Narrow ${prefix}? [y/N] `, false)) !== "y") process.exit(5)
+  keyRow(prefix, (row) => (argv[1] === "access" ? (row.scopes = flagOf("--access") === "read" ? ["account:read"] : ["launch:write", "launch:read", "activity:write", "swap:write", "account:read"]) : (row.embeddedWallet = widens ? "allowed" : "denied")))
+  answer({ success: true, keyPrefix: prefix }, 0)
+}
+if (argv[0] === "keys" && argv[1] === "limit") {
+  await ownerConfirm("approved", `Change key ${argv[2]}'s cap`)
+  answer({ ok: true, keyPrefix: argv[2], ...(argv.includes("--clear") ? { clearTxLimit: true } : { txLimit: { usd: Number(flagOf("--tx-limit")), reset: flagOf("--reset") } }) }, 0)
+}
+if (argv[0] === "keys" && argv[1] === "wallets" && (argv[2] === "set" || argv[2] === "scope")) {
+  keyRow(argv[3]!, (row) => (argv[2] === "scope" ? (row.walletScope = flagOf("--scope")) : undefined))
+  answer({ ok: true, keyPrefix: argv[3], ...(argv[2] === "set" ? { wallets: flagOf("--wallets")?.split(",") ?? [] } : { walletScope: flagOf("--scope") }) }, 0)
+}
+if (argv[0] === "keys" && argv[1] === "signer" && argv[2] === "approve") {
+  if ((await ask("Type the full fingerprint the trading machine printed, all three groups: ", false)).trim() !== (script.signerFingerprint ?? "AB12-CD34-EF56")) answer({ ok: false, code: "FINGERPRINT_MISMATCH", message: "That isn't the fingerprint. Nothing was approved." }, 1)
+  await ownerConfirm("approved", `Approve a signer for key ${flagOf("--key")}`)
+  process.stdout.write(`Approved the signer for ${flagOf("--key")}.\n`)
+  process.exit(0)
 }
 // `secrets set <name>` (commands/secrets.ts): the value at a hidden prompt only, kept on this machine; empty is exit 2.
 if (argv[0] === "secrets" && argv[1] === "set") {
@@ -561,7 +750,6 @@ if (tee && argv[0] === "wallets" && positional.length === 1) {
     truncated: false,
   }, 0)
 }
-const flagOf = (name: string) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined)
 if (tee && argv[0] === "stake" && ["add", "remove", "finish"].includes(argv[1] ?? "")) {
   const id = flagOf("--client-stake-id") ?? "stake-fake"
   const action = argv[1] === "add" ? "stake" : argv[1] === "remove" ? "unstake" : "finish"

@@ -296,11 +296,13 @@ describe.skipIf(!PANES)("in the pane", () => {
     pane.type(`${PASS}\r`)
     await until(() => pane.screen().includes("Type understood"))
     pane.type("understood\r")
-    await until(() => pane.screen().includes("Type words 3, 11 and 20"))
-    pane.type("wrong words here\r")
+    await until(() => pane.screen().includes("Press Enter when you have saved the 24 words"))
+    pane.type("\r")
+    await until(() => pane.screen().includes("Type word 3"))
+    pane.type("wrong\r")
     await pane.proc.exited
     // It was on the pane...
-    expect(pane.screen()).toContain(PHRASE)
+    for (const word of PHRASE.split(" ")) expect(pane.screen()).toContain(word)
     // ...and nowhere else, nor the passphrase.
     const journal = readFileSync(s.t.p.journal, "utf8")
     for (const secret of [PHRASE, "ceremonyword7", PASS]) {

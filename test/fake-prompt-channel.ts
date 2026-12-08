@@ -25,13 +25,19 @@ export function promptFdOf(words: readonly string[]): { fd?: number; argv: strin
 export interface FakeChannel {
   ask(text: string, hidden: boolean): Promise<string>
   factor(kind: "security-key" | "touch-id" | "passkey", waitMs: number): Promise<void>
+  /** The terminal would clear here (`\x1b[2J\x1b[H`). */
+  clear(): void
 }
 
+/** A prompt's kind by its own words, as the CLI's classifyPrompt reads them (prompt-channel/classify.ts). */
 function classify(text: string, hidden: boolean): Record<string, unknown> {
   if (hidden) return { kind: "secret", text, secret: true }
+  if (/\[y\/N\]\s*$/.test(text)) return { kind: "confirm", text, secret: false, word: "y" }
+  const prefix = /Type the key prefix (\S+) to\b/.exec(text)?.[1] ?? /^Rotate (\S+)\?[\s\S]*Type the prefix to confirm: $/.exec(text)?.[1]
+  if (prefix !== undefined) return { kind: "confirm", text, secret: false, word: prefix }
   const word = /\bType ([a-z]+) to\b/.exec(text)?.[1]
   if (word !== undefined) return { kind: "confirm", text, secret: false, word }
-  return { kind: "line", text, secret: false, enter: false, choices: [] }
+  return { kind: "line", text, secret: false, enter: /press enter/i.test(text) && !/\btype\b/i.test(text), choices: [] }
 }
 
 /**
@@ -130,6 +136,9 @@ export function openFakeChannel(fd: number, opts: { version: string; protocol?: 
       const id = step({ kind: "factor", factor: kind, text: lastShown, secret: false })
       await Bun.sleep(waitMs)
       send({ v: 1, type: "done", id })
+    },
+    clear() {
+      step({ kind: "clear", text: "", secret: false })
     },
   }
 }

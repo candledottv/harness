@@ -70,6 +70,10 @@ import type { WalletHome } from "../shared/wallet-home"
 import type { CeremonyEvent, CeremonyStart, WalletHistory } from "../shared/ceremony"
 import type { HistoryOverlay } from "./wallet-history-view"
 import { type MoveEffect, type MoveState, type MoveStep, moveClick, moveEvent, moveKey, moveRefused, moveStarted, openMove } from "./move-form"
+import { type KeysEffect, type KeysState, type KeysStep, keyChanged, keyRefused, keysClick, keysEvent, keysGot, keysKey, openKeys } from "./agent-access"
+import { openVaultFlow, type VaultFlowEffect, type VaultFlowState, type VaultFlowStep, vaultFlowClick, vaultFlowEvent, vaultFlowKey, vaultFlowRefused, vaultFlowStarted } from "./vault-flow"
+import type { AgentAccess, KeyChangeAnswer } from "../shared/agent-access"
+import { NO_VAULT_FLOWS_HERE, VAULT_FLOWS, type VaultFlowId, type VaultFlowStart } from "../shared/vault-flows"
 import { KEY_STRIP, pickedOf, VAULT_ROW } from "./panes/wallet-home"
 
 export const KILL_WINDOW_MS = 1_000
@@ -135,6 +139,10 @@ export type Overlay =
   | { kind: "tour"; step: number }
   /** The Move form, and once started, the CLI's steps drawn in place (move-form.ts). */
   | MoveState
+  /** A vault step, guided, then the CLI's own steps in place (vault-flow.ts). */
+  | VaultFlowState
+  /** Agent access: every key, and each change to one (agent-access.ts). */
+  | KeysState
   /** A pane folded into its tab's strip (the Build tab's bots folder or test run, below 100 columns), open over the frame. */
   | { kind: "pane"; pane: PaneId; scroll?: number }
   /** A typed command's whole answer, too long for the message line: over the frame until a key closes it, scrolled `scroll` lines down. */
@@ -203,8 +211,8 @@ export interface UiState {
   wallets?: { open?: string; find?: WalletsFind }
   /** A bot's flatten or remove, asking once before it goes, in its pane or the Bots overlay. */
   botConfirm?: BotConfirm
-  /** The Wallet tab's picked wallet shows its deposit: the address whole, what may be sent, its QR. */
-  walletDeposit?: true
+  /** The Wallet tab's picked wallet shows its deposit (since this time): the address whole, what may be sent, its QR, and what landed. */
+  walletDeposit?: number
 }
 
 /** How long an address shows in full after its ⧉ chip. */
@@ -295,6 +303,15 @@ export type UiAction =
   | { type: "moveRefused"; words: string; line?: string }
   | { type: "moveEvent"; event: CeremonyEvent }
   | { type: "moveAct"; ref: string; now: number }
+  /** A vault step: the core's answer to its start, a refusal, a click on one of its chips. Its steps come as moveEvent. */
+  | { type: "vaultFlowStarted"; answer: VaultFlowStart }
+  | { type: "vaultFlowRefused"; words: string; line?: string }
+  | { type: "flowAct"; ref: string; now: number }
+  /** Agent access: the keys read, a change's answer or refusal, a click on one of its chips. Its steps come as moveEvent. */
+  | { type: "keysGot"; access?: AgentAccess; failed?: string }
+  | { type: "keyChanged"; answer: KeyChangeAnswer }
+  | { type: "keyRefused"; words: string; line?: string }
+  | { type: "keysAct"; ref: string; now: number }
   /** The core's answer to the history's read. */
   | { type: "historyRead"; history?: WalletHistory; failed?: string }
   | { type: "clickHelp"; now: number }
@@ -423,6 +440,9 @@ export type Effect =
   | { type: "openConnect" }
   /** The Move form's asks of the core: start a move, answer the step the CLI waits on, cancel it. */
   | MoveEffect
+  /** A vault step's start, and agent access's read and changes; their answers to the CLI's steps are MoveEffect's. */
+  | VaultFlowEffect
+  | KeysEffect
   /** The Wallet tab's history: read it from the core, or save what was read as CSV. */
   | { type: "walletHistory" }
   | { type: "historyCsv"; history: WalletHistory }
@@ -2002,6 +2022,8 @@ function onOverlayKey(state: UiState, key: Key, ctx: UiContext, now: number): St
   }
   if (overlay.kind === "everyWallet") return onEveryWalletKey(state, overlay, key, ctx, now)
   if (overlay.kind === "move") return moveDone(state, moveKey(overlay, ctx.walletHome ?? ctx.walletTab?.home, key))
+  if (overlay.kind === "vaultFlow") return vaultFlowDone(state, vaultFlowKey(overlay, ctx.walletHome ?? ctx.walletTab?.home, key), ctx, now)
+  if (overlay.kind === "keys") return moveDone(state, keysKey(overlay, key))
   if (overlay.kind === "tour") {
     // → or ⏎ goes on (past the last, it ends), ← goes back, Esc ends it; any other key does nothing, so a stray letter never ends it.
     if (key.name === "right" || key.name === "return" || key.name === "enter" || key.name === "space") return tourTo(state, overlay.step + 1)
@@ -2249,13 +2271,22 @@ function onKey(state: UiState, key: Key, ctx: UiContext, now: number): Step {
   return done(insert(t, ch))
 }
 
-/** The Move form after a key or a click: open, closed, or closed onto today's line for the prompt pane. */
-function moveDone(state: UiState, step: MoveStep): Step {
+/** The Move form, a vault step or agent access after a key or a click: open, closed, or closed onto today's line for the prompt pane. */
+function moveDone(state: UiState, step: MoveStep | KeysStep | Omit<VaultFlowStep, "fundFrom">): Step {
   const effects = step.effect ? [step.effect] : []
   if (step.state) return done({ ...state, overlay: step.state }, ...effects)
   const { overlay: _o, ...closed } = state
   if (step.fill !== undefined) return done({ ...closed, input: step.fill, cursor: step.fill.length }, ...effects)
   return done(closed, ...effects)
+}
+
+/** A vault step after a key or a click; the new agent wallet's second step opens the Move form from its vault key. */
+function vaultFlowDone(state: UiState, step: VaultFlowStep, ctx: UiContext, now: number): Step {
+  if (step.fundFrom === undefined) return moveDone(state, step)
+  const home = ctx.walletHome ?? ctx.walletTab?.home
+  const opened = openMove(home, home?.vault.keys.find((k) => k.address === step.fundFrom))
+  if (typeof opened === "string") return done(say({ ...state, overlay: undefined }, opened, now))
+  return done({ ...state, overlay: opened })
 }
 
 /** Why the layout menu doesn't open on the Wallet tab. */
@@ -2277,12 +2308,19 @@ function walletAct(state: UiState, act: string, ctx: UiContext, now: number): St
   if (act === "deposit") {
     const to = picked === VAULT_ROW || picked === undefined ? home?.embedded.wallets[0] : picked
     if (!to) return done(say(state, "No wallet read yet to deposit to.", now))
-    return done({ ...pick(to.address), walletDeposit: true })
+    return done({ ...pick(to.address), walletDeposit: now })
   }
   if (act === "back") return done({ ...state, walletDeposit: undefined })
   if (act === "history") return done({ ...state, walletDeposit: undefined, overlay: { kind: "history" } }, { type: "walletHistory" })
   if (act === "vault") return done({ ...pick(VAULT_ROW), walletDeposit: undefined })
   if (act === "balancesOn" || act === "balancesOff") return done(state, { type: "vaultBalances", on: act === "balancesOn" })
+  if (act === "keys") return done({ ...state, walletDeposit: undefined, overlay: openKeys() }, { type: "keysRead", fresh: true })
+  if (act.startsWith("flow:")) {
+    const flow = act.slice(5)
+    if (!Object.hasOwn(VAULT_FLOWS, flow)) return done(state)
+    if (home?.vault.vault.state === "unsupported") return done(say(state, NO_VAULT_FLOWS_HERE, now))
+    return done({ ...state, walletDeposit: undefined, overlay: openVaultFlow(flow as VaultFlowId) })
+  }
   if (act === "move" || act === "withdraw") {
     const opened = openMove(home, picked, { withdraw: act === "withdraw" })
     if (typeof opened === "string") return done(say(state, opened, now))
@@ -2404,7 +2442,24 @@ function stepOnce(state: UiState, action: UiAction, ctx: UiContext): Step {
     case "moveRefused":
       return state.overlay?.kind === "move" ? done({ ...state, overlay: moveRefused(state.overlay, action.words, action.line) }) : done(state)
     case "moveEvent":
+      if (state.overlay?.kind === "vaultFlow") return done({ ...state, overlay: vaultFlowEvent(state.overlay, action.event) })
+      if (state.overlay?.kind === "keys") return done({ ...state, overlay: keysEvent(state.overlay, action.event) })
       return state.overlay?.kind === "move" ? done({ ...state, overlay: moveEvent(state.overlay, action.event) }) : done(state)
+    case "vaultFlowStarted":
+      return state.overlay?.kind === "vaultFlow" ? done({ ...state, overlay: vaultFlowStarted(state.overlay, action.answer) }) : done(state)
+    case "vaultFlowRefused":
+      return state.overlay?.kind === "vaultFlow" ? done({ ...state, overlay: vaultFlowRefused(state.overlay, action.words, action.line) }) : done(state)
+    case "flowAct":
+      return state.overlay?.kind === "vaultFlow" ? vaultFlowDone(state, vaultFlowClick(state.overlay, ctx.walletHome ?? ctx.walletTab?.home, action.ref), ctx, action.now) : done(state)
+    case "keysGot":
+      if (state.overlay?.kind !== "keys") return done(state)
+      return done({ ...state, overlay: action.access ? keysGot(state.overlay, action.access) : keysGot(state.overlay, { readAt: 0, keys: [], failed: action.failed ?? "the core didn't answer" }) })
+    case "keyChanged":
+      return state.overlay?.kind === "keys" ? moveDone(state, keyChanged(state.overlay, action.answer)) : done(state)
+    case "keyRefused":
+      return state.overlay?.kind === "keys" ? done({ ...state, overlay: keyRefused(state.overlay, action.words, action.line) }) : done(state)
+    case "keysAct":
+      return state.overlay?.kind === "keys" ? moveDone(state, keysClick(state.overlay, action.ref)) : done(state)
     case "historyRead":
       return state.overlay?.kind === "history" ? done({ ...state, overlay: { kind: "history", ...(action.history ? { history: action.history } : {}), ...(action.failed ? { failed: action.failed } : {}) } }) : done(state)
     case "moveAct":

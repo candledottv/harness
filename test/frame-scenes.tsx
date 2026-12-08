@@ -22,7 +22,8 @@ import { journalScenePage, journalSceneRows } from "./journal-scene"
 import { botsFolderPath, writeBotsFolder } from "../src/build/folder"
 import type { WalletHome } from "../src/shared/wallet-home"
 import type { WalletHistory } from "../src/shared/ceremony"
-import { freshHome, fullHome } from "./wallet-home-scene"
+import { accessScene, freshHome, fullHome } from "./wallet-home-scene"
+import type { AgentAccess } from "../src/shared/agent-access"
 import { readBuildFolder } from "../src/core/workspace-store"
 
 export const CLOCK = 1_800_000_000_000
@@ -87,11 +88,12 @@ export class SceneSession implements Session {
     }
     // A move, as the core answers its start; the test pushes the CLI's steps on the `ceremony` topic.
     if (method === "wallet.history") return this.history as T
-    if (method === "ceremony.start") {
-      const answer = this.moveAnswer(params)
+    if (method === "ceremony.start" || method === "vault.flow" || method === "wallet.keyChange") {
+      const answer = (method === "vault.flow" ? this.flowAnswer : method === "wallet.keyChange" ? this.keyChangeAnswer : this.moveAnswer)(params)
       if (answer instanceof Error) throw answer
       return answer as T
     }
+    if (method === "wallet.keys") return this.access as T
     if (method === "bots.logs") return { lines: botLogScene(CLOCK), file: `/srv/state/bots/${String(params.name)}.log` } as T
     if (method === "pnl.series") return { points: this.pnlSamples === "none" ? [] : pnlSeriesScene(CLOCK, Math.max(Number(params.from), this.pnlSamplesFrom), Number(params.points) || 120, { change: this.pnlChange }) } as T
     if (method === "workspace.get") {
@@ -140,6 +142,12 @@ export class SceneSession implements Session {
   saved: { name: string; text: string }[] = []
   /** What `ceremony.start` answers: started, unless a test says otherwise. */
   moveAnswer: (params: Record<string, unknown>) => unknown = (params) => ({ state: "started", ceremonyId: "move-1", rail: params.rail, command: `candle ${String(params.rail)}`, notes: [] })
+  /** What `vault.flow` answers: started, unless a test says otherwise; its steps are pushed on `ceremony`. */
+  flowAnswer: (params: Record<string, unknown>) => unknown = (params) => ({ state: "started", ceremonyId: "flow-1", flow: params.flow, command: `candle vault ${String(params.flow)}`, notes: [], sensitive: false })
+  /** What `wallet.keys` answers: every key on the account. */
+  access: AgentAccess = accessScene()
+  /** What `wallet.keyChange` answers: done at once, unless a test says otherwise. */
+  keyChangeAnswer: (params: Record<string, unknown>) => unknown = (params) => ({ state: "done", ok: true, words: "Done.", command: `candle keys ${String(params.change)} ${String(params.key)}` })
   /** The scene's P&L samples: a day's with a gap where the core wasn't running, or none (a fresh install). */
   pnlSamples: "gap" | "none" = "gap"
   /** Where the scene's samples start, as the core's series starts at the first sample. */

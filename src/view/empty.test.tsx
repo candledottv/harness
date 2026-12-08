@@ -89,12 +89,12 @@ describe("a fresh install: every tab, every pane on screen says something", () =
   test("Activity's tape is subscribed while Activity has no line of its own, and let go at its first", async () => {
     const drawn = await drawScene("fresh", 140, 40, "trade")
     setup = drawn.setup
-    expect(drawn.session.wanted.at(-1)).toEqual(["signals", "asks"])
+    expect(drawn.session.wanted.at(-1)).toEqual(["signals", "asks", "wallet"])
     // Unfiltered: the Live tab's Signals choice, if it had one, is for a Signals pane.
     expect(drawn.session.filters.at(-1)).toEqual({})
     await act(async () => drawn.session.push("activity", { lines: [{ seq: 1, at: new Date(CLOCK).toISOString(), text: "live mode", tone: "info" }] }, true))
     await drawn.setup.renderOnce()
-    expect(drawn.session.wanted.at(-1)).toEqual(["asks"])
+    expect(drawn.session.wanted.at(-1)).toEqual(["asks", "wallet"])
     const activity = framedPanes(drawn.setup.captureCharFrame()).find((p) => p.title.startsWith("Activity"))!
     expect(activity.title).not.toContain("Candle Intelligence")
     expect(activity.rows.join("\n")).not.toContain("Candle Intelligence's tape")

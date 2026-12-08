@@ -10,6 +10,7 @@
 // | `market`     | the token pane's data                                 | both                         |
 // | `portfolio`  | wallets, holdings and paper books, by wallet          | view                         |
 // | `wallets`    | what each agent can pay from                          | view                         |
+// | `wallet`     | the wallet home when it changes, and each deposit as it lands | view                 |
 // | `hacc`       | Hacc: on or off, each agent's plan and key, the stream | both                         |
 // | `signals`    | Hacc's signal tape, from the core's one socket        | both                         |
 // | `signals:mine` | the account's own rules' signals, polled (Pro, Max) | both                         |
@@ -32,8 +33,8 @@ const OWNED = new Set(["cards", "operations"])
 /** Sent to one view alone, whatever its role (the agent's change to the screen, and a notification, go to the view last used). */
 const DIRECTED = new Set(["asks", "notices", "bot", "ceremony"])
 // `status` and `hacc` carry every agent's limits, spend, wallets and plan; an agent reads its own through its tools.
-const VIEW_ONLY = new Set(["status", "ceremony", "hacc", "activity", "agent", "portfolio", "wallets", "engine", "memory", "skills", "views", "asks", "feeds", "pnl", "research", "autonomy", "away", "onboarding", "triggers", "bots", "notices"])
-const TOPICS = new Set(["status", "ceremony", "cards", "operations", "activity", "agent", "market", "portfolio", "wallets", "engine", "hacc", "signals", "signals:mine", "memory", "skills", "views", "asks", "feeds", "pnl", "research", "autonomy", "away", "onboarding", "triggers", "bots", "notices", "bot"])
+const VIEW_ONLY = new Set(["status", "ceremony", "wallet", "hacc", "activity", "agent", "portfolio", "wallets", "engine", "memory", "skills", "views", "asks", "feeds", "pnl", "research", "autonomy", "away", "onboarding", "triggers", "bots", "notices"])
+const TOPICS = new Set(["status", "ceremony", "wallet", "cards", "operations", "activity", "agent", "market", "portfolio", "wallets", "engine", "hacc", "signals", "signals:mine", "memory", "skills", "views", "asks", "feeds", "pnl", "research", "autonomy", "away", "onboarding", "triggers", "bots", "notices", "bot"])
 /** What a code bot may subscribe to: what's told to it, and Hacc's tape. */
 const BOT_TOPICS = new Set(["bot", "signals"])
 

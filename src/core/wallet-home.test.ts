@@ -163,6 +163,7 @@ describe("the vault, read with no unlock", () => {
     path: "~/.config/candle/vault.enc",
     version: 2,
     generation: 7,
+    updatedAt: "2026-11-26T08:00:00.000Z",
     envelopes: [
       { id: "e1", factor: "passphrase", domain: "human-memory", label: "main", availability: "available" },
       { id: "e2", factor: "passkey-prf", transport: "ctap2", domain: "hardware-token", label: "yubikey-a", availability: "available" },
@@ -175,19 +176,20 @@ describe("the vault, read with no unlock", () => {
     phrase: "made up words that must never travel",
   }
 
-  test("the ways in, the last verified backup and the last backup; nothing else of the answer", () => {
+  test("the ways in, the backups and the vault's last change; nothing else of the answer", () => {
     const got = parseVaultStatus({ exitCode: 0, json: status }, NOW)
     expect(got).toEqual({
       state: "present",
       waysIn: [
-        { factor: "passphrase", label: "main", available: true },
-        { factor: "security key", label: "yubikey-a", available: true },
-        { factor: "Touch ID", label: "", available: false },
-        { factor: "passkey", label: "icloud", available: true },
+        { factor: "passphrase", label: "main", available: true, id: "e1" },
+        { factor: "security key", label: "yubikey-a", available: true, id: "e2" },
+        { factor: "Touch ID", label: "", available: false, id: "e3" },
+        { factor: "passkey", label: "icloud", available: true, id: "e4" },
       ],
       lastVerifiedBackupAt: Date.parse("2026-11-25T10:00:00.000Z"),
       lastBackupAt: Date.parse("2026-11-25T09:59:00.000Z"),
       lastBackupWhere: "iCloud",
+      lastChangedAt: Date.parse("2026-11-26T08:00:00.000Z"),
       readAt: NOW,
     })
     expect(JSON.stringify(got)).not.toContain("made up words")

@@ -65,6 +65,8 @@ export const CLOUD_DISABLED_METHODS: ReadonlySet<string> = new Set([
   "ceremony.start",
   "ceremony.answer",
   "ceremony.cancel",
+  "vault.flow",
+  "wallet.keyChange",
 ])
 
 /** Default concurrent view cap in `--cloud-ws` mode (oldest idle view is evicted with SESSION_EVICTED). */
@@ -156,6 +158,11 @@ export const METHOD_ROLES: Readonly<Record<string, { view: Access; harness: Acce
   "ceremony.cancel": { view: "yes", harness: "no" },
   // The transfers in and out of the account's wallets: the person's, as the wallet home is.
   "wallet.history": { view: "yes", harness: "no" },
+  // The vault's guided steps and agent access: the person's, from the view that starts them, as moving money is. No agent,
+  // harness, bot or pane reads a key's access or changes it here, nor starts a vault step.
+  "vault.flow": { view: "yes", harness: "no" },
+  "wallet.keys": { view: "yes", harness: "no" },
+  "wallet.keyChange": { view: "yes", harness: "no" },
   // Onboarding & key management: the person's, from a view (desktop, web, or terminal). Never returns raw keys.
   "auth.startOAuth": { view: "yes", harness: "no" },
   "auth.pollOAuth": { view: "yes", harness: "no" },

@@ -468,16 +468,31 @@
     },
     {
       "id": "wallet-keys",
-      "name": "Deposit, move, withdraw, vault",
+      "name": "Deposit, move, withdraw, vault, keys, history",
       "page": "wallets",
-      "what": "On the Wallet tab, d shows the picked wallet's deposit: its address in full with copy, its chain in words, what may be sent to it, and a QR drawn in the terminal with nothing sent over the network. m and w put today's candle command for a move or a withdrawal from it on the input line; nothing is sent until you press enter. v opens the vault's card.",
+      "what": "On the Wallet tab, d shows the picked wallet's deposit: its address in full with copy, its chain in words, what may be sent to it, and a QR drawn in the terminal with nothing sent over the network; it says waiting for your deposit until a confirmed transfer in shows in the wallet's history, then what landed, never because a balance rose. m opens the Move form on the picked wallet and w on a new address, where the candle CLI's own steps are answered in place. v opens the vault's card, k every key's access, and h every transfer in and out.",
       "keys": ["walletKeys"]
     },
     {
       "id": "vault-card",
       "name": "The vault card",
       "page": "wallets",
-      "what": "Read with candle vault status and no unlock: the ways in, the last verified backup and the last backup. The vault keys' balances are off until you show them, since reading them asks your RPC about their addresses; then the total counts them. On Windows the card says why there's no vault."
+      "what": "Read with candle vault status and no unlock: the ways in, the last verified backup and the last backup, and from those alone what to do next: set one up, add a second way in, back up, or back up again after the vault changed. The vault keys' balances are off until you show them, since reading them asks your RPC about their addresses; then the total counts them. On Windows the card says why there's no vault.",
+      "cli": ["vault status"]
+    },
+    {
+      "id": "vault-steps",
+      "name": "The vault's guided steps",
+      "page": "wallets",
+      "what": "From the vault card, each vault step runs as the candle CLI asks it, step by step in its own words: set up a vault, add or remove a way in, back up, verify a backup, show the recovery phrase, restore from it, a new vault key, and a new agent wallet (promote, then fund it from a vault key). Nothing is answered for you and a typed confirm is typed. A step that may show a secret is marked, and what it showed is gone from the window once the CLI clears it or ends; it's never kept, logged or sent anywhere else. What stays in the terminal is listed on the card with its command. Not on Windows.",
+      "cli": ["vault factor add", "vault factor remove", "vault backup", "vault verify-backup", "vault phrase", "vault restore", "vault new-key", "vault promote"]
+    },
+    {
+      "id": "agent-access",
+      "name": "Agent access",
+      "page": "wallets",
+      "what": "k on the Wallet tab: every key on the account with its level, its caps and what's used, the wallets it may use, and its state. Stop, resume, rotate, revoke, change its cap, level or wallets, or approve a signer. The Candle Harness never decides what widens: a change the candle CLI marks as narrowing runs at once, and every other runs the CLI's own command as steps here, your browser confirm included. A rotated agent key goes where the Candle Harness keeps it, and is never shown.",
+      "cli": ["keys stop", "keys resume", "keys rotate", "keys revoke", "keys access", "keys update", "keys wallets set", "keys wallets scope", "keys signer approve"]
     },
     {
       "id": "harness-limits",

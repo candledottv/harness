@@ -203,17 +203,18 @@ describe("the Candle Harness never changes a key by itself", () => {
     expect(readFileSync(p.keyFile("loose"), "utf8")).toBe(`${prefixedKey("Loose123")}\n`)
   })
 
-  test("no code runs a key or binding change itself: each is a card or a typed line, and only key add replaces a key file", () => {
+  test("no code runs a key or binding change itself: each is a card, a typed line or the person's own steps, and only key add replaces a key file", () => {
     const src = join(import.meta.dir, "..")
     const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : e.name.endsWith(".ts") && !e.name.endsWith(".test.ts") ? [join(dir, e.name)] : []))
     const CHANGE = /\[\s*"(keys|tee|vault|wallets)"\s*,\s*"(create|revoke|access|update|rebind|promote|promote-batch|fund|demote|trust|untrust|allow-launch|disallow-launch|enable|disable)"/
     const KEY_WRITE = /(writeFile|writeAtomic|rm|unlink|rename)\([^)]*keyFile/
-    // The Move form's rails (ceremony.ts) run only from the person's own view, every step answered by them over the
-    // CLI's prompt channel: the ceremony tests hold that no agent or harness can start, read or answer one.
-    const PERSON = join("core", "ceremony.ts")
+    // The Move form's rails (ceremony.ts), the vault's flows (vault-flows.ts) and a key's changes (agent-access.ts) run
+    // only from the person's own view, every step answered by them over the CLI's prompt channel, or at once where the
+    // CLI's table says it only narrows: ceremony-core and vault-flows-core hold that no agent or harness reaches one.
+    const PERSON = ["ceremony.ts", "vault-flows.ts", "agent-access.ts"].map((f) => join("core", f))
     for (const file of files(src)) {
       const text = readFileSync(file, "utf8")
-      if (!file.endsWith(PERSON)) expect(`${file}: ${CHANGE.test(text)}`).toBe(`${file}: false`)
+      if (!PERSON.some((p) => file.endsWith(p))) expect(`${file}: ${CHANGE.test(text)}`).toBe(`${file}: false`)
       if (!file.endsWith(join("setup", "key-add.ts"))) expect(`${file}: ${KEY_WRITE.test(text)}`).toBe(`${file}: false`)
     }
   })

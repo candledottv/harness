@@ -83,7 +83,10 @@ test("the agent's words never become a control, even when they name one", () => 
 
 test("amber means look at this, and appears only where that's what it says", () => {
   const LOOK: Record<string, string> = {
-    "move-form.ts": "a move that can't go, the rail's note, a problem in the form, a new address, a security key waited on, the CLI's warning, a move left pending or cancelled",
+    "move-form.ts": "a move that can't go, the rail's note, a problem in the form, a new address",
+    "ceremony-run.ts": "a security key waited on, the CLI's warning, a step that may show a secret, a run left pending or cancelled",
+    "vault-flow.ts": "a vault step that may show a secret, and a problem in its fields",
+    "agent-access.ts": "a key with no cap, one stopped or rotating, and a change that isn't here or ended cancelled",
     "panes/card.tsx": "a waiting card's edge and expiry, a near limit, an unanswered card",
     "status-bar.tsx": "the cards-waiting count, the debug switch",
     "panes/token.tsx": "a flag, a check that didn't load, a stale read, a trending list that didn't load",
@@ -102,7 +105,7 @@ test("amber means look at this, and appears only where that's what it says", () 
     "panes/every-wallet.tsx": "a name that breaks the Candle Harness's rules, taken by address only",
     "panes/approvals.tsx": "a wallet being turned on, and a key Candle doesn't cap, where only the Candle Harness's limits hold",
     "panes/triggers.tsx": "keep-awake that failed to start",
-    "panes/wallet-home.ts": "a key with no cap, a vault with one way in or no verified backup, a vault or wallets read that failed",
+    "panes/wallet-home.ts": "a key with no cap, what the vault needs next (a second way in, a backup, a backup older than its last change), a vault or wallets read that failed",
     "triggers-view.ts": "a trigger whose firings wait for you, one held, a card nobody pressed, and remove's question",
     "build-view.ts": "a paper test that isn't connected, and an alert the bot raises about itself",
     "bots-view.ts": "a bot paused or held, a slippage bound looser than its route's, what can't run live, the armed trailing level, and flatten's and remove's question",

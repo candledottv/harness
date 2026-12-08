@@ -31,7 +31,12 @@ export interface ChannelRun {
 }
 
 export interface CeremonyPlan {
-  rail: RailId
+  /** What it is: a Move form rail, a vault flow, or a change to an agent's key. */
+  kind: "move" | "vault" | "key"
+  /** Its id in its own closed table (RAILS, VAULT_FLOWS, KEY_CHANGES): the journal's word for it. */
+  id: string
+  /** Its name in words, for how it ended. */
+  label: string
   /** The words after `candle`, as checked and shown. */
   words: string[]
   /** What runs: the words, and the configured RPC's marker where the command takes one. */
@@ -41,7 +46,19 @@ export interface CeremonyPlan {
   fundsOut: boolean
   /** The outcome words for exit 3, where the row has its own. */
   exit3?: string
+  /** What a stop leaves undone, in words: "Nothing was sent." unless it says otherwise. */
+  nothing?: string
+  /** It may show a secret (the recovery phrase, a new passphrase): every step it relays is marked sensitive. */
+  sensitive?: true
+  /**
+   * Its stdout carries a new key: held here, never relayed, handed to `keep` once it ends, then dropped. The CLI's
+   * stderr and every prompt still go to the view. `keep` answers what became of it, in words.
+   */
+  keep?: (stdout: string, exitCode: number | null) => Promise<string | undefined>
 }
+
+/** The journal's tag for a plan: `rail` for a move, `flow` for a vault flow, `change` for a key. */
+export const planTag = (plan: Pick<CeremonyPlan, "kind" | "id">): Record<string, string> => (plan.kind === "move" ? { rail: plan.id } : plan.kind === "vault" ? { flow: plan.id } : { change: plan.id })
 
 /** How long the CLI has to say hello before it's taken as one without the channel. */
 export const HELLO_MS = 15_000
@@ -122,6 +139,10 @@ interface Running {
   endCode?: number
   ownerGone: boolean
   buffer: Buffer
+  /** A `keep` plan's stdout, in the core alone until it ends. */
+  held: string[]
+  /** What `keep` said became of it. */
+  kept?: string
   helloTimer?: ReturnType<typeof setTimeout>
   finished: Promise<CeremonyOutcome>
 }
@@ -192,18 +213,18 @@ export function railWords(
 }
 
 /** What came of a ceremony, in words, from how it ended. */
-export function outcomeOf(r: Pick<Running, "hello" | "broken" | "noChannel" | "endCode" | "cancelled" | "plan">, exit: number | null): CeremonyOutcome {
+export function outcomeOf(r: Pick<Running, "hello" | "broken" | "noChannel" | "endCode" | "cancelled" | "plan" | "kept">, exit: number | null): CeremonyOutcome {
   const line = lineOf(r.plan.words)
   if (r.noChannel !== undefined || !r.hello) return { kind: "no-channel", exitCode: exit, words: updateTheCli(r.noChannel, line), line }
   const code = r.endCode ?? exit
   if (r.broken !== undefined) {
     return { kind: "broken", exitCode: code, words: `The CLI's prompt channel broke protocol (${r.broken}), so nothing more was asked.${r.plan.fundsOut ? " Check the wallet before sending again." : ""}` }
   }
-  if (code === 0) return { kind: "finished", exitCode: 0, words: `Done: ${RAILS[r.plan.rail].label.toLowerCase()} finished.` }
+  if (code === 0) return { kind: "finished", exitCode: 0, words: `Done: ${r.plan.label.toLowerCase()} finished.${r.kept ? ` ${r.kept}` : ""}` }
   if (code === 3) return { kind: "pending", exitCode: 3, words: r.plan.exit3 ?? "Sent, not final yet (exit 3): it may still land. Check the signature before sending again." }
   if (r.cancelled || code === CANCELLED_EXIT) {
-    const what = r.plan.rail === "vault-demote" ? " Nothing was sent; the wallet may already be stopped." : " Nothing was sent."
-    return { kind: "cancelled", exitCode: code, words: `${r.cancelled ? "Cancelled." : "Not confirmed."}${what}` }
+    const what = r.plan.id === "vault-demote" ? "Nothing was sent; the wallet may already be stopped." : (r.plan.nothing ?? "Nothing was sent.")
+    return { kind: "cancelled", exitCode: code, words: `${r.cancelled ? "Cancelled." : "Not confirmed."} ${what}` }
   }
   return {
     kind: "didnt_finish",
@@ -238,11 +259,11 @@ export class CeremonyRelay {
   }
 
   start(owner: string, plan: CeremonyPlan): string {
-    if (this.runningFor(owner)) throw refused("CEREMONY_RUNNING", "A move is already running in this window: finish or cancel it first. Nothing was run.")
+    if (this.runningFor(owner)) throw refused("CEREMONY_RUNNING", "The CLI is already asking you something in this window: finish or cancel it first. Nothing was run.")
     const id = randomBytes(9).toString("base64url")
     const run = this.deps.open(plan)
     let settle!: (o: CeremonyOutcome) => void
-    const r: Running = { id, owner, plan, run, hello: false, next: 1, cancelled: false, ownerGone: false, buffer: Buffer.alloc(0), finished: new Promise((resolve) => (settle = resolve)) }
+    const r: Running = { id, owner, plan, run, hello: false, next: 1, cancelled: false, ownerGone: false, buffer: Buffer.alloc(0), held: [], finished: new Promise((resolve) => (settle = resolve)) }
     this.running.set(id, r)
     r.helloTimer = setTimeout(() => {
       if (r.hello) return
@@ -259,8 +280,13 @@ export class CeremonyRelay {
     void Promise.all([run.exited.catch(() => null), closed]).then(async ([exit]) => {
       clearTimeout(r.helloTimer)
       this.running.delete(id)
+      if (plan.keep) {
+        const stdout = r.held.join("")
+        r.held = []
+        r.kept = await plan.keep(stdout, r.endCode ?? exit).catch(() => undefined)
+      }
       const outcome = outcomeOf(r, exit)
-      await this.deps.journal({ type: "ceremony.ended", ceremonyId: id, rail: plan.rail, outcome: outcome.kind, exitCode: outcome.exitCode }).catch(() => {})
+      await this.deps.journal({ type: "ceremony.ended", ceremonyId: id, ...planTag(plan), outcome: outcome.kind, exitCode: outcome.exitCode }).catch(() => {})
       this.send(r, { ceremonyId: id, type: "ended", outcome })
       this.deps.ended?.(plan, outcome)
       settle(outcome)
@@ -319,7 +345,9 @@ export class CeremonyRelay {
           else r.waiting = { id: step.id, kind: step.kind }
         }
         r.next++
-        this.send(r, { ceremonyId: r.id, type: "step", step })
+        // A new key's stdout stays here: the view never sees its text.
+        if (r.plan.keep && step.kind === "show" && step.stream === "stdout") r.held.push(step.text)
+        else this.send(r, { ceremonyId: r.id, type: "step", step, ...(r.plan.sensitive ? { sensitive: true as const } : {}) })
         // A view that's gone can't answer: the prompt is cancelled, as closing the channel would.
         if (r.ownerGone && r.waiting) this.cancelWaiting(r)
         return
@@ -336,7 +364,7 @@ export class CeremonyRelay {
 
   private mine(owner: string, ceremonyId: unknown): Running {
     const r = typeof ceremonyId === "string" ? this.running.get(ceremonyId) : undefined
-    if (!r || r.owner !== owner) throw refused("NO_SUCH_CEREMONY", "No move of this window's is running by that id.")
+    if (!r || r.owner !== owner) throw refused("NO_SUCH_CEREMONY", "Nothing the CLI asks in this window runs by that id.")
     return r
   }
 
@@ -348,7 +376,7 @@ export class CeremonyRelay {
     const { id, kind } = r.waiting
     r.waiting = undefined
     r.run.socket.write(`${JSON.stringify({ v: 1, type: "answer", id, text })}\n`)
-    await this.deps.journal({ type: "ceremony.answered", ceremonyId: r.id, step: id, kind }).catch(() => {})
+    await this.deps.journal({ type: "ceremony.answered", ceremonyId: r.id, ...planTag(r.plan), step: id, kind }).catch(() => {})
   }
 
   private cancelWaiting(r: Running): void {

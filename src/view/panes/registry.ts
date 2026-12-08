@@ -209,7 +209,8 @@ export interface PaneLinesInput {
   market?: "spot" | "perps"
   /** The Wallet tab: the list's highlighted row (an address, or the vault's), and whether the picked wallet shows its deposit. */
   walletPick?: string
-  walletDeposit?: boolean
+  /** The Deposit screen is open, since this time. */
+  walletDeposit?: number
 }
 
 export interface PaneLines {
@@ -351,7 +352,7 @@ function body(id: Exclude<PaneId, "agent">, p: PaneLinesInput): PaneLines {
     case "wallet-home":
       return { title: walletHomeTitle(whole.walletHome), lines: walletHomeLines(whole.walletHome, { width, now, ...(p.walletPick !== undefined ? { pick: p.walletPick } : {}) }) }
     case "wallet-detail":
-      return { title: walletDetailTitle(whole.walletHome, p.walletPick, p.walletDeposit === true, width), lines: walletDetailLines(whole.walletHome, { width, now, ...(p.walletPick !== undefined ? { pick: p.walletPick } : {}), deposit: p.walletDeposit === true }) }
+      return { title: walletDetailTitle(whole.walletHome, p.walletPick, p.walletDeposit !== undefined, width), lines: walletDetailLines(whole.walletHome, { width, now, ...(p.walletPick !== undefined ? { pick: p.walletPick } : {}), ...(p.walletDeposit !== undefined ? { depositSince: p.walletDeposit } : {}) }) }
     // The Build tab's side column: the bots folder, and the dry test running.
     case "build-folder":
       return { title: `${perps ? "Hyperliquid · " : ""}${folderTitle(p.buildFolder)}`, lines: folderLines({ folder: p.buildFolder, topic: whole.bots, daemons: p.daemons ?? [], width, now }) }

@@ -1,5 +1,6 @@
 // Wallet homes for frame and pane checks, as the core's `wallet.home` answers them: a fresh account's, and one with
-// an agent wallet, a vault and its keys. Every address here is made up.
+// an agent wallet, a vault and its keys; and the account's keys as `wallet.keys` answers them. Every address here is made up.
+import type { AgentAccess } from "../src/shared/agent-access"
 import { AGENT_WALLETS_GROUP, CANDLE_SIGNS, CAPPED_KEYS, EMBEDDED_WALLET_GROUP, type HomeWallet, ONLY_YOU_SIGN, receiveFor, type VaultState, vaultGroupLabel, type WalletHome } from "../src/shared/wallet-home"
 import { CLOCK, EMBEDDED, TEE } from "./frame-scenes"
 
@@ -75,4 +76,56 @@ export const fullHome = (o: { balances?: boolean; vault?: VaultState } = {}): Wa
   },
   total: { usd: 1963.55 + (o.balances ? 600 : 0), partial: false, vault: o.balances === true },
   agentsCanSpend: { kind: "no-cap", agents: ["swing"] },
+})
+
+/** Every key on the account: momentum's, held here and kept to scout-1; swing's, with no cap from Candle; a laptop key the Candle Harness doesn't hold, stopped. */
+export const accessScene = (SCOUT = { address: TEE, name: "scout-1", chain: "solana" }): AgentAccess => ({
+  readAt: CLOCK,
+  keys: [
+    {
+      prefix: "Momentum",
+      label: "momentum",
+      agent: "momentum",
+      level: "Write",
+      caps: [
+        { by: "Candle", usd: 300, usedUsd: 40, window: "week", resetsAt: CLOCK + 3 * 86_400_000 },
+        { by: "Harness", usd: 50, usedUsd: 12, window: "day", resetsAt: CLOCK + 3_600_000 },
+      ],
+      wallets: { scope: "selected", embedded: "allowed", selected: [SCOUT], bound: [SCOUT] },
+      state: "active",
+      stateWords: "active",
+      changes: {
+        stop: { way: "at-once" },
+        rotate: { way: "steps" },
+        revoke: { way: "at-once" },
+        cap: { way: "steps" },
+        level: { way: "at-once" },
+        embedded: { way: "at-once" },
+        wallets: { way: "at-once" },
+        scope: { way: "not-here", why: "Widening a key to every wallet is yours in Candle's agent console." },
+        "approve-signer": { way: "steps" },
+      },
+    },
+    {
+      prefix: "Swingkey",
+      label: "swing",
+      agent: "swing",
+      level: "Write",
+      caps: [],
+      wallets: { scope: "all", embedded: "allowed", selected: null, bound: [] },
+      state: "active",
+      stateWords: "active",
+      changes: { stop: { way: "at-once" }, rotate: { way: "steps" }, revoke: { way: "at-once" }, cap: { way: "steps" }, level: { way: "at-once" }, embedded: { way: "at-once" }, scope: { way: "at-once" } },
+    },
+    {
+      prefix: "Laptop01",
+      label: "laptop",
+      level: "Read",
+      caps: [],
+      wallets: { scope: "all", embedded: "denied", selected: null, bound: [] },
+      state: "stopped",
+      stateWords: "stopped",
+      changes: { resume: { way: "steps" }, rotate: { way: "not-here", why: "The Candle Harness keeps only its own agents' keys: rotate it in your terminal with candle keys rotate Laptop01." }, revoke: { way: "at-once" } },
+    },
+  ],
 })
