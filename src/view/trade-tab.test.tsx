@@ -419,7 +419,8 @@ test("the wallets pane: one line a wallet, with its agents, balance and a ⧉ ch
   expect(frame()).toContain("  0.5 SOL ≈$75.00 · 0 tokens")
   const at = find("tee-one · TEE · momentum  ⧉")
   await input(() => setup!.mockMouse.click(at.x + "tee-one · TEE · momentum  ".length + 1, at.y))
-  expect(session.requests).toEqual([])
+  // The copy sends nothing: the only asks are the wallet home's, read again on each portfolio read.
+  expect(session.requests.filter((r) => r.method !== "wallet.home")).toEqual([])
   // In full under its own line, which stays where it was, balance and all.
   const lines = frame().split("\n")
   const row = lines.findIndex((l) => l.includes("tee-one · TEE · momentum  ⧉"))

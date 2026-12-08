@@ -1,5 +1,5 @@
- [SOL]|HL  agent-a ▾  today $12.00 / $100.00              key ▾  ctrl-x ×2 kill 
- 1 Research  2 Build  3 Live  4 Cockpit   settings ▾  6 new tabs a…  show them  
+ [SOL]|HL  agent-a ▾  today $12.00 / $100.00      $1,964  key ▾  ctrl-x ×2 kill 
+ 1 Research  2 Build  3 Live  4 Cockpit  5 Wallet   settings ▾  6 …  show them  
 ╭─ agent-a ─────────── Claude Code · sonnet ▾ ─╮╭─ Token ──────────────────────╮
 │you › what's trending?                        ││ ◂  token  ▸   3/5 · ←/→      │
 │                                              ││Pick a row in a list here to  │
@@ -24,8 +24,8 @@
 › type a command …   ctrl-k palette    ? help   ╰─ ⇱ ──────────────────────────╯
 
 --- colours ---
-0: 6cb6ff/16263a×21 ffffff/0e0e10×1 959dab/0e0e10×6 f6f8fb/0e0e10×6 959dab/0e0e10×10 ffffff/0e0e10×13 6cb6ff/16263a×7 f2536d/3a1619×16
-1: ffffff/0a0a0a×1 6cb6ff/0a0a0a×10 ffffff/0a0a0a×2 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 6cb6ff/0a0a0a×6 ffffff/0a0a0a×2 f6f8fb/0a0a0a+9×9 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×1 f5a524/0a0a0a×14 6cb6ff/16263a×11 ffffff/0a0a0a×1
+0: 6cb6ff/16263a×21 ffffff/0e0e10×1 959dab/0e0e10×6 f6f8fb/0e0e10×6 959dab/0e0e10×10 ffffff/0e0e10×5 6cb6ff/16263a×15 f2536d/3a1619×16
+1: ffffff/0a0a0a×1 6cb6ff/0a0a0a×10 ffffff/0a0a0a×2 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 6cb6ff/0a0a0a×6 ffffff/0a0a0a×2 f6f8fb/0a0a0a+9×9 ffffff/0a0a0a×2 6cb6ff/0a0a0a×8 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×1 f5a524/0a0a0a×4 6cb6ff/16263a×11 ffffff/0a0a0a×1
 2: 32fe9f/111113×2 f6f8fb/111113×9 32fe9f/111113×11 6cb6ff/16263a×24 32fe9f/111113×2 252a33/111113×2 f6f8fb/111113×7 252a33/111113×23
 3: 32fe9f/111113×1 959dab/111113×6 f6f8fb/111113×16 ffffff/111113×24 32fe9f/111113×1 252a33/111113×1 6cb6ff/16263a×3 dde2ea/111113×7 6cb6ff/16263a×3 959dab/111113×11 ffffff/111113×6 252a33/111113×1
 4: 32fe9f/111113×1 ffffff/111113×46 32fe9f/111113×1 252a33/111113×1 dde2ea/111113×28 ffffff/111113×2 252a33/111113×1

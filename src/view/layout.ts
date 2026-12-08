@@ -323,6 +323,16 @@ export const BUILD: Layout = {
   collapse: { below: 100, keep: "build", weights: [70, 30], fold: true },
 }
 
+/**
+ * The Wallet tab's, the Candle Harness's own: every wallet by who signs for it, beside the picked one in full. No
+ * agent pane, and it never collapses: the list and the wallet share the width at any size.
+ */
+export const WALLET: Layout = {
+  name: "Wallet",
+  root: { dir: "row", weight: 1, children: [{ pane: "wallet-home", weight: 52 }, { pane: "wallet-detail", weight: 48 }] },
+  collapse: { below: 0, keep: "wallet-home", weights: [52, 48] },
+}
+
 /** The Build pane alone, across the tab: its first open, before the side column has anything to show. */
 export const BUILD_ALONE: Layout = { name: "Build", root: { pane: "build", weight: 1 }, collapse: { below: 0, keep: "build", weights: [100, 0] } }
 

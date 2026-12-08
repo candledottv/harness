@@ -64,7 +64,7 @@ root = ["row", ["column", 50, "feed", "signals"], "token 50"]
 test("the tabs come from layouts.toml, and a layout of yours shows on its tab", async () => {
   const store = memoryStore(WATCH)
   drawn = await drawScene("trending", 140, 40, "trade", store)
-  expect(frame()).toContain("1 Trade  2 Watch   settings ▾")
+  expect(frame()).toContain("1 Trade  2 Watch  3 Wallet   settings ▾")
   // The default tabs it doesn't name are there unticked, offered on the tab bar until settings ▾ is opened
   // (a 6 s message went by unseen, and counted as told).
   expect(frame()).toContain("9 new tabs are ticked off")
@@ -282,7 +282,7 @@ test("tabs are a setting: settings ▾ ticks each off and on, written to layouts
   expect(frame()).toContain("tabs: tick the ones to show")
   await click("[x] Research")
   expect(frame()).toContain("Research is ticked off the tab bar; its layout is kept.")
-  expect(frame()).toContain("1 Build  2 Live   settings ▾")
+  expect(frame()).toContain("1 Build  2 Live  3 Wallet   settings ▾")
   expect(store.written.at(-1)).toContain(`{ name = "Research", layout = "Research", shown = false },`)
   // The menu stays open for another tick; ticked back on, it's in its place again.
   await click("[ ] Research")
@@ -369,7 +369,8 @@ test("a preset's new pane is offered to a layout of yours saved from it: add put
   drawn = await drawScene("followed", 160, 45, "research", store)
   expect(frame()).toContain("Research has a new pane: lists")
   await click("add")
-  expect(frame()).toContain("unsaved changes")
+  // Eleven tabs and the Wallet tab: the offer keeps its chips, its words cut to the room left.
+  expect(frame()).toMatch(/unsaved chang.*save as….*reset/)
   expect(store.written).toEqual([])
   const a = kept(store, "Research")
   expect(a.base).toBe("My Research")
@@ -418,7 +419,7 @@ ${OLD_RESEARCH.slice(OLD_RESEARCH.indexOf("[layouts."))}`
 test("upgraded with tabs on layouts chosen in state: Research is offered its list pane, and a copy with the agent taken out isn't offered it back", async () => {
   const store = memoryStore(UPGRADED, { Cockpit: "My Cockpit", watch: "My Cockpit 2", Research: "My Research" })
   drawn = await drawScene("followed", 160, 40, "research", store)
-  expect(frame().split("\n")[1]).toContain("Research has a new pane: lists")
+  expect(frame().split("\n")[1]).toMatch(/Research has a new pan.* add /)
   drawn.setup.renderer.destroy()
   // The third tab, watch, on the Cockpit's copy with the agent taken out.
   drawn = await drawScene("followed", 160, 40, "trade", store)

@@ -139,6 +139,7 @@ export const ROW_KINDS: Readonly<Record<string, JournalKind | "life" | "turn" | 
   "view.set": "view",
   "view.picked": "view",
   "wallets.shown": "view",
+  "vault.balances": "view",
   "wallets.named": "agents",
   "wallets.name.refused": "agents",
   "wallets.grouped": "agents",
@@ -672,6 +673,8 @@ function ownWords(row: JournalRow): string {
       return `${str(row.agent) ? `${agent}'s change` : "a change"} to ${str(row.group) ?? "a group"} was refused: ${clip(String(row.message ?? ""), 160)}`
     case "wallets.name.refused":
       return `${str(row.agent) ? `${agent}'s naming` : "a naming"} was refused: ${clip(String(row.message ?? ""), 160)}`
+    case "vault.balances":
+      return row.on === true ? "the vault keys' balances are read over your RPC, and counted in the total" : "the vault keys' balances are off"
     case "wallets.shown":
       return row.show === "all" ? "the panes show every wallet" : typeof row.show === "string" && row.show.startsWith("group:") ? `the panes show the group ${row.show.slice(6)}` : Array.isArray(row.show) ? "the panes show the wallets named" : "the panes show the wallets an agent can pay from"
     case "autonomy.set": {

@@ -1,5 +1,5 @@
- [SOL]|HL  agent-a ▾  today $12.00 / $100.00  exposure $412.50  P&L 24h +$3.40  ● 1 card waiting  key ▾  ctrl-x ×2 kill 
- 1 Research  2 Build  3 Live   settings ▾                                                                               
+ [SOL]|HL  agent-a ▾  today $12.00 / $100.00  P&L 24h +$3.40  ● 1 card waiting            $1,964  key ▾  ctrl-x ×2 kill 
+ 1 Research  2 Build  3 Live  4 Wallet   settings ▾                                                                     
                                                                                                                         
 ╭─ agent-a ────────────────────────────────── Claude Code · sonnet ▾ ─╮ ╭─ Token · JUPF · follows the agent ──── pin ──╮
 │ you › how's JUPF looking?                                           │ │ JUPF  Jupiter Fake                           │
@@ -30,8 +30,8 @@
 › type a command …  ⏎ approve  tab market   ctrl-k palette    ? help    ╰─ ⇱ ──────────────────────────────────────────╯
 
 --- colours ---
-0: 6cb6ff/16263a×21 ffffff/0e0e10×1 959dab/0e0e10×6 f6f8fb/0e0e10×6 959dab/0e0e10×10 ffffff/0e0e10×2 959dab/0e0e10×9 f6f8fb/0e0e10×7 ffffff/0e0e10×2 959dab/0e0e10×8 32d583/0e0e10×6 ffffff/0e0e10×2 f5a524/0e0e10×16 ffffff/0e0e10×1 6cb6ff/16263a×7 f2536d/3a1619×16
-1: ffffff/0a0a0a×1 6cb6ff/0a0a0a×10 ffffff/0a0a0a×2 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 f6f8fb/0a0a0a+9×6 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×78
+0: 6cb6ff/16263a×21 ffffff/0e0e10×1 959dab/0e0e10×6 f6f8fb/0e0e10×6 959dab/0e0e10×10 ffffff/0e0e10×2 959dab/0e0e10×8 32d583/0e0e10×6 ffffff/0e0e10×2 f5a524/0e0e10×16 ffffff/0e0e10×11 6cb6ff/16263a×15 f2536d/3a1619×16
+1: ffffff/0a0a0a×1 6cb6ff/0a0a0a×10 ffffff/0a0a0a×2 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 f6f8fb/0a0a0a+9×6 ffffff/0a0a0a×2 6cb6ff/0a0a0a×8 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×68
 2: ffffff/0a0a0a×120
 3: 252a33/111113×2 f6f8fb/111113×9 252a33/111113×34 6cb6ff/16263a×24 252a33/111113×2 ffffff/0a0a0a×1 252a33/111113×2 f6f8fb/111113×34 252a33/111113×4 6cb6ff/16263a×5 252a33/111113×3
 4: 252a33/111113×1 ffffff/111113×1 959dab/111113×6 f6f8fb/111113×19 ffffff/111113×43 252a33/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 f6f8fb/111113+1×4 959dab/111113×14 ffffff/111113×27 252a33/111113×1

@@ -1,5 +1,5 @@
- [SOL]|HL  agent-a ▾  today $12.00 / $100.00              key ▾  ctrl-x ×2 kill 
- 1 Research  2 Build  3 Live  4 Perps   settings ▾  6 new tabs are…  show them  
+ [SOL]|HL  agent-a ▾  today $12.00 / $100.00      $1,964  key ▾  ctrl-x ×2 kill 
+ 1 Research  2 Build  3 Live  4 Perps  5 Wallet   settings ▾  6 ne…  show them  
 ╭─ Perps · Hyperliquid ────────────────────────────────────────────────────────╮
 │Perps on Hyperliquid come to the Candle Harness in a later update.            │
 │Until then the agent reads them for you: markets, your positions and your     │
@@ -24,8 +24,8 @@
 › type a command or ask …  esc stop agent-a's turn   ctrl-k palette    ? help   
 
 --- colours ---
-0: 6cb6ff/16263a×21 ffffff/0e0e10×1 959dab/0e0e10×6 f6f8fb/0e0e10×6 959dab/0e0e10×10 ffffff/0e0e10×13 6cb6ff/16263a×7 f2536d/3a1619×16
-1: ffffff/0a0a0a×1 6cb6ff/0a0a0a×10 ffffff/0a0a0a×2 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 6cb6ff/0a0a0a×6 ffffff/0a0a0a×2 f6f8fb/0a0a0a+9×7 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×1 f5a524/0a0a0a×16 6cb6ff/16263a×11 ffffff/0a0a0a×1
+0: 6cb6ff/16263a×21 ffffff/0e0e10×1 959dab/0e0e10×6 f6f8fb/0e0e10×6 959dab/0e0e10×10 ffffff/0e0e10×5 6cb6ff/16263a×15 f2536d/3a1619×16
+1: ffffff/0a0a0a×1 6cb6ff/0a0a0a×10 ffffff/0a0a0a×2 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 6cb6ff/0a0a0a×6 ffffff/0a0a0a×2 f6f8fb/0a0a0a+9×7 ffffff/0a0a0a×2 6cb6ff/0a0a0a×8 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×1 f5a524/0a0a0a×6 6cb6ff/16263a×11 ffffff/0a0a0a×1
 2: 252a33/111113×2 f6f8fb/111113×21 252a33/111113×57
 3: 252a33/111113×1 dde2ea/111113×66 ffffff/111113×12 252a33/111113×1
 4: 252a33/111113×1 959dab/111113×73 ffffff/111113×5 252a33/111113×1

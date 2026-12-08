@@ -7,7 +7,7 @@ import { C } from "../theme"
 import type { ChainSlug } from "../../shared/chains"
 
 /** What a click on a segment does, for the card it's on. */
-export type Act = "focus" | "approve" | "reject" | "details" | "requote" | "resend" | "abandon" | "stopHelp" | "copyReply" | "copy" | "walletsAll" | "walletsActive" | "fill" | "undo" | "tab" | "offer" | "ask" | "signals" | "pnlSpan" | "journalSearch" | "journalKind" | "journalOlder" | "approvals" | "away" | "walletsFind" | "closeEmpty" | "openToken" | "runNow" | "triggers" | "bot" | "build"
+export type Act = "focus" | "approve" | "reject" | "details" | "requote" | "resend" | "abandon" | "stopHelp" | "copyReply" | "copy" | "walletsAll" | "walletsActive" | "fill" | "undo" | "tab" | "offer" | "ask" | "signals" | "pnlSpan" | "journalSearch" | "journalKind" | "journalOlder" | "approvals" | "away" | "walletsFind" | "closeEmpty" | "openToken" | "runNow" | "triggers" | "bot" | "build" | "wallet"
 
 export interface Seg {
   text: string
@@ -18,6 +18,8 @@ export interface Seg {
   /** What this chip acts on, where a line holds several (the ⧉ of each address under a reply); else the line's `ref`. */
   ref?: string
   bold?: boolean
+  /** Its own ground, where it must be seen whatever the theme (the deposit QR's light ground). */
+  bg?: string
 }
 
 /** A clickable segment: the only way to make one. Its text includes the chip's padding, so widths add up. */
@@ -96,7 +98,7 @@ export function Lines(props: { lines: readonly Line[]; width: number; onAct?: (c
                 // selection colour for every run, so dim text doesn't highlight darker.
                 <text key={j} selectionBg={C.sel} selectionFg={C.hi} {...(j === all.length - 1 ? { flexGrow: 1 } : {})}>
                   {run.texts.map((s, k) => (
-                    <span key={k} fg={s.fg} {...(s.bold ? { attributes: TextAttributes.BOLD } : {})}>
+                    <span key={k} fg={s.fg} {...(s.bg ? { bg: s.bg } : {})} {...(s.bold ? { attributes: TextAttributes.BOLD } : {})}>
                       {s.text}
                     </span>
                   ))}

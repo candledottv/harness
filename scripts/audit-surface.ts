@@ -29,6 +29,8 @@ export const METHODS: Record<string, string> = {
   "wallets.undo": "undoes a rename or a grouping",
   "wallets.group": "wallet groups in wallets.toml",
   "vault.forget": "forgets that this machine had a vault, so owner steps run without the factor",
+  "wallet.home": "every wallet by who signs, the total and the agents' worst case: the portfolio read, each key's caps, the vault keys last listed, and candle vault status --json with no unlock",
+  "wallet.vaultBalances": "the person's switch to read the vault keys' balances over their RPC and count them in the total",
   "auth.startOAuth": "starts Candle's Track 1 single-consent OAuth device flow (POST /api/v1/agent/device/code) and opens the browser",
   "auth.pollOAuth": "polls Track 1 POST /api/v1/agent/device/token once and stores any minted live key at 0600 with no default cap",
   "keys.paste": "validates and stores a pasted live agent key (cndl_live_…) at 0600 with no default cap, refusing cndl_test_",

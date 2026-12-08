@@ -46,6 +46,9 @@ export interface StatusBarProps {
   /** Split Candle Key / Safety top-bar control, separate from visual settings ▾. */
   safetyChip?: string
   onSafety?: () => void
+  /** The wallet home's total, signed in: a chip to the Wallet tab. */
+  balance?: string
+  onBalance?: () => void
 }
 
 interface SegmentSpec {
@@ -258,6 +261,7 @@ export function StatusBar(props: StatusBarProps) {
     ...(props.staleCore && props.onRestartCore ? [{ key: "restart", text: "restart it", fg: C.ctl, onClick: props.onRestartCore, priority: 0 }] : []),
     ...(status.debugLoseNextReply ? [{ key: "debug", text: "DEBUG · next answer dropped", fg: C.page, bg: C.look, priority: 0 }] : []),
     { key: "spacer", text: "", fg: C.bar, priority: 0, spacer: true },
+    ...(props.balance && props.onBalance ? [{ key: "balance", text: props.balance, fg: C.ctl, onClick: props.onBalance, priority: 2 }] : []),
     ...(safetyText && props.onSafety
       ? [{ key: "safety", text: safetyText, fg: props.safetyChip === "Connect Candle" ? C.focus : C.ctl, onClick: props.onSafety, priority: props.safetyChip === "Connect Candle" ? 1 : 2 }]
       : []),

@@ -94,6 +94,8 @@ import { LatestPrices, PRICE_REFRESH_MS, PriceBook } from "./prices"
 import { Pricing } from "./pricing"
 import { readTrade } from "./reconcile"
 import { VAULT_GONE, VaultMark } from "./vault-mark"
+import { VaultBalances, VaultBalancesChoice, VaultStatusReader, walletHome } from "./wallet-home"
+import { machineOf, type Machine, VAULT_BALANCES_METHOD, WALLET_HOME_METHOD } from "../shared/wallet-home"
 import { applyChange, changeFrom, freeAgentName, freshState, keyFrom, OnboardingStore, onboardingProgress, signInFrom, stepBack, testedOn, withFinished, withTested, type OnboardingFacts, type OnboardingState, type OnboardingView } from "../setup/onboarding"
 import { recordAgentLimits, recordAgentRun, storeNewAgentKey, validateKeyPaste } from "../setup/key-add"
 import { openBrowserUrl, pollOAuthDeviceToken, startOAuthDeviceFlow } from "./oauth"
@@ -152,7 +154,7 @@ import { readWorkspaceSnapshot, saveWorkspace } from "./workspace-store"
 import type { WorkspaceSaveParams } from "../shared/workspace"
 import { ViewAsks } from "./view-asks"
 import { clockNote, sessionNote, TradeLog } from "./trade-log"
-import { addressKey, type ChainSlug, chainName, defaultEvmChain, enabledChains, EVM_ADDRESS_SOURCE, familyOfAddress, isAddressOn, isEvmAddress, LOOSE_SOLANA_ADDRESS_SOURCE, maybeChain, requestChain, sameAddress, storedChain } from "../shared/chains"
+import { addressKey, chainOf, type ChainSlug, chainName, defaultEvmChain, enabledChains, EVM_ADDRESS_SOURCE, familyOfAddress, isAddressOn, isEvmAddress, LOOSE_SOLANA_ADDRESS_SOURCE, maybeChain, requestChain, sameAddress, storedChain } from "../shared/chains"
 
 export const IDLE_EXIT_MS = 60_000
 /**
@@ -227,8 +229,10 @@ export interface CoreOptions {
    * desktop), never under `bun test`, so a contributor's test run on a Mac doesn't put the test cores' notices on screen.
    */
   notify?: { native?: boolean; spawn?: (argv: string[]) => Promise<{ exitCode: number; stderr: string }>; quietMs?: number }
-  /** Tests only: a stopped wallet's balance in place of the chain's (chain-balance.ts). */
+  /** Tests only: a wallet's balance in place of the chain's (chain-balance.ts): a stopped TEE wallet's, or a vault key's. */
   chainBalance?: (address: string, chain: ChainSlug) => Promise<ChainBalance>
+  /** Tests only: the machine the wallet home is on, in place of this one's (its vault group's words, and Windows' missing vault). */
+  machine?: Machine
   /**
    * The code bots' supervisor (supervisor.ts). Unset, it runs each approved code bot's command; `false` leaves it off,
    * for tests that connect a bot themselves; figures given replace its own, for tests.
@@ -736,6 +740,18 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
     let balancesFor = ""
     let listedReadAt: number | undefined
     const rpcForReads = () => config.candle.rpcUrl ?? actingProfile(opts.env, candleProfile).rpcUrl ?? PUBLIC_SOLANA_RPC
+    // A wallet's balance on its own chain's RPC: a Hood wallet is never sent to the Solana RPC.
+    const balanceOn = (address: string, slug: ChainSlug): Promise<ChainBalance> => {
+      const chain = chainOf(slug)
+      return (
+        opts.chainBalance?.(address, slug) ??
+        (chain.family === "evm"
+          ? chain.publicRpcUrl || config.candle.evmRpcUrl
+            ? readEvmBalance({ url: config.candle.evmRpcUrl ?? chain.publicRpcUrl!, address, now: now() })
+            : Promise.resolve({ error: `no RPC for ${chain.name} is set`, readAt: now() })
+          : readChainBalance({ url: rpcForReads(), address, now: now() }))
+      )
+    }
     const readStoppedBalances = async () => {
       const due = stoppedWallets.all()
       const which = due.map((w) => w.address).join(",")
@@ -747,14 +763,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       // rows carried a chain, so its address's family says which.
       for (const w of due) {
         const chain = maybeChain(storedChain(undefined, w.address))
-        const read =
-          (chain ? opts.chainBalance?.(w.address, chain.slug) : undefined) ??
-          (chain?.family === "evm"
-            ? chain.publicRpcUrl || config.candle.evmRpcUrl
-              ? readEvmBalance({ url: config.candle.evmRpcUrl ?? chain.publicRpcUrl!, address: w.address, now: now() })
-              : Promise.resolve({ error: `no RPC for ${chain.name} is set`, readAt: now() })
-            : readChainBalance({ url: rpcForReads(), address: w.address, now: now() }))
-        stoppedBalances.set(w.address, await read)
+        stoppedBalances.set(w.address, await balanceOn(w.address, chain?.slug ?? "solana"))
       }
       publishPortfolio?.()
     }
@@ -3904,6 +3913,49 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       await vaultMark.forget()
       await j.append({ type: "vault.forgotten", by: call.client.clientId })
       return { said: "Forgotten: this machine has no vault, so owner steps run without a factor, approved by you in the pane, until you make one with candle vault init." }
+    })
+    // The wallet home: every view's one read of the wallets by who signs, the total, and the most the agents could
+    // still spend today. A view's alone (METHOD_ROLES): an agent reads its own wallets and limits through its tools.
+    const machine = opts.machine ?? machineOf(process.platform)
+    const vaultStatus = new VaultStatusReader({
+      machine,
+      run: (args) => candleCli.runExact({ argv: candleCli.finalArgs({ args: [...args], json: true, withRpcUrl: false }), json: true, timeoutMs: 15_000 }),
+      now,
+      seen: () => void vaultMark.note().then((fresh) => (fresh ? j.append({ type: "vault.seen" }) : undefined)).catch(() => {}),
+    })
+    const vaultBalancesChoice = new VaultBalancesChoice({ file: paths.vaultBalances, now })
+    const vaultBalances = new VaultBalances({ balance: (address, chain) => balanceOn(address, chain), now })
+    const homeNow = async (fresh: boolean) => {
+      const vault = await vaultStatus.read(fresh)
+      const vaultKeys = vault.state === "present" ? destinations.names().vaultKeys : []
+      if (vaultBalancesChoice.on() && vaultKeys.length) await vaultBalances.refresh(vaultKeys.map((k) => k.address))
+      return walletHome({
+        now: now(),
+        machine,
+        portfolio: portfolioNow(),
+        keys: [...keys.keys()].map((agent) => {
+          const st = status.get(agent)
+          const hold = keyHolds.held(agent, now())
+          const limits = config.agents[agent]?.limits
+          return {
+            agent,
+            ...(limits ? { harness: { perDayUsd: limits.perDayUsd } } : {}),
+            spentTodayUsd: spend.spent(agent, now()),
+            candle: { read: st !== undefined && !st.limitsUnread, ...(st?.keyLimit ? { keyLimit: st.keyLimit } : {}) },
+            ...(hold ? { held: { until: hold.until, why: hold.why } } : {}),
+          }
+        }),
+        vault,
+        vaultKeys: vaultKeys.map((k) => ({ address: k.address, ...(k.label ? { label: k.label } : {}) })),
+        vaultBalances: { on: vaultBalancesChoice.on(), read: (address) => vaultBalances.get(address) },
+        priceOf: (key) => latest.usd(key),
+      })
+    }
+    s.handle(WALLET_HOME_METHOD, async (params) => homeNow(params.fresh === true))
+    s.handle(VAULT_BALANCES_METHOD, async (params, call) => {
+      if (typeof params.on !== "boolean") throw invalidParams("on: true or false.")
+      if (await vaultBalancesChoice.set(params.on)) await j.append({ type: "vault.balances", on: params.on, by: call.client.clientId })
+      return homeNow(false)
     })
     // Autonomy per wallet: the person's, from a main view only. A popped view, the doctor and the sampler are refused.
     s.events.provideSnapshot("autonomy", () => autonomyDesk.view())

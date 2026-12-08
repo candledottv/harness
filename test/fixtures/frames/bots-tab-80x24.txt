@@ -1,5 +1,5 @@
  [SOL]|HL  agent-a ▾  ● 1 card waiting  ⚡ 4 triggers  3 bots    ctrl-x ×2 kill 
- 1 Research  2 Build  3 Live  4 Bots   settings ▾  6 new tabs are …  show them  
+ 1 Research  2 Build  3 Live  4 Bots  5 Wallet   settings ▾  6 new…  show them  
 ╭─ Bots · 2 on ────────────────────────────────────────────────────────────────╮
 │ ◂  bots  ▸   1/2 · ←/→                                                       │
 │● conf     +$3.86  2 open                                                     │
@@ -25,7 +25,7 @@
 
 --- colours ---
 0: 6cb6ff/16263a×21 ffffff/0e0e10×1 f5a524/0e0e10×16 ffffff/0e0e10×1 6cb6ff/16263a×23 ffffff/0e0e10×2 f2536d/3a1619×16
-1: ffffff/0a0a0a×1 6cb6ff/0a0a0a×10 ffffff/0a0a0a×2 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 6cb6ff/0a0a0a×6 ffffff/0a0a0a×2 f6f8fb/0a0a0a+9×6 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×1 f5a524/0a0a0a×17 6cb6ff/16263a×11 ffffff/0a0a0a×1
+1: ffffff/0a0a0a×1 6cb6ff/0a0a0a×10 ffffff/0a0a0a×2 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 6cb6ff/0a0a0a×6 ffffff/0a0a0a×2 f6f8fb/0a0a0a+9×6 ffffff/0a0a0a×2 6cb6ff/0a0a0a×8 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×1 f5a524/0a0a0a×7 6cb6ff/16263a×11 ffffff/0a0a0a×1
 2: 252a33/111113×2 f6f8fb/111113×13 252a33/111113×65
 3: 252a33/111113×1 6cb6ff/16263a×3 dde2ea/111113×6 6cb6ff/16263a×3 959dab/111113×11 ffffff/111113×55 252a33/111113×1
 4: 252a33/111113×1 32d583/111113×2 f6f8fb/111113×6 32d583/111113×9 959dab/111113×8 ffffff/111113×53 252a33/111113×1

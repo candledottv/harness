@@ -20,6 +20,8 @@ import { type PnlVariant, pnlScene, pnlSeriesScene } from "./pnl-scene"
 import { type ResearchVariant, researchScene, YOUNG_MINT, YOUNG_SYMBOL, youngMarket } from "./research-scene"
 import { journalScenePage, journalSceneRows } from "./journal-scene"
 import { botsFolderPath, writeBotsFolder } from "../src/build/folder"
+import type { WalletHome } from "../src/shared/wallet-home"
+import { freshHome, fullHome } from "./wallet-home-scene"
 import { readBuildFolder } from "../src/core/workspace-store"
 
 export const CLOCK = 1_800_000_000_000
@@ -76,6 +78,12 @@ export class SceneSession implements Session {
       return { tokenId: n === 1 ? "tok-build" : `tok-build-${n}`, token: n === 1 ? "scene-build-token" : `scene-build-token-${n}`, socketPath: this.buildSocketPath, agent: params.agent, gate: this.buildGate } as T
     }
     // A code bot's log, as the supervisor keeps it: its own lines, its stderr, and the Candle Harness's own.
+    // The wallet home, as the core answers it; the vault balances' switch answers it again with balances on or off.
+    if (method === "wallet.home") return (this.home ?? {}) as T
+    if (method === "wallet.vaultBalances" && this.home) {
+      this.home = fullHome({ balances: params.on === true, vault: this.home.vault.vault })
+      return this.home as T
+    }
     if (method === "bots.logs") return { lines: botLogScene(CLOCK), file: `/srv/state/bots/${String(params.name)}.log` } as T
     if (method === "pnl.series") return { points: this.pnlSamples === "none" ? [] : pnlSeriesScene(CLOCK, Math.max(Number(params.from), this.pnlSamplesFrom), Number(params.points) || 120, { change: this.pnlChange }) } as T
     if (method === "workspace.get") {
@@ -109,6 +117,8 @@ export class SceneSession implements Session {
   buildGate: { words: string; fix?: string } | null = null
   /** A fresh install's journal: nothing recorded. */
   journalEmpty = false
+  /** What `wallet.home` answers: the scene's wallets. */
+  home: WalletHome | undefined = fullHome()
   /** The scene's P&L samples: a day's with a gap where the core wasn't running, or none (a fresh install). */
   pnlSamples: "gap" | "none" = "gap"
   /** Where the scene's samples start, as the core's series starts at the first sample. */
@@ -476,6 +486,7 @@ export async function drawScene(scene: SceneName, width: number, height: number,
   if (extra.buildPrefs) session.buildPrefs = extra.buildPrefs
   const fresh = scene === "fresh"
   if (extra.journal === "empty" || fresh) session.journalEmpty = true
+  if (fresh) session.home = freshHome()
   if (extra.pnl === "fresh" || fresh) session.pnlSamples = "none"
   const store = layouts ?? (KNOWN_TABS.some((k) => !k.shown && k.tab.name === TAB_NAMES[tab]) ? tabsShowing(TAB_NAMES[tab]) : undefined)
   const shownAt = parseLayouts(store?.read() ?? "", "layouts.toml").tabs.findIndex((t) => t.name === TAB_NAMES[tab] || (tab === "trade" && t.name === "Trade"))

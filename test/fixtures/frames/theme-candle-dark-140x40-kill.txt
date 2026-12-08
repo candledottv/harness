@@ -1,5 +1,5 @@
- [SOL · Hood] | HL  agent-a ▾  today $12.00 / $100.00  exposure $412.50  P&L 24h +$3.40  ● 1 card waiting    key & safety ▾  PAUSED  resume 
- 1 Research  2 Build  3 Live   settings ▾                                                                                                   
+ [SOL · Hood] | HL  agent-a ▾  today $12.00 / $100.00  P&L 24h +$3.40  ● 1 card waiting              $1,964  key & safety ▾  PAUSED  resume 
+ 1 Research  2 Build  3 Live  4 Wallet   settings ▾                                                                                         
                                                                                                                                             
 ╭─ agent-a ────────────────────────────────────────────── Claude Code · sonnet ▾ ─╮ ╭─ Token · JUPF · follows the agent ──────────── pin ──╮
 │ KILL SWITCH ON · 40s ago · buys paused, the agent's turn stopped                │ │ JUPF  Jupiter Fake                                   │
@@ -40,8 +40,8 @@
 › type a command or ask Quant   ⏎ approve  tab market   ctrl-k palette    ? help    ╰─ ⇱ ──────────────────────────────────────────────────╯
 
 --- colours ---
-0: 6cb6ff/16263a×30 ffffff/0e0e10×1 959dab/0e0e10×6 f6f8fb/0e0e10×6 959dab/0e0e10×10 ffffff/0e0e10×2 959dab/0e0e10×9 f6f8fb/0e0e10×7 ffffff/0e0e10×2 959dab/0e0e10×8 32d583/0e0e10×6 ffffff/0e0e10×2 f5a524/0e0e10×16 ffffff/0e0e10×3 6cb6ff/16263a×16 ffffff/f2536d×1 0a0a0a/f2536d×6 ffffff/f2536d×1 6cb6ff/16263a×8
-1: ffffff/0a0a0a×1 6cb6ff/0a0a0a×10 ffffff/0a0a0a×2 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 f6f8fb/0a0a0a+9×6 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×98
+0: 6cb6ff/16263a×30 ffffff/0e0e10×1 959dab/0e0e10×6 f6f8fb/0e0e10×6 959dab/0e0e10×10 ffffff/0e0e10×2 959dab/0e0e10×8 32d583/0e0e10×6 ffffff/0e0e10×2 f5a524/0e0e10×16 ffffff/0e0e10×13 6cb6ff/16263a×24 ffffff/f2536d×1 0a0a0a/f2536d×6 ffffff/f2536d×1 6cb6ff/16263a×8
+1: ffffff/0a0a0a×1 6cb6ff/0a0a0a×10 ffffff/0a0a0a×2 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 f6f8fb/0a0a0a+9×6 ffffff/0a0a0a×2 6cb6ff/0a0a0a×8 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×88
 2: ffffff/0a0a0a×140
 3: 32fe9f/111113×2 f6f8fb/111113×9 32fe9f/111113×46 6cb6ff/16263a×24 32fe9f/111113×2 ffffff/0a0a0a×1 252a33/111113×2 f6f8fb/111113×34 252a33/111113×12 6cb6ff/16263a×5 252a33/111113×3
 4: 32fe9f/111113×1 ffffff/111113×1 f2536d/111113+1×14 959dab/111113×50 ffffff/111113×16 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 f6f8fb/111113+1×4 959dab/111113×14 ffffff/111113×35 252a33/111113×1

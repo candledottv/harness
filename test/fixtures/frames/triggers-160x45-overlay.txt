@@ -1,5 +1,5 @@
- [SOL · Hood] | Hyperliquid  agent-a ▾  today $12.00 / $100.00  P&L 24h +$3.40  ● 1 card waiting  ⚡ 4 triggers                  key & safety ▾  ctrl-x ×2 kill 
- 1 Research  2 Build  3 Live   settings ▾                                                                                                                       
+ [SOL · Hood] | Hyperliquid  agent-a ▾  today $12.00 / $100.00  P&L 24h +$3.40  ● 1 card waiting  ⚡ 4 triggers          $1,964  key & safety ▾  ctrl-x ×2 kill 
+ 1 Research  2 Build  3 Live  4 Wallet   settings ▾                                                                                                             
                        ╭─ triggers ─────────────────────────────────────────────────────────────────────────────────────────────────────╮                       
 ╭─ agent-a ────────────│ triggers                   4 on · 1 off │                                                                      │─────────────── pin ──╮
 │ you › how's JUPF look│ ⌕ type to find a trigger                │  jupf stop · agent-a's · pays from embedded                          │                      │
@@ -45,8 +45,8 @@
 › type a command or ask Quant               ⏎ approve  tab market   ctrl-k palette    ? help    ╰─ ⇱ ──────────────────────────────────────────────────────────╯
 
 --- colours ---
-0: 6cb6ff/16263a×39 ffffff/0e0e10×1 959dab/0e0e10×6 f6f8fb/0e0e10×6 959dab/0e0e10×10 ffffff/0e0e10×2 959dab/0e0e10×8 32d583/0e0e10×6 ffffff/0e0e10×2 f5a524/0e0e10×16 ffffff/0e0e10×1 6cb6ff/16263a×15 ffffff/0e0e10×16 6cb6ff/16263a×16 f2536d/3a1619×16
-1: ffffff/0a0a0a×1 6cb6ff/0a0a0a×10 ffffff/0a0a0a×2 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 f6f8fb/0a0a0a+9×6 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×118
+0: 6cb6ff/16263a×39 ffffff/0e0e10×1 959dab/0e0e10×6 f6f8fb/0e0e10×6 959dab/0e0e10×10 ffffff/0e0e10×2 959dab/0e0e10×8 32d583/0e0e10×6 ffffff/0e0e10×2 f5a524/0e0e10×16 ffffff/0e0e10×1 6cb6ff/16263a×15 ffffff/0e0e10×8 6cb6ff/16263a×24 f2536d/3a1619×16
+1: ffffff/0a0a0a×1 6cb6ff/0a0a0a×10 ffffff/0a0a0a×2 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 f6f8fb/0a0a0a+9×6 ffffff/0a0a0a×2 6cb6ff/0a0a0a×8 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×108
 2: ffffff/0a0a0a×23 32fe9f/111113×2 f6f8fb/111113×10 32fe9f/111113×102 ffffff/0a0a0a×23
 3: 32fe9f/111113×2 f6f8fb/111113×9 32fe9f/111113×13 ffffff/111113×1 f6f8fb/111113×8 dde2ea/111113×19 959dab/111113×12 ffffff/111113×1 252a33/111113×1 ffffff/111113×70 32fe9f/111113×1 252a33/111113×15 6cb6ff/16263a×5 252a33/111113×3
 4: 32fe9f/111113×1 ffffff/111113×1 959dab/111113×6 f6f8fb/111113×15 32fe9f/111113×1 ffffff/111113×1 959dab/111113×24 ffffff/111113×16 252a33/111113×1 ffffff/111113×2 f6f8fb/111113+1×9 959dab/111113×33 ffffff/111113×26 32fe9f/111113×1 ffffff/111113×22 252a33/111113×1

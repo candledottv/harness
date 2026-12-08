@@ -24,6 +24,7 @@ import { parseAliases } from "../src/shared/aliases"
 import { type Command, type CommandContext, parseCommand } from "../src/shared/commands"
 import { KEYMAP } from "../src/view/keymap"
 import { DEFAULT_TABS } from "../src/view/layouts-file"
+import { WALLET_TAB } from "../src/view/panes/wallet-home"
 
 export const MAP_PATH = "scripts/docs-map.json"
 
@@ -107,7 +108,7 @@ export async function sources(): Promise<Sources> {
   return {
     keys: KEYMAP.map((k) => k.id),
     panes: PANE_IDS,
-    tabs: DEFAULT_TABS.map((t) => t.name),
+    tabs: [...DEFAULT_TABS.map((t) => t.name), WALLET_TAB],
     tools: [
       "candle_cli",
       SHOW_WALLETS_TOOL.name,

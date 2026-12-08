@@ -15,6 +15,7 @@ import type { EngineTopic } from "./panes/engines"
 import type { MemoryTopic } from "./panes/memory"
 import { type HaccTopic, heldSignals, type SignalsHeld } from "./panes/signals"
 import type { ChainSlug } from "../shared/chains"
+import type { WalletHomeHeld } from "./panes/wallet-home"
 
 export interface AgentStatusView {
   name: string
@@ -338,6 +339,8 @@ export interface CoreView {
   research?: ResearchView
   /** Onboarding's steps, each read back from where it lives: while there's no agent, or `candle-harness setup`. */
   onboarding?: OnboardingView
+  /** The wallet home, as the view last asked the core for it (`wallet.home`): the Wallet tab and the status bar's balance chip. */
+  walletHome?: WalletHomeHeld
 }
 
 export const EMPTY_VIEW: CoreView = { connected: false, cards: [], seenAt: {}, operations: {}, conversations: {}, killReport: null, activity: [], knownTokens: new Map() }

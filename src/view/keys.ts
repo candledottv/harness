@@ -66,6 +66,8 @@ import { type AgentLimits, type ApprovalsRow, type ApprovalsState, approvalsEntr
 import { money } from "./theme"
 import { TOUR_STOPS } from "./tour-stops"
 import { type ChainSlug, isEvmAddress, requestChain } from "../shared/chains"
+import type { WalletHome } from "../shared/wallet-home"
+import { KEY_STRIP, moveFill, pickedOf, VAULT_ROW, withdrawFill } from "./panes/wallet-home"
 
 export const KILL_WINDOW_MS = 1_000
 export const QUIT_WINDOW_MS = 1_000
@@ -194,6 +196,8 @@ export interface UiState {
   wallets?: { open?: string; find?: WalletsFind }
   /** A bot's flatten or remove, asking once before it goes, in its pane or the Bots overlay. */
   botConfirm?: BotConfirm
+  /** The Wallet tab's picked wallet shows its deposit: the address whole, what may be sent, its QR. */
+  walletDeposit?: true
 }
 
 /** How long an address shows in full after its ⧉ chip. */
@@ -277,6 +281,8 @@ export type UiAction =
   /** A chip that puts a line on the input line for the user to send (the kill report's tee disable). */
   /** `cursor`: where the cursor waits, where a value goes in the middle of the line; else at its end. */
   | { type: "clickFill"; text: string; cursor?: number; now: number }
+  /** The Wallet tab's keys and chips: deposit, move, withdraw, the vault, back, and the vault balances' switch. */
+  | { type: "walletAct"; act: string; now: number }
   | { type: "clickHelp"; now: number }
   /** The refusal's "ask the agent" chip. */
   | { type: "clickAsk"; now: number }
@@ -401,6 +407,8 @@ export type UiAction =
 export type Effect =
   /** Open the Connect Candle key/OAuth screen from Safety / top bar. */
   | { type: "openConnect" }
+  /** The person's choice to read the vault keys' balances over their RPC: the core keeps it. */
+  | { type: "vaultBalances"; on: boolean }
   /** One of the Build pane's own chips, by its ref (the harness choice, from the palette). */
   | { type: "build"; ref: string }
   /** `line`: what was typed, for a CLI command or a trade, which the core may refuse and the line then gets back. */
@@ -488,8 +496,10 @@ export interface UiContext {
   commands: CommandContext
   /** The tab's panes as drawn: where each is, and which show one at a time (collapsed). Unset, Agent-first at full width. */
   panes?: PaneNav
-  /** The tabs' names, from layouts.toml: those shown. Unset, the eight defaults. */
+  /** The tabs' names, from layouts.toml: those shown, and the Wallet tab after them while signed in. Unset, the eight defaults. */
   tabs?: readonly string[]
+  /** The Wallet tab is on screen, with the home as last read: d, m, w and v are its keys there. */
+  walletTab?: { home?: WalletHome }
   /** Every tab, shown or ticked off, in order: the settings menu's ticks and the palette's. */
   tabTicks?: readonly TabTick[]
   /** The tab's layout, for the layout menu. */
@@ -1859,6 +1869,7 @@ const tabCount = (ctx: UiContext): number => ctx.tabs?.length ?? FRESH_TABS.leng
 export const menuFocus = (state: UiState): PaneId | undefined => (state.focus === "tabs" || state.focus === "cards" ? undefined : state.focus)
 
 export function openLayoutMenu(state: UiState, ctx: UiContext, now: number): Step {
+  if (ctx.walletTab) return done(say({ ...state, overlay: undefined }, WALLET_LAYOUT_KEPT, now))
   if (!ctx.layout) return done(say({ ...state, overlay: undefined }, "The layouts haven't been read yet.", now))
   return done({ ...state, overlay: { kind: "layouts", index: 0 } })
 }
@@ -2199,11 +2210,45 @@ function onKey(state: UiState, key: Key, ctx: UiContext, now: number): Step {
 
   if (empty) {
     if (pressed(key, "help")) return runKey(t, "help", ctx, now)
+    // On the Wallet tab its four letters act, with the line empty: anything else types, as everywhere.
+    const walletKey = ctx.walletTab ? WALLET_KEYS[ch] : undefined
+    if (walletKey) return walletAct(t, walletKey, ctx, now)
     // A digit picks a tab only from the tab bar: on the line it types, as every bare key does (with
     // a second tab, "2 SOL of…" would have switched tabs).
     if (t.focus === "tabs" && /^[1-9]$/.test(ch) && Number(ch) <= tabCount(ctx)) return done({ ...t, tab: Number(ch) - 1 })
   }
   return done(insert(t, ch))
+}
+
+/** Why the layout menu doesn't open on the Wallet tab. */
+export const WALLET_LAYOUT_KEPT = "The Wallet tab keeps its own layout: pick another tab to change one."
+
+/** The Wallet tab's keys, each its chip's act. */
+const WALLET_KEYS: Readonly<Record<string, string>> = Object.fromEntries(KEY_STRIP.map((k) => [k.key, k.does]))
+
+/**
+ * The Wallet tab's acts. Deposit shows the picked wallet's (the first embedded wallet's, from the vault's card); the
+ * vault opens its card; move and withdraw put today's `candle …` line on the input line, the cursor where it's filled
+ * first, and nothing is sent; the balances' switch goes to the core.
+ */
+function walletAct(state: UiState, act: string, ctx: UiContext, now: number): Step {
+  const home = ctx.walletTab?.home
+  const id = state.highlight?.["wallet-home"]?.id
+  const pick = (to: string): UiState => ({ ...state, highlight: { ...state.highlight, "wallet-home": { id: to, mint: "", at: now, sent: true } } })
+  const picked = pickedOf(home, id)
+  if (act === "deposit") {
+    const to = picked === VAULT_ROW || picked === undefined ? home?.embedded.wallets[0] : picked
+    if (!to) return done(say(state, "No wallet read yet to deposit to.", now))
+    return done({ ...pick(to.address), walletDeposit: true })
+  }
+  if (act === "back") return done({ ...state, walletDeposit: undefined })
+  if (act === "vault") return done({ ...pick(VAULT_ROW), walletDeposit: undefined })
+  if (act === "balancesOn" || act === "balancesOff") return done(state, { type: "vaultBalances", on: act === "balancesOn" })
+  if (act === "move" || act === "withdraw") {
+    const fill = act === "move" ? moveFill(picked) : withdrawFill(picked)
+    return done({ ...state, input: fill.text, cursor: fill.cursor })
+  }
+  return done(state)
 }
 
 const BASE58 = "[1-9A-HJ-NP-Za-km-z]"
@@ -2312,6 +2357,8 @@ function stepOnce(state: UiState, action: UiAction, ctx: UiContext): Step {
       return done(state, { type: "link", mint: action.mint, ...(isEvmAddress(action.mint) ? { chain: requestChain(action.mint) } : {}), from: "the agent's reply, by a click" })
     case "clickFill":
       return done({ ...state, input: action.text, cursor: action.cursor !== undefined ? Math.max(0, Math.min(action.text.length, action.cursor)) : action.text.length })
+    case "walletAct":
+      return walletAct(state, action.act, ctx, action.now)
     case "clickAsk":
       return askAgent(state)
     case "clickPick":

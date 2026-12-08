@@ -99,8 +99,8 @@ interface FakeCliScript {
   closeEmpty?: { accounts?: Record<string, number>; off?: boolean; outcome?: "recovering" }
   /** What `image upload` does: ok (the default), or requestFailed (the answer lost, exit 1). */
   uploadOutcome?: "ok" | "requestFailed"
-  /** This machine's vault, for the prompt pane's rows: missing, or opened by `passphrase`. */
-  vault?: { missing?: boolean; passphrase?: string; silentExit0?: boolean }
+  /** This machine's vault, for the prompt pane's rows: missing, or opened by `passphrase`. `status`: what `vault status --json` answers with no unlock, over the plain one. */
+  vault?: { missing?: boolean; passphrase?: string; silentExit0?: boolean; status?: unknown }
   /**
    * What `tee disable` and `tee fund` do once unlocked: exit 0 (the default), 1, 2 or 3; sleep (until a
    * SIGTERM); or canary (print `canary`'s made-up phrase and key on the terminal, then exit 0).
@@ -231,6 +231,7 @@ if (script.vault && argv[0] === "vault" && argv[1] === "status" && argv.includes
 // `vault status --json` with no unlock: the facts, or VAULT_MISSING (cli/src/commands/vault-status.ts).
 if (script.vault && argv[0] === "vault" && argv[1] === "status") {
   if (script.vault.missing) answer(VAULT_MISSING, 1)
+  if (script.vault.status !== undefined) answer(script.vault.status, 0)
   answer({ ok: true, path: "~/.config/candle/vault.enc", version: 2, generation: 7, envelopes: [{ id: "fake-envelopeId-1", factor: "passphrase" }] }, 0)
 }
 // The profile a run acts as: --profile, else CANDLE_PROFILE (the CLI's own order, profiles.ts).
