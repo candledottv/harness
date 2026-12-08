@@ -284,8 +284,17 @@ function pairing(temp: string): void {
       const needles = secretsOf(own, made.passphrase!, shown.phrase, shown.rows)
       if (!existsSync(SHAPES_FILE)) {
         const record = JSON.stringify({ cli: PINNED_CLI, flows: Object.fromEntries(Object.entries(shapes).map(([k, v]) => [k, { ...v, said: [] }])) }, null, 2)
-        for (const n of needles) expect(record.includes(n.text)).toBe(false)
-        process.stdout.write(`\n--- record as ${SHAPES_FILE.slice(ROOT.length + 1)} ---\n${record}\n--- end ---\n`)
+        // What each screen said, for choosing the words to pin: the secrets masked, then checked gone.
+        const screens = Object.values(FLOWS)
+          .map((name) => {
+            let text = shownOf(drives.get(name)!.shown)
+            for (const n of [...needles].sort((x, y) => y.text.length - x.text.length)) text = text.split(n.text).join(`<${n.what}>`)
+            text = text.replace(/^( {4} ?\d+\. [a-z].*)$/gm, "<a row of the recovery phrase>")
+            return `### ${name}\n${text}`
+          })
+          .join("\n")
+        for (const n of needles) expect(record.includes(n.text) || screens.includes(n.text)).toBe(false)
+        process.stdout.write(`\n--- record as ${SHAPES_FILE.slice(ROOT.length + 1)} ---\n${record}\n--- end ---\n--- screens ---\n${screens}\n--- end ---\n`)
         throw new Error(`No shapes are recorded for CLI ${PINNED_CLI}: record the ones printed above.`)
       }
       const recorded = readShapes()
