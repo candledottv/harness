@@ -325,6 +325,41 @@
         "Vault created",
         "Skipped. You can run the ceremony later with: candle vault phrase show"
       ]
+    },
+    "restore from the 24 words into a new vault, a passphrase chosen": {
+      "steps": [
+        {
+          "kind": "show"
+        },
+        {
+          "kind": "secret",
+          "text": "Recovery phrase (24 words, input hidden): ",
+          "then": "answer"
+        },
+        {
+          "kind": "line",
+          "text": "Passphrase for the new vault. Press Enter to have one generated (8 words, shown once, typed back), or type own to choose your own (16+ characters, typed twice, never shown): ",
+          "enter": false,
+          "choices": [],
+          "then": "answer"
+        },
+        {
+          "kind": "secret",
+          "text": "Choose a passphrase for the new vault, 16 characters or more (input hidden): ",
+          "then": "answer"
+        },
+        {
+          "kind": "secret",
+          "text": "Type it again to confirm: ",
+          "then": "answer"
+        },
+        {
+          "kind": "show"
+        }
+      ],
+      "exitCode": 3,
+      "outcome": "pending",
+      "said": []
     }
   }
 }

@@ -17,6 +17,7 @@ import { join } from "node:path"
 import { CandleCli } from "../src/core/candle-cli"
 import type { ChannelRun } from "../src/core/ceremony"
 import { CEREMONY_TOPIC } from "../src/shared/ceremony"
+import { rowFor } from "../src/shared/cli-table"
 import { type VaultState, WALLET_HOME_METHOD, type WalletHome } from "../src/shared/wallet-home"
 import { WALLET_TOPIC } from "../src/shared/wallet-topic"
 import { type ChannelShape, drive, type Driven, FLOWS, NOWHERE, type Person, PINNED_CLI, phraseOn, readShapes, SHAPES_FILE, shapeOf, shownOf, startFlow, startMove } from "./channel-pairing"
@@ -135,7 +136,7 @@ function pairing(temp: string): void {
     current = undefined
     const candleConfig = { mcp: { route: "cli" as const, path: "candle-mcp" }, cliPath: candle, rpcUrl, profile: undefined }
     const t = await startTestCore(
-      { env: { HOME: home, PATH: path, USER: "runner", LANG: "C.UTF-8", CANDLE_CONFIG_DIR: configDir } },
+      { env: { HOME: home, PATH: path, USER: "runner", LANG: "C.UTF-8", CANDLE_CONFIG_DIR: configDir, CANDLE_KEYRING_PASSPHRASE: keyring } },
       {
         config: { candle: candleConfig },
         before: (p) => {
@@ -189,6 +190,8 @@ function pairing(temp: string): void {
 
   const own = `own-${crypto.randomUUID()}`
   const ownRestored = `restored-${crypto.randomUUID()}`
+  // What a person on a machine with no OS keychain sets for the CLI's own credential store (candle-cli.ts launch).
+  const keyring = `keyring-${crypto.randomUUID()}`
   const made: Person = { showPhrase: true }
   const configA = join(home, ".config", "candle")
   const configB = join(home, ".config", "candle-own")
@@ -318,12 +321,13 @@ function pairing(temp: string): void {
     test(FLOWS.restore, async () => {
       const { view } = await pairedCore(configC)
       const d = await paired(FLOWS.restore, view, () => startFlow(view, { flow: "restore" }), { own: ownRestored, passphrase: ownRestored, phrase: shown.phrase })
-      expect(d.outcome.kind).toBe("finished")
+      // No API key is stored on the runner, so no exposure is read: exit 3, in the restore's own words.
+      expect(d.outcome).toMatchObject({ kind: "pending", exitCode: 3, words: rowFor("vault restore")!.pane!.exit3 })
       expect(existsSync(join(configC, "vault.enc"))).toBe(true)
     }, 120_000)
 
     test("no typed or shown secret is in a journal, a file in either home, or a frame to another view", async () => {
-      const needles = secretsOf(own, made.passphrase!, shown.phrase, shown.rows, shown.added, ownRestored)
+      const needles = secretsOf(own, made.passphrase!, shown.phrase, shown.rows, shown.added, ownRestored, keyring)
       const files = [...cores.flatMap((c) => [...everyFile(c.p.configDir), ...everyFile(c.p.stateDir)]), ...everyFile(home)]
       for (const c of cores) {
         const journal = JSON.stringify(c.core.journal.rows())
@@ -340,7 +344,7 @@ function pairing(temp: string): void {
     test("each ceremony's shape is the one recorded for this CLI, which the fake is held to", () => {
       const shapes: Record<string, ChannelShape> = {}
       for (const [name, d] of drives) shapes[name] = shapeOf(d)
-      const needles = secretsOf(own, made.passphrase!, shown.phrase, shown.rows, shown.added, ownRestored)
+      const needles = secretsOf(own, made.passphrase!, shown.phrase, shown.rows, shown.added, ownRestored, keyring)
       const kept = existsSync(SHAPES_FILE) ? readShapes() : undefined
       const unrecorded = Object.keys(shapes).filter((name) => kept?.flows[name] === undefined)
       if (unrecorded.length > 0) {
@@ -371,13 +375,14 @@ function pairing(temp: string): void {
 }
 
 /** Every typed and shown secret, as text that would give it away. */
-function secretsOf(own: string, made: string, phrase: string[], rows: string[], added: string, restored: string): { what: string; text: string }[] {
+function secretsOf(own: string, made: string, phrase: string[], rows: string[], added: string, restored: string, keyring: string): { what: string; text: string }[] {
   const windows = phrase.slice(0, -2).map((_, i) => phrase.slice(i, i + 3).join(" "))
   return [
     { what: "the passphrase typed twice", text: own },
     { what: "the passphrase the CLI made", text: made },
     { what: "the second passphrase the CLI made", text: added },
     { what: "the restored vault's passphrase", text: restored },
+    { what: "the credential store's passphrase", text: keyring },
     { what: "the recovery phrase", text: phrase.join(" ") },
     ...windows.map((text, i) => ({ what: `recovery words ${i + 1} to ${i + 3}`, text })),
     ...rows.map((text, i) => ({ what: `the recovery phrase's row ${i + 1} as drawn`, text })),

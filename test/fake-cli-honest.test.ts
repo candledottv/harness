@@ -69,12 +69,13 @@ test.skipIf(process.platform === "win32")("the fake CLI's ceremonies have the sh
 
   const recorded = readShapes()
   expect(recorded.cli).toBe(PINNED_CLI)
+  // Every flow at once, so one run shows each difference: its shape, and any pinned words it didn't say.
+  const flows = [...runs.keys()]
+  const got = flows.map((name) => ({ name, shape: shapeOf(runs.get(name)!) as ChannelShape | undefined, unsaid: (recorded.flows[name]?.said ?? []).filter((w) => !shownOf(runs.get(name)!.shown).includes(w)) }))
+  const want = flows.map((name) => {
+    const { said: _, ...shape } = recorded.flows[name] ?? { said: [] }
+    return { name, shape: recorded.flows[name] ? (shape as ChannelShape) : undefined, unsaid: [] }
+  })
+  expect(got).toEqual(want)
   expect(Object.keys(recorded.flows).sort()).toEqual(Object.values(FLOWS).sort())
-  for (const [name, d] of runs) {
-    const { said, ...want } = recorded.flows[name]!
-    const shape: ChannelShape = shapeOf(d)
-    expect({ name, shape }).toEqual({ name, shape: want })
-    const screen = shownOf(d.shown)
-    for (const words of said) expect({ name, said: words, shown: screen.includes(words) }).toEqual({ name, said: words, shown: true })
-  }
 }, 120_000)

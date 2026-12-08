@@ -4135,7 +4135,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       const checked = cliTool.prepareFlow(words.words)
       if (!checked.ok) throw refused(checked.code, checked.message)
       const line = await stepsFor(call, "The vault's steps", checked.words)
-      const ceremonyId = relay.start(call.client.clientId, { kind: "vault", id: flow.id, label: flow.label, words: checked.words, argv: checked.argv, fundsOut: false, nothing: flow.nothing, ...(flow.sensitive ? { sensitive: true as const } : {}) })
+      const ceremonyId = relay.start(call.client.clientId, { kind: "vault", id: flow.id, label: flow.label, words: checked.words, argv: checked.argv, fundsOut: false, nothing: flow.nothing, ...(flow.sensitive ? { sensitive: true as const } : {}), ...(checked.exit3 ? { exit3: checked.exit3 } : {}) })
       await j.append({ type: "ceremony.started", ceremonyId, flow: flow.id, by: call.client.clientId })
       return { state: "started", ceremonyId, flow: flow.id, command: line, notes: checked.notes, sensitive: flow.sensitive } satisfies VaultFlowStart
     })

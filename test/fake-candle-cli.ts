@@ -243,7 +243,7 @@ async function linePrompt(prompt: string): Promise<string> {
 const UNLOCK_FAILED = { ok: false, code: "VAULT_UNLOCK_FAILED", message: "Could not open the vault: wrong passphrase, or the file is corrupt." }
 const VAULT_MISSING = { ok: false, code: "VAULT_MISSING", message: "No vault on this machine. Run candle vault init." }
 /** Unlocks as the CLI does: false, with the refusal printed, when it doesn't open. */
-async function unlock(): Promise<boolean> {
+async function unlock(prompt = "Vault passphrase (input hidden): "): Promise<boolean> {
   if (script.vault?.missing) {
     process.stdout.write(json ? `${JSON.stringify(VAULT_MISSING)}\n` : `${VAULT_MISSING.message}\n`)
     return false
@@ -253,7 +253,7 @@ async function unlock(): Promise<boolean> {
     await channel.factor("security-key", script.securityKeyMs)
     return true
   }
-  const typed = await hiddenPrompt("Vault passphrase (input hidden): ")
+  const typed = await hiddenPrompt(prompt)
   if (typed !== script.vault?.passphrase) {
     process.stdout.write(json ? `${JSON.stringify(UNLOCK_FAILED)}\n` : `${UNLOCK_FAILED.message}\n`)
     return false
@@ -319,10 +319,10 @@ const fail = (message: string, exitCode: number): never => {
 }
 const DERIVING = "Deriving the vault key (Argon2id, 64 MiB)\n"
 /** A passphrase the CLI makes, shown once as its words; `vault init`'s is acknowledged, a new factor's or a restore's typed back. */
-async function shownPassphrase(heading: string, typedBack: boolean): Promise<string> {
+async function shownPassphrase(heading: string, typedBack: boolean, warning = "Write it down now; it is shown once."): Promise<string> {
   const made = script.generated ?? "amber basin cedar delta ember fable grove harbor"
   writeFields([["Words", 8], ["Entropy", "103 bits"]], heading)
-  if (typedBack) notice("warning", "Write it down now; it is shown once.")
+  if (typedBack) notice("warning", warning)
   process.stdout.write(`    ${made}\n\n`)
   if (script.crash === "after-words") process.kill(process.pid, "SIGKILL")
   if (!typedBack) {
@@ -496,9 +496,9 @@ const withWays = (envelopes: { id: string; factor: string }[]) => saveScript({ .
 // `vault factor add <kind>` (commands/vault-factor.ts): the unlock, then the new way in: a passphrase made and typed back,
 // or a security key's PIN and touch. Touch ID and a passkey are a Mac's.
 if (script.vault && argv[0] === "vault" && argv[1] === "factor" && argv[2] === "add") {
-  if (!(await unlock())) process.exit(1)
+  if (!(await unlock("Current vault passphrase, to unlock (input hidden): "))) process.exit(1)
   const kind = argv[3]
-  if (kind === "passphrase") await shownPassphrase("The new passphrase", true)
+  if (kind === "passphrase") await shownPassphrase("The new passphrase", true, "Written down now; it is shown once.")
   else if (kind === "security-key") {
     await ask("PIN for YubiKey 5 (input hidden): ", true)
     process.stderr.write("Touch YubiKey 5 to register the vault's credential on it.\n")
@@ -531,16 +531,27 @@ if (script.vault && argv[0] === "vault" && argv[1] === "verify-backup") {
   process.stdout.write("Backup verified\nSteps all 8 passed, in order\n")
   process.exit(0)
 }
-// `vault restore --phrase`: the 24 words hidden, then a new passphrase made or chosen. It refuses a vault already here.
+// `vault restore --phrase` (commands/vault-restore.ts): the 24 words hidden, then a new passphrase made or chosen, the new
+// vault checked in full, and its keys. With no API key stored no exposure is read, so it ends at exit 3, as a person's
+// first restore on a new machine does. It refuses a vault already here.
 if (script.vault && argv[0] === "vault" && argv[1] === "restore") {
   if (!script.vault.missing) answer({ ok: false, code: "VAULT_EXISTS", message: "A vault already exists on this machine." }, 1)
+  notice("note", "This builds a NEW vault from your 24 words, and it gets a NEW passphrase: the one that opened the vault the words came from does not carry over. The words carry the keys; a passphrase belongs to one file.")
+  notice("note", "Type your 24-word recovery phrase. It is not echoed, and nothing is written until its checksum checks out.")
   const typed = (await ask("Recovery phrase (24 words, input hidden): ", true)).trim().split(/\s+/)
-  if (typed.length !== 24) answer({ ok: false, code: "PHRASE_INVALID", message: "A recovery phrase is 24 words." }, 1)
+  if (typed.length !== 24) fail("A recovery phrase is 24 words. Nothing was written.", 1)
   const own = (await ask("Passphrase for the new vault. Press Enter to have one generated (8 words, shown once, typed back), or type own to choose your own (16+ characters, typed twice, never shown): ", false)).trim() === "own"
   const pass = own ? await ownPassphrase("Choose a passphrase for the new vault, 16 characters or more (input hidden): ") : await shownPassphrase("The new vault's passphrase", true)
+  process.stderr.write(`${DERIVING}${DERIVING}`)
   saveScript({ ...script, vault: { passphrase: pass } })
-  process.stdout.write("Vault restored: 3 keys found again.\n")
-  process.exit(0)
+  writeFields([["Path", join(dir ?? "~/.config/candle", "vault.enc")], ["Verified", "in full (all eight steps)"]], "New vault")
+  notice("note", "Keep this passphrase and your recovery phrase outside the Apple account that holds a synced passkey: an Apple-generated password saved to iCloud Keychain lands in that account.")
+  process.stderr.write("\n  ! No API key is stored for this profile, so this restore read no exposure at all.\n\n")
+  process.stdout.write("ok Recovered 1 address(es) from the phrase.\n")
+  writeFields([["Address", `Rest0red${"k".repeat(36)}`], ["Derivation", "m/44'/501'/0'/0'"], ["Role", "vault"], ["This account imported it", "not observed"]])
+  notice("warning", "No exposure was recorded: no API key is stored, so no exposure could be read.")
+  notice("note", "A partial list that happened to be empty would read as good news, so nothing was flagged at all. Run `candle vault reconcile-exposure` once the read succeeds.")
+  process.exit(3)
 }
 if (script.vault && argv[0] === "vault" && argv[1] === "new-key") {
   if (!(await unlock())) process.exit(1)

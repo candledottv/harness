@@ -128,7 +128,7 @@ export function answerFor(step: PromptChannelStep, shown: readonly PromptChannel
     return person.added
   }
   if (t.startsWith("Show the recovery phrase now?")) return person.showPhrase ? "yes" : "no"
-  if (/^Vault passphrase\b.*\(input hidden\): $/.test(t)) {
+  if (/^(Vault passphrase\b.*|Current vault passphrase, to unlock |Passphrase this backup was sealed under )\(input hidden\): $/.test(t)) {
     person.passphrase ??= madePassphraseOn(shownOf(shown))
     if (person.passphrase === undefined) throw new Error("The person was never shown a passphrase to type here.")
     return person.passphrase
@@ -160,6 +160,12 @@ export interface Driven {
 export async function drive(view: TestClient, ceremonyId: string, person: Person, ms = 60_000): Promise<Driven> {
   const thens = new Map<number, Then>()
   const deadline = Date.now() + ms
+  // A run the person can't go on with is cancelled and waited out, so the next one can start.
+  const stopped = async (why: Error): Promise<never> => {
+    await view.request("ceremony.cancel", { ceremonyId })
+    for (const until = Date.now() + 15_000; Date.now() < until && !ceremonyEvents(view, ceremonyId).some((e) => e.type === "ended"); ) await Bun.sleep(25)
+    throw why
+  }
   while (Date.now() < deadline) {
     const events = ceremonyEvents(view, ceremonyId)
     const ended = events.find((e) => e.type === "ended")
@@ -167,14 +173,19 @@ export async function drive(view: TestClient, ceremonyId: string, person: Person
     const shown = stepsOf(events)
     const waiting = shown.findLast((s) => ASKS.has(s.kind))
     if (waiting && !thens.has(waiting.id)) {
-      const answer = answerFor(waiting, shown, person)
+      let answer: string | typeof CANCEL
+      try {
+        answer = answerFor(waiting, shown, person)
+      } catch (error) {
+        return stopped(error as Error)
+      }
       thens.set(waiting.id, answer === CANCEL ? "cancel" : "answer")
       const reply = answer === CANCEL ? await view.request("ceremony.cancel", { ceremonyId }) : await view.request("ceremony.answer", { ceremonyId, step: waiting.id, text: answer })
       if (reply.error) throw new Error(`${answer === CANCEL ? "cancel" : "answer"} at "${waiting.text}" refused: ${reply.error.message}`)
     }
     await Bun.sleep(15)
   }
-  throw new Error(`the ceremony didn't end within ${ms / 1000} s`)
+  return stopped(new Error(`the ceremony didn't end within ${ms / 1000} s`))
 }
 
 export async function startFlow(view: TestClient, req: VaultFlowRequest): Promise<string> {

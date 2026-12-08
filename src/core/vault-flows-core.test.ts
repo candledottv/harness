@@ -13,6 +13,7 @@ import type { TestClient } from "../../test/core-test-client"
 import { AGENT_ACCESS_METHODS, type AgentAccess, KEY_CHANGE_METHOD, type KeyChangeAnswer, type KeyChangeId, WALLET_KEYS_METHOD } from "../shared/agent-access"
 import { CEREMONY_TOPIC, type CeremonyEvent, type CeremonyOutcome } from "../shared/ceremony"
 import type { PromptChannelStep } from "../shared/prompt-channel-contract"
+import { rowFor } from "../shared/cli-table"
 import { VAULT_FLOW_METHOD, VAULT_FLOWS, type VaultFlowRequest, type VaultFlowStart, vaultTodos } from "../shared/vault-flows"
 import { type Machine, NO_VAULT_ON_WINDOWS, type WalletHome } from "../shared/wallet-home"
 import { WALLET_TOPIC, type WalletTopicEvent } from "../shared/wallet-topic"
@@ -84,7 +85,7 @@ function person(st: PromptChannelStep): string {
   if (st.kind === "confirm") return st.word
   const word = /^Type word (\d+): $/.exec(t)?.[1]
   if (word) return WORDS[Number(word) - 1]!
-  if (t === "Vault passphrase (input hidden): ") return SENTINEL
+  if (t === "Vault passphrase (input hidden): " || t === "Current vault passphrase, to unlock (input hidden): ") return SENTINEL
   if (t.startsWith("Vault passphrase, again") || t.startsWith("Type it back in full")) return GENERATED
   if (t.startsWith("PIN for")) return "123456"
   if (t.startsWith("Recovery phrase")) return PHRASE
@@ -196,7 +197,8 @@ describe("the vault's guided steps", () => {
     expect((await s.view.request(VAULT_FLOW_METHOD, { flow: "restore" })).error?.data?.code).toBe("VAULT_EXISTS")
     const r = await setup({ vault: { missing: true } })
     const restored = await runFlow(r, { flow: "restore" })
-    expect(restored.outcome.kind).toBe("finished")
+    // With no API key stored the CLI reads no exposure and ends at exit 3: the restore's own words, never a send's.
+    expect(restored.outcome).toMatchObject({ kind: "pending", exitCode: 3, words: rowFor("vault restore")!.pane!.exit3 })
     expect(restored.shown.find((st) => st.text.startsWith("Recovery phrase"))?.kind).toBe("secret")
   }, 120_000)
 
