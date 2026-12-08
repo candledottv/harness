@@ -21,6 +21,7 @@ import { type ResearchVariant, researchScene, YOUNG_MINT, YOUNG_SYMBOL, youngMar
 import { journalScenePage, journalSceneRows } from "./journal-scene"
 import { botsFolderPath, writeBotsFolder } from "../src/build/folder"
 import type { WalletHome } from "../src/shared/wallet-home"
+import type { WalletHistory } from "../src/shared/ceremony"
 import { freshHome, fullHome } from "./wallet-home-scene"
 import { readBuildFolder } from "../src/core/workspace-store"
 
@@ -84,6 +85,13 @@ export class SceneSession implements Session {
       this.home = fullHome({ balances: params.on === true, vault: this.home.vault.vault })
       return this.home as T
     }
+    // A move, as the core answers its start; the test pushes the CLI's steps on the `ceremony` topic.
+    if (method === "wallet.history") return this.history as T
+    if (method === "ceremony.start") {
+      const answer = this.moveAnswer(params)
+      if (answer instanceof Error) throw answer
+      return answer as T
+    }
     if (method === "bots.logs") return { lines: botLogScene(CLOCK), file: `/srv/state/bots/${String(params.name)}.log` } as T
     if (method === "pnl.series") return { points: this.pnlSamples === "none" ? [] : pnlSeriesScene(CLOCK, Math.max(Number(params.from), this.pnlSamplesFrom), Number(params.points) || 120, { change: this.pnlChange }) } as T
     if (method === "workspace.get") {
@@ -119,6 +127,19 @@ export class SceneSession implements Session {
   journalEmpty = false
   /** What `wallet.home` answers: the scene's wallets. */
   home: WalletHome | undefined = fullHome()
+  /** What `wallet.history` answers: two transfers and a Hood wallet not read. */
+  history: WalletHistory = {
+    readAt: CLOCK,
+    rows: [
+      { at: CLOCK - 3_600_000, direction: "out", wallet: { address: EMBEDDED, name: "embedded", kind: "embedded" }, chain: "solana", counterparty: { address: TEE, name: "scout-1" }, asset: "SOL", amount: 1.5, signature: "FakeSigOut1111" },
+      { at: CLOCK - 86_400_000, direction: "in", wallet: { address: EMBEDDED, name: "embedded", kind: "embedded" }, chain: "solana", counterparty: { address: pad("Payer") }, asset: "USDC", amount: 250, signature: "FakeSigIn1111" },
+    ],
+    unread: [{ address: "0x00000000000000000000000000000000000Fa4e1", name: "embedded Hood", why: "Hood transfers aren't read here yet" }],
+  }
+  /** Each export the view saved, in place of a file. */
+  saved: { name: string; text: string }[] = []
+  /** What `ceremony.start` answers: started, unless a test says otherwise. */
+  moveAnswer: (params: Record<string, unknown>) => unknown = (params) => ({ state: "started", ceremonyId: "move-1", rail: params.rail, command: `candle ${String(params.rail)}`, notes: [] })
   /** The scene's P&L samples: a day's with a gap where the core wasn't running, or none (a fresh install). */
   pnlSamples: "gap" | "none" = "gap"
   /** Where the scene's samples start, as the core's series starts at the first sample. */
@@ -491,7 +512,7 @@ export async function drawScene(scene: SceneName, width: number, height: number,
   const store = layouts ?? (KNOWN_TABS.some((k) => !k.shown && k.tab.name === TAB_NAMES[tab]) ? tabsShowing(TAB_NAMES[tab]) : undefined)
   const shownAt = parseLayouts(store?.read() ?? "", "layouts.toml").tabs.findIndex((t) => t.name === TAB_NAMES[tab] || (tab === "trade" && t.name === "Trade"))
   const tabIndex = shownAt >= 0 ? shownAt : layouts ? 0 : TAB_AT[tab]
-  const setup = await testRender(<App session={session} onQuit={() => {}} now={() => CLOCK + moved} tickMs={0} {...(store ? { layouts: store } : {})} {...(extra.themes ? { themes: extra.themes } : {})} {...(extra.onPaste ? { onPaste: extra.onPaste } : {})} {...(extra.spawnBuild ? { spawnBuild: extra.spawnBuild } : {})} {...(extra.spawnPane ? { spawnPane: extra.spawnPane } : {})} />, { width, height, exitOnCtrlC: false })
+  const setup = await testRender(<App session={session} onQuit={() => {}} saveExport={async (name, text) => { session.saved.push({ name, text }); return `/exports/${name}` }} now={() => CLOCK + moved} tickMs={0} {...(store ? { layouts: store } : {})} {...(extra.themes ? { themes: extra.themes } : {})} {...(extra.onPaste ? { onPaste: extra.onPaste } : {})} {...(extra.spawnBuild ? { spawnBuild: extra.spawnBuild } : {})} {...(extra.spawnPane ? { spawnPane: extra.spawnPane } : {})} />, { width, height, exitOnCtrlC: false })
   const push = async (topic: string, data: unknown, snapshot = false) => {
     await act(async () => session.push(topic, data, snapshot))
     await setup.renderOnce()

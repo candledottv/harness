@@ -117,6 +117,8 @@ export async function startTestCore(opts: Partial<CoreOptions> = {}, home: TestH
   home.before?.(p)
   // No test core reads the chain: a stopped wallet's balance is unread unless a test gives one.
   const chainBalance = async () => ({ error: "not read in tests", readAt: Date.now() })
+  const chainHistory = async () => ({ error: "not read in tests", readAt: Date.now() })
+  const perpsAccount = async () => ({ read: false as const, why: "not read in tests" })
   // No test core runs code bots' commands unless the test asks: most connect a bot themselves, with a token of their own.
   // No test core opens a browser or asks Candle for a sign-in code: its opener records the link, and its device routes are fakes.
   const opened: string[] = []
@@ -127,6 +129,8 @@ export async function startTestCore(opts: Partial<CoreOptions> = {}, home: TestH
     env: process.env,
     headless: true,
     chainBalance,
+    chainHistory,
+    perpsAccount,
     supervise: false,
     oauthApiUrl: DEVICE_API,
     oauthFetch: deviceApi.fetch,

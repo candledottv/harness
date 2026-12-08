@@ -34,7 +34,7 @@ const MACHINE_WORDS: Readonly<Record<Machine, string>> = { mac: "this Mac", linu
 export const vaultGroupLabel = (machine: Machine): string => `Your vault · keys on ${MACHINE_WORDS[machine]}`
 
 /** Why there's no vault on Windows: the candle CLI, the only process that holds a vault, isn't built for it. */
-export const NO_VAULT_ON_WINDOWS = "The candle CLI, which keeps the vault, runs on macOS and Linux only, so there's no vault on this PC."
+export const NO_VAULT_ON_WINDOWS = "Not on Windows yet. Your vault stays on your Mac or Linux machine, and every agent wallet can still come home to it from there."
 
 /** How to deposit to a wallet: its address in full, its chain in words, and what may be sent to it. */
 export interface Receive {
@@ -75,8 +75,30 @@ export interface HomeWallet {
   agents: string[]
   /** A TEE wallet whose key was stopped: it trades no more, and its funds go home with `candle tee sweep`. */
   stopped?: true
+  /** An agent wallet's pinned vault key, where a sweep sends everything. */
+  pinnedVault?: string
+  /** Its Hyperliquid account, on an EVM wallet that isn't a vault key (hasPerpsAccount): where the Hyperliquid rails go. */
+  perps?: PerpsAccount
   /** Why its balance wasn't read. */
   unread?: string
+}
+
+/**
+ * A wallet's Hyperliquid account on the main dex, from Hyperliquid's public `/info` (`clearinghouseState`), read with
+ * no key. `withdrawableUsd` is Hyperliquid's own `withdrawable`: what can leave now.
+ */
+export type PerpsAccount =
+  | { read: true; accountUsd: number; marginUsedUsd: number; withdrawableUsd: number; positions: number; readAt: number }
+  | { read: false; why: string }
+
+/** A wallet with a Hyperliquid account: an EVM agent wallet, or the embedded wallet on an EVM chain. */
+export const hasPerpsAccount = (w: Pick<HomeWallet, "kind" | "chain">): boolean => w.kind !== "vault" && chainOf(w.chain).family === "evm"
+
+/** A Hyperliquid account in words: "$1,200 · $900 can leave · $300 margin used · 2 positions". */
+export function perpsWords(p: PerpsAccount, money: (usd: number) => string): string {
+  if (!p.read) return `not read: ${p.why}`
+  const positions = p.positions === 0 ? "no positions" : p.positions === 1 ? "1 position" : `${p.positions} positions`
+  return `${money(p.accountUsd)} · ${money(p.withdrawableUsd)} can leave · ${money(p.marginUsedUsd)} margin used · ${positions}`
 }
 
 /** One cap on an agent's key, and who holds it: the Candle Harness for what the core runs, Candle for the key. */
@@ -155,8 +177,16 @@ export interface WalletHome {
     vault: boolean
   }
   agentsCanSpend: AgentsCanSpend
+  /** Addresses the person saved on Candle as trusted linked wallets: the Move form's saved destinations. */
+  saved?: SavedAddress[]
   /** The portfolio read's failure, in words, when there's no read to show. */
   failed?: string
+}
+
+export interface SavedAddress {
+  address: string
+  chain: ChainSlug
+  name: string
 }
 
 /** The worst case in words: the one line under the total. */
@@ -165,6 +195,37 @@ export function canSpendWords(can: AgentsCanSpend, money: (usd: number) => strin
   if (can.kind === "no-cap") return `no cap set: ${can.agents.join(", ")} can spend without a limit`
   if (can.kind === "unread") return `agents' caps not read yet: ${can.agents.join(", ")}`
   return "no agent can spend"
+}
+
+/** What each kind of wallet is called, the same on every surface. */
+export const HOME_KIND_WORDS: Readonly<Record<HomeKind, string>> = { embedded: "embedded wallet", agent: "agent wallet", vault: "vault key" }
+
+/** Who can spend from the embedded wallet and from a vault key, in one sentence each. */
+export const EMBEDDED_SPENDS = "Candle signs: its key is with Candle's wallet provider, and your agents pay from it under their caps."
+export const VAULT_SPENDS = "Only you, on this machine, after the vault asks for a way in."
+
+const WINDOW_WORDS: Readonly<Record<KeyCap["window"], string>> = { day: "a day", week: "a week", month: "a month", life: "over the key's life" }
+
+/** When a cap starts again or a hold lifts, in the machine's own time: "00:00" within a day, else the date. */
+export function resetWords(at: number, now: number): string {
+  const d = new Date(at)
+  const clock = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`
+  return at - now < 86_400_000 ? clock : `${d.toLocaleString("en-US", { month: "short" })} ${d.getDate()}`
+}
+
+/** One cap, and who holds it: "$50 a day, the Candle Harness's · $12 used · resets 00:00". */
+export function capWords(cap: KeyCap, now: number, money: (usd: number) => string): string {
+  const by = cap.by === "Harness" ? "the Candle Harness's" : "Candle's, on the key"
+  const used = cap.usedUsd === null ? "use not read" : `${money(cap.usedUsd)} used`
+  return `${money(cap.usd)} ${WINDOW_WORDS[cap.window]}, ${by} · ${used}${cap.resetsAt !== null ? ` · resets ${resetWords(cap.resetsAt, now)}` : ""}`
+}
+
+/** What a key may still spend, in words. */
+export function keyWords(key: AgentKey, now: number, money: (usd: number) => string): string {
+  if (key.state === "capped") return `can spend ${money(key.canSpendUsd ?? 0)} more today`
+  if (key.state === "no-cap") return "no cap set: it can spend without a limit"
+  if (key.state === "held") return `held by Candle${key.held?.until ? ` until ${resetWords(key.held.until, now)}` : ""}: it spends nothing`
+  return "Candle's caps on its key not read yet"
 }
 
 /** Every wallet on the home, in its order: the embedded wallet's, the agents', the vault's. */

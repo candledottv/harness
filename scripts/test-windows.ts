@@ -7,6 +7,7 @@ import { join } from "node:path"
 export const WINDOWS_SCOPE = ["src/core", "src/shared", "src/mcp", "src/paths.test.ts", "src/setup/stop.test.ts", "test/no-outside.test.ts"]
 
 export const UNIX_ONLY: Record<string, string> = {
+  "src/core/ceremony-core.test.ts": "the prompt channel is a socket pair the candle CLI inherits as fd 3, and the CLI that speaks it runs on macOS and Linux",
   "src/core/hold.test.ts": "the hold is Linux's seccomp and Landlock and macOS's seatbelt, which Windows has no twin of",
   "src/core/research-run-core.test.ts": "research_run runs its program in the hold",
   "src/core/research-run-stop.test.ts": "research_run runs its program in the hold",

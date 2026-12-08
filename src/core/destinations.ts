@@ -443,7 +443,7 @@ export function prepareFundsOut(
     return r.ok ? undefined : notAsked(r.missing)
   }
 
-  switch (path) {
+  switch (words[0] === "transfer" ? "transfer" : path) {
     case "vault transfer": {
       if (first === undefined) return fail("NAME_THE_DESTINATION", `Name where it goes: ${TRANSFER_USAGE}.`)
       const from = flagValue(words, "--from")
@@ -532,6 +532,20 @@ export function prepareFundsOut(
         if (stop) return stop
       }
       if (wallets.length > 1) notes.push(`Demotes ${wallets.length} TEE wallets, one after another under one unlock and one confirm: each is stopped for good, then swept to ${to !== undefined ? terminalText(to, { maxLength: 40 }) : "its pinned vault"}.`)
+      break
+    }
+    // The embedded wallet's own rail and a Hyperliquid deposit to another account: Candle signs, and checks its own
+    // list, but the same lookalike, stopped and new-address checks sit in front.
+    case "transfer":
+    case "perps deposit": {
+      const to = flagValue(words, "--to")
+      if (to === undefined) {
+        if (path === "perps deposit") break
+        return fail("NAME_THE_DESTINATION", "Name where it goes, with --to <address>.")
+      }
+      const d = destination(to, words.indexOf(to), { resolve: false, newAllowed: true })
+      if (!d.ok) return d.why
+      notes.push(`Sends to ${d.d ? destinationWords(d.d) : "a new address"}.`)
       break
     }
   }

@@ -155,7 +155,8 @@ export class Redactor {
       const out: Record<string, unknown> = {}
       for (const [key, inner] of Object.entries(value as Record<string, unknown>)) {
         const lower = key.toLowerCase()
-        if (FORBIDDEN_FIELDS.has(lower)) out[key] = REDACTED
+        // A yes or no holds no secret: the prompt channel's `secret: true` says a step is hidden, and stays.
+        if (FORBIDDEN_FIELDS.has(lower)) out[key] = typeof inner === "boolean" ? inner : REDACTED
         // A factor keeps its type and loses its value, so a record can say which factor was used,
         // never what it was. The core never takes a factor over the socket; this is a backstop.
         else if (lower === "factor") out[key] = this.walk(withoutFactorValue(inner), depth + 1)

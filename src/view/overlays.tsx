@@ -15,6 +15,10 @@ import { chainMenuRows } from "./chain-filter"
 import type { ChainSlug } from "../shared/chains"
 import { walletsMenuRows } from "./panes/wallets"
 import { EveryWalletOverlay } from "./panes/every-wallet"
+import { MoveOverlay } from "./panes/move-form"
+import { historyLines } from "./wallet-history-view"
+import type { WalletHistory } from "../shared/ceremony"
+import type { WalletHome } from "../shared/wallet-home"
 import type { WalletNameEntry } from "../shared/wallet-names"
 import type { WalletGroup } from "../shared/wallet-groups"
 import { pnlWindowRows } from "./panes/pnl"
@@ -311,6 +315,11 @@ export interface OverlayProps {
   allWallets?: PortfolioView["wallets"]
   walletNames?: readonly WalletNameEntry[]
   onEveryWallet?: (which: "pick" | "name" | "clear" | "preview" | "back", index?: number) => void
+  /** The Move form: the wallet home it moves between, and a click on one of its chips. */
+  walletHome?: WalletHome
+  onMoveAct?: (ref: string) => void
+  /** The history saved as CSV. */
+  onHistoryCsv?: (history: WalletHistory) => void
   onCopyWallet?: (address: string) => void
   onFillLine?: (text: string) => void
   /** A Journal row's rows as recorded, their ⧉, and scrolling them. */
@@ -593,6 +602,11 @@ export function Overlays(props: OverlayProps) {
   // The tour draws over the frame itself, where the panes are placed (app.tsx, tour.tsx); so does a folded pane
   // opened over it, from the pane's own lines (pane-overlay.tsx).
   if (o.kind === "tour" || o.kind === "pane") return null
+  if (o.kind === "history") {
+    const chips = o.history && props.onHistoryCsv ? { label: "", chips: [{ name: "⇩ save as CSV", onClick: () => props.onHistoryCsv!(o.history!) }] } : undefined
+    return <Frame width={props.width} height={props.height} title="wallet history" lines={historyLines(o)} hanging={2} {...(chips ? { chips } : {})} scroll={o.scroll ?? 0} footer="newest first · ⏎ saves it as CSV · esc closes" onClick={props.onClose} />
+  }
+  if (o.kind === "move") return <MoveOverlay state={o} home={props.walletHome} width={props.width} height={props.height} onAct={props.onMoveAct ?? (() => {})} />
   // A Build pane's card is drawn whole by the frame (pane-overlay.tsx), not as its details.
   if (o.build) return null
   const card = props.cards.find((c) => c.cardId === o.cardId)

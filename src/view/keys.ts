@@ -67,7 +67,10 @@ import { money } from "./theme"
 import { TOUR_STOPS } from "./tour-stops"
 import { type ChainSlug, isEvmAddress, requestChain } from "../shared/chains"
 import type { WalletHome } from "../shared/wallet-home"
-import { KEY_STRIP, moveFill, pickedOf, VAULT_ROW, withdrawFill } from "./panes/wallet-home"
+import type { CeremonyEvent, CeremonyStart, WalletHistory } from "../shared/ceremony"
+import type { HistoryOverlay } from "./wallet-history-view"
+import { type MoveEffect, type MoveState, type MoveStep, moveClick, moveEvent, moveKey, moveRefused, moveStarted, openMove } from "./move-form"
+import { KEY_STRIP, pickedOf, VAULT_ROW } from "./panes/wallet-home"
 
 export const KILL_WINDOW_MS = 1_000
 export const QUIT_WINDOW_MS = 1_000
@@ -130,10 +133,14 @@ export type Overlay =
   | EveryWalletState
   /** The tour: the stop lit now, of tour.tsx's six. Onboarding's step 4, or the palette's row again. */
   | { kind: "tour"; step: number }
+  /** The Move form, and once started, the CLI's steps drawn in place (move-form.ts). */
+  | MoveState
   /** A pane folded into its tab's strip (the Build tab's bots folder or test run, below 100 columns), open over the frame. */
   | { kind: "pane"; pane: PaneId; scroll?: number }
   /** A typed command's whole answer, too long for the message line: over the frame until a key closes it, scrolled `scroll` lines down. */
   | { kind: "said"; title: string; text: string; scroll?: number }
+  /** The Wallet tab's history: the transfers in and out of every wallet, newest first (wallet-history-view.ts). */
+  | HistoryOverlay
 
 /** The settings menu's rows: visual and workspace preferences only (safety lives under top-bar Candle Key / Safety). */
 export const SETTINGS = [
@@ -283,6 +290,13 @@ export type UiAction =
   | { type: "clickFill"; text: string; cursor?: number; now: number }
   /** The Wallet tab's keys and chips: deposit, move, withdraw, the vault, back, and the vault balances' switch. */
   | { type: "walletAct"; act: string; now: number }
+  /** The Move form: the core's answer to its start, a refusal, one event of its ceremony, a click on one of its chips. */
+  | { type: "moveStarted"; answer: CeremonyStart }
+  | { type: "moveRefused"; words: string; line?: string }
+  | { type: "moveEvent"; event: CeremonyEvent }
+  | { type: "moveAct"; ref: string; now: number }
+  /** The core's answer to the history's read. */
+  | { type: "historyRead"; history?: WalletHistory; failed?: string }
   | { type: "clickHelp"; now: number }
   /** The refusal's "ask the agent" chip. */
   | { type: "clickAsk"; now: number }
@@ -407,6 +421,11 @@ export type UiAction =
 export type Effect =
   /** Open the Connect Candle key/OAuth screen from Safety / top bar. */
   | { type: "openConnect" }
+  /** The Move form's asks of the core: start a move, answer the step the CLI waits on, cancel it. */
+  | MoveEffect
+  /** The Wallet tab's history: read it from the core, or save what was read as CSV. */
+  | { type: "walletHistory" }
+  | { type: "historyCsv"; history: WalletHistory }
   /** The person's choice to read the vault keys' balances over their RPC: the core keeps it. */
   | { type: "vaultBalances"; on: boolean }
   /** One of the Build pane's own chips, by its ref (the harness choice, from the palette). */
@@ -500,6 +519,8 @@ export interface UiContext {
   tabs?: readonly string[]
   /** The Wallet tab is on screen, with the home as last read: d, m, w and v are its keys there. */
   walletTab?: { home?: WalletHome }
+  /** The wallet home wherever the Move form is open. */
+  walletHome?: WalletHome
   /** Every tab, shown or ticked off, in order: the settings menu's ticks and the palette's. */
   tabTicks?: readonly TabTick[]
   /** The tab's layout, for the layout menu. */
@@ -1960,6 +1981,13 @@ function onOverlayKey(state: UiState, key: Key, ctx: UiContext, now: number): St
     if (by !== 0) return done({ ...state, overlay: { kind: "away", scroll: awayScrolled(overlay.scroll, by, ctx.awayMax) } })
     return done(closed)
   }
+  if (overlay.kind === "history") {
+    // It scrolls where it doesn't fit; ⏎ saves it as CSV once read; any other key closes it.
+    const by = key.name === "up" ? -1 : key.name === "down" ? 1 : key.name === "pageup" ? -10 : key.name === "pagedown" ? 10 : 0
+    if (by !== 0) return done({ ...state, overlay: { ...overlay, scroll: Math.max(0, (overlay.scroll ?? 0) + by) } })
+    if ((key.name === "return" || key.name === "enter") && overlay.history) return done(state, { type: "historyCsv", history: overlay.history })
+    return done(closed)
+  }
   if (overlay.kind === "said") {
     // A typed command's answer scrolls where it doesn't fit; any other key closes it.
     const by = key.name === "up" ? -1 : key.name === "down" ? 1 : key.name === "pageup" ? -10 : key.name === "pagedown" ? 10 : 0
@@ -1973,6 +2001,7 @@ function onOverlayKey(state: UiState, key: Key, ctx: UiContext, now: number): St
     return done(closed)
   }
   if (overlay.kind === "everyWallet") return onEveryWalletKey(state, overlay, key, ctx, now)
+  if (overlay.kind === "move") return moveDone(state, moveKey(overlay, ctx.walletHome ?? ctx.walletTab?.home, key))
   if (overlay.kind === "tour") {
     // → or ⏎ goes on (past the last, it ends), ← goes back, Esc ends it; any other key does nothing, so a stray letter never ends it.
     if (key.name === "right" || key.name === "return" || key.name === "enter" || key.name === "space") return tourTo(state, overlay.step + 1)
@@ -2220,6 +2249,15 @@ function onKey(state: UiState, key: Key, ctx: UiContext, now: number): Step {
   return done(insert(t, ch))
 }
 
+/** The Move form after a key or a click: open, closed, or closed onto today's line for the prompt pane. */
+function moveDone(state: UiState, step: MoveStep): Step {
+  const effects = step.effect ? [step.effect] : []
+  if (step.state) return done({ ...state, overlay: step.state }, ...effects)
+  const { overlay: _o, ...closed } = state
+  if (step.fill !== undefined) return done({ ...closed, input: step.fill, cursor: step.fill.length }, ...effects)
+  return done(closed, ...effects)
+}
+
 /** Why the layout menu doesn't open on the Wallet tab. */
 export const WALLET_LAYOUT_KEPT = "The Wallet tab keeps its own layout: pick another tab to change one."
 
@@ -2242,11 +2280,13 @@ function walletAct(state: UiState, act: string, ctx: UiContext, now: number): St
     return done({ ...pick(to.address), walletDeposit: true })
   }
   if (act === "back") return done({ ...state, walletDeposit: undefined })
+  if (act === "history") return done({ ...state, walletDeposit: undefined, overlay: { kind: "history" } }, { type: "walletHistory" })
   if (act === "vault") return done({ ...pick(VAULT_ROW), walletDeposit: undefined })
   if (act === "balancesOn" || act === "balancesOff") return done(state, { type: "vaultBalances", on: act === "balancesOn" })
   if (act === "move" || act === "withdraw") {
-    const fill = act === "move" ? moveFill(picked) : withdrawFill(picked)
-    return done({ ...state, input: fill.text, cursor: fill.cursor })
+    const opened = openMove(home, picked, { withdraw: act === "withdraw" })
+    if (typeof opened === "string") return done(say(state, opened, now))
+    return done({ ...state, walletDeposit: undefined, overlay: opened })
   }
   return done(state)
 }
@@ -2359,6 +2399,16 @@ function stepOnce(state: UiState, action: UiAction, ctx: UiContext): Step {
       return done({ ...state, input: action.text, cursor: action.cursor !== undefined ? Math.max(0, Math.min(action.text.length, action.cursor)) : action.text.length })
     case "walletAct":
       return walletAct(state, action.act, ctx, action.now)
+    case "moveStarted":
+      return state.overlay?.kind === "move" ? done({ ...state, overlay: moveStarted(state.overlay, action.answer) }) : done(state)
+    case "moveRefused":
+      return state.overlay?.kind === "move" ? done({ ...state, overlay: moveRefused(state.overlay, action.words, action.line) }) : done(state)
+    case "moveEvent":
+      return state.overlay?.kind === "move" ? done({ ...state, overlay: moveEvent(state.overlay, action.event) }) : done(state)
+    case "historyRead":
+      return state.overlay?.kind === "history" ? done({ ...state, overlay: { kind: "history", ...(action.history ? { history: action.history } : {}), ...(action.failed ? { failed: action.failed } : {}) } }) : done(state)
+    case "moveAct":
+      return state.overlay?.kind === "move" ? moveDone(state, moveClick(state.overlay, action.ref)) : done(state)
     case "clickAsk":
       return askAgent(state)
     case "clickPick":

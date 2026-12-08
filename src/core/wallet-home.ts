@@ -19,11 +19,13 @@ import {
   CANDLE_SIGNS,
   EMBEDDED_WALLET_GROUP,
   CAPPED_KEYS,
+  hasPerpsAccount,
   type HomeKind,
   type HomeWallet,
   type KeyCap,
   type Machine,
   NO_VAULT_ON_WINDOWS,
+  type PerpsAccount,
   ONLY_YOU_SIGN,
   receiveFor,
   vaultGroupLabel,
@@ -240,11 +242,31 @@ export interface HomeInput {
   /** On: each vault key's balance, read over the person's RPC. */
   vaultBalances: { on: boolean; read: (address: string) => ChainBalance | undefined }
   priceOf: (key: string | undefined) => number | undefined
+  /** An agent wallet's pinned vault key, from the owner's wallets read. */
+  pinnedVault?: (address: string) => string | undefined
+  /** Trusted linked wallets, from the same read: the Move form's saved destinations. */
+  saved?: readonly { address: string; label?: string }[]
+  /** Each wallet's Hyperliquid account as last read (PerpsAccounts). */
+  perps?: (address: string) => PerpsAccount | undefined
 }
 
 export function walletHome(input: HomeInput): WalletHome {
-  const embedded = input.portfolio.wallets.filter((w) => w.kind === "embedded").map((w) => fromView(w, "embedded"))
-  const agents = input.portfolio.wallets.filter((w) => w.kind === "tee").map((w) => fromView(w, "agent"))
+  const withPerps = (w: HomeWallet): HomeWallet => {
+    const perps = hasPerpsAccount(w) ? input.perps?.(w.address) : undefined
+    return perps ? { ...w, perps } : w
+  }
+  const embedded = input.portfolio.wallets.filter((w) => w.kind === "embedded").map((w) => withPerps(fromView(w, "embedded")))
+  const agents = input.portfolio.wallets
+    .filter((w) => w.kind === "tee")
+    .map((w) => {
+      const home = withPerps(fromView(w, "agent"))
+      const pinned = input.pinnedVault?.(w.address)
+      return pinned ? { ...home, pinnedVault: pinned } : home
+    })
+  const saved = (input.saved ?? []).flatMap((s) => {
+    const chain = requestChain(s.address)
+    return chain ? [{ address: s.address, chain, name: s.label ? terminalText(s.label, { maxLength: 40 }) : short(s.address) }] : []
+  })
   // A key the vault promoted is an agent wallet now, shown there once.
   const seen = new Set<string>([...embedded, ...agents].map((w) => addressKey(w.address)))
   const vaultKeys =
@@ -270,7 +292,66 @@ export function walletHome(input: HomeInput): WalletHome {
       vault: input.vaultBalances.on && vaultKeys.length > 0,
     },
     agentsCanSpend: agentsCanSpend(keys),
+    ...(saved.length ? { saved } : {}),
     ...(input.portfolio.readAt === null && input.portfolio.failed ? { failed: input.portfolio.failed } : {}),
+  }
+}
+
+/** Hyperliquid's public `/info`, where an account is read with no key. */
+export const HYPERLIQUID_INFO_URL = "https://api.hyperliquid.xyz/info"
+
+const figure = (v: unknown): number | undefined => {
+  const n = typeof v === "string" && v.trim() !== "" ? Number(v) : typeof v === "number" ? v : Number.NaN
+  return Number.isFinite(n) ? n : undefined
+}
+
+/** A `clearinghouseState` answer as the home's account: Hyperliquid's own `withdrawable`, never one worked out here. */
+export function perpsAccountOf(body: unknown, now: number): PerpsAccount {
+  const b = body && typeof body === "object" ? (body as Record<string, unknown>) : undefined
+  const m = b?.marginSummary && typeof b.marginSummary === "object" ? (b.marginSummary as Record<string, unknown>) : undefined
+  const accountUsd = figure(m?.accountValue)
+  const marginUsedUsd = figure(m?.totalMarginUsed)
+  const withdrawableUsd = figure(b?.withdrawable)
+  if (accountUsd === undefined || marginUsedUsd === undefined || withdrawableUsd === undefined) return { read: false, why: "Hyperliquid's answer wasn't an account" }
+  return { read: true, accountUsd, marginUsedUsd, withdrawableUsd, positions: Array.isArray(b?.assetPositions) ? b.assetPositions.length : 0, readAt: now }
+}
+
+/** One wallet's Hyperliquid account on the main dex. Never throws: a failed read says why. */
+export async function readPerpsAccount(address: string, o: { now: number; fetch?: typeof fetch; timeoutMs?: number }): Promise<PerpsAccount> {
+  try {
+    const res = await (o.fetch ?? fetch)(HYPERLIQUID_INFO_URL, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ type: "clearinghouseState", user: address }),
+      signal: AbortSignal.timeout(o.timeoutMs ?? 8_000),
+    })
+    if (!res.ok) return { read: false, why: `Hyperliquid answered ${res.status}` }
+    return perpsAccountOf(await res.json(), o.now)
+  } catch {
+    return { read: false, why: "Hyperliquid didn't answer" }
+  }
+}
+
+/** Each wallet's Hyperliquid account, read again once a minute old, or when the person asks for a fresh home. */
+export class PerpsAccounts {
+  private readonly held = new Map<string, { account: PerpsAccount; at: number }>()
+
+  constructor(private readonly deps: { read: (address: string) => Promise<PerpsAccount>; now: () => number; maxAgeMs?: number }) {}
+
+  async refresh(addresses: readonly string[], fresh: boolean): Promise<void> {
+    const maxAge = this.deps.maxAgeMs ?? 60_000
+    await Promise.all(
+      addresses.map(async (address) => {
+        const key = addressKey(address)
+        const was = this.held.get(key)
+        if (!fresh && was && this.deps.now() - was.at < maxAge) return
+        this.held.set(key, { account: await this.deps.read(address), at: this.deps.now() })
+      }),
+    )
+  }
+
+  get(address: string): PerpsAccount | undefined {
+    return this.held.get(addressKey(address))?.account
   }
 }
 

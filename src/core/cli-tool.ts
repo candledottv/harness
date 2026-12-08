@@ -12,6 +12,7 @@
 // allowlist (who or where it runs, paths, `--yes`, `--rpc-url`: the core adds those where allowed);
 // a `--flag=value` form; a positional path; an argument that's really a second command; more than 64
 // arguments or 4 KiB.
+import { CHANNEL_CLI } from "../shared/ceremony"
 import { canonicalJson } from "../shared/canonical-json"
 import { isEvmAddress } from "../shared/chains"
 import type { Redactor } from "../shared/redact"
@@ -65,10 +66,14 @@ export interface ResolvedCall {
 
 type Resolution = { ok: true; call: ResolvedCall } | { ok: false; code: string; message: string }
 
+export type CeremonyCheck =
+  | { ok: true; words: string[]; argv: string[]; notes: string[]; fundsOut: boolean; newAddress?: string; warning?: string; exit3?: string }
+  | { ok: false; code: string; message: string }
+
 const fail = (code: string, message: string): Resolution => ({ ok: false, code, message })
 
 /** Checks a call against the table and the row's allowlist. Pure: nothing runs. */
-export function resolveCall(input: { command: unknown; subcommand?: unknown; args?: unknown; agent?: unknown }, ctx: { defaultAgent: string; agents: ReadonlySet<string> }): Resolution {
+export function resolveCall(input: { command: unknown; subcommand?: unknown; args?: unknown; agent?: unknown }, ctx: { defaultAgent: string; agents: ReadonlySet<string>; lifts?: readonly string[] }): Resolution {
   // `wallet` is the CLI's alias for `wallets`: resolved as the CLI resolves it, before the table.
   const command = typeof input.command === "string" ? canonicalCommand(input.command) : input.command
   const subcommand = input.subcommand ?? null
@@ -100,7 +105,7 @@ export function resolveCall(input: { command: unknown; subcommand?: unknown; arg
   if (!row) return fail("NOT_IN_MAP", `candle ${base} isn't in the Candle Harness's map yet.`)
   const head = action ? [rest.shift()!] : []
 
-  const allowed = allowedFlags(entry, head[0], row.pane?.lifts)
+  const allowed = allowedFlags(entry, head[0], [...(row.pane?.lifts ?? []), ...(ctx.lifts ?? [])])
   const flags = new Map<string, string | true>()
   const positionals: string[] = []
   for (let i = 0; i < rest.length; i++) {
@@ -778,6 +783,56 @@ export class CliTool {
       return undefined
     }
     return version
+  }
+
+  private channelCurrent = false
+
+  /** The CLI's version when it's older than the first that speaks the prompt channel; undefined when new enough or unread. */
+  async olderThanChannel(): Promise<string | undefined> {
+    if (this.channelCurrent) return undefined
+    const run = await this.deps.cli.runExact({ argv: ["--version"], json: false, timeoutMs: 15_000 }).catch(() => undefined)
+    const version = run?.exitCode === 0 ? /(\d+\.\d+\.\d+)/.exec(run.stdout)?.[1] : undefined
+    if (version === undefined) return undefined
+    if (versionAtLeast(version, CHANNEL_CLI)) {
+      this.channelCurrent = true
+      return undefined
+    }
+    return version
+  }
+
+  /**
+   * A Move form's command, checked as a typed line is: against the CLI's table with the rail's lifts, then every
+   * funds-out guard the prompt pane's rows meet. Nothing runs here.
+   */
+  async prepareCeremony(words: readonly string[], opts: { lifts: readonly string[]; agent?: string }): Promise<CeremonyCheck> {
+    const [command, maybeSub, ...rest] = words
+    const hasSub = maybeSub !== undefined && sourceFor(canonicalCommand(command!), maybeSub) !== undefined
+    const who = opts.agent ?? "owner"
+    const resolved = resolveCall({ command, subcommand: hasSub ? maybeSub : undefined, args: hasSub ? rest : [maybeSub, ...rest].filter((w) => w !== undefined) }, { defaultAgent: who, agents: new Set([who]), lifts: opts.lifts })
+    if (!resolved.ok) return resolved
+    const call = resolved.call
+    if (call.rule === "never" || call.rule === "mcp") return { ok: false, code: "NOT_IN_THE_HARNESS", message: `candle ${call.row.path} isn't one the Move form runs. Nothing was run.` }
+    const made = prepareFundsOut(call.argv, {
+      known: (await this.deps.destinations?.()) ?? [],
+      asked: undefined,
+      typed: true,
+      valueFlags: call.valueFlags,
+      ...(this.deps.teeEnabled ? { teeEnabled: this.deps.teeEnabled } : {}),
+      ...(this.deps.pinnedVault ? { pinnedVault: this.deps.pinnedVault } : {}),
+      ...(this.deps.gone ? { gone: this.deps.gone } : {}),
+    })
+    if (!made.ok) return made
+    const warning = [made.warning, call.row.path === "vault demote" ? DEMOTE_IS_FINAL : undefined].filter((w) => w !== undefined).join(" ")
+    return {
+      ok: true,
+      words: made.words,
+      argv: this.deps.cli.finalArgs({ args: made.words, withRpcUrl: call.withRpcUrl }),
+      notes: made.notes,
+      fundsOut: call.rule === "funds-out" || call.row.path === "vault fund" || call.row.path === "vault demote" || call.row.path.startsWith("perps "),
+      ...(made.newAddress ? { newAddress: made.newAddress } : {}),
+      ...(warning ? { warning } : {}),
+      ...(call.row.pane?.exit3 ? { exit3: call.row.pane.exit3 } : {}),
+    }
   }
 
   /** One owner read's JSON, or undefined when it didn't answer. */

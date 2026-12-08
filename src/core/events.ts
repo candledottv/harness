@@ -30,10 +30,10 @@ export const REPLAY_BUFFER = 1000
 const REPLAYED = new Set(["cards", "operations", "agent"])
 const OWNED = new Set(["cards", "operations"])
 /** Sent to one view alone, whatever its role (the agent's change to the screen, and a notification, go to the view last used). */
-const DIRECTED = new Set(["asks", "notices", "bot"])
+const DIRECTED = new Set(["asks", "notices", "bot", "ceremony"])
 // `status` and `hacc` carry every agent's limits, spend, wallets and plan; an agent reads its own through its tools.
-const VIEW_ONLY = new Set(["status", "hacc", "activity", "agent", "portfolio", "wallets", "engine", "memory", "skills", "views", "asks", "feeds", "pnl", "research", "autonomy", "away", "onboarding", "triggers", "bots", "notices"])
-const TOPICS = new Set(["status", "cards", "operations", "activity", "agent", "market", "portfolio", "wallets", "engine", "hacc", "signals", "signals:mine", "memory", "skills", "views", "asks", "feeds", "pnl", "research", "autonomy", "away", "onboarding", "triggers", "bots", "notices", "bot"])
+const VIEW_ONLY = new Set(["status", "ceremony", "hacc", "activity", "agent", "portfolio", "wallets", "engine", "memory", "skills", "views", "asks", "feeds", "pnl", "research", "autonomy", "away", "onboarding", "triggers", "bots", "notices"])
+const TOPICS = new Set(["status", "ceremony", "cards", "operations", "activity", "agent", "market", "portfolio", "wallets", "engine", "hacc", "signals", "signals:mine", "memory", "skills", "views", "asks", "feeds", "pnl", "research", "autonomy", "away", "onboarding", "triggers", "bots", "notices", "bot"])
 /** What a code bot may subscribe to: what's told to it, and Hacc's tape. */
 const BOT_TOPICS = new Set(["bot", "signals"])
 
