@@ -11,7 +11,7 @@ import { act } from "react"
 import { CLOCK, drawScene, EMBEDDED } from "../../test/frame-scenes"
 import { fullHome, VAULT_KEY } from "../../test/wallet-home-scene"
 import type { CeremonyEvent } from "../shared/ceremony"
-import { vaultTodos } from "../shared/vault-flows"
+import { RESTORE_COUNT_MAX, vaultTodos } from "../shared/vault-flows"
 import { NO_VAULT_ON_WINDOWS, type VaultState, vaultGroupLabel, type WalletHome } from "../shared/wallet-home"
 import { WALLET_TOPIC } from "../shared/wallet-topic"
 
@@ -58,6 +58,7 @@ async function keys(s: Drawn["setup"], ...pressed: string[]) {
     await act(async () => {
       if (k === "up" || k === "down" || k === "left" || k === "right") s.mockInput.pressArrow(k)
       else if (k === "enter") s.mockInput.pressEnter()
+      else if (k === "backspace") s.mockInput.pressBackspace()
       else if (k === "esc") {
         s.mockInput.pressEscape()
         await Bun.sleep(30)
@@ -116,6 +117,22 @@ test("the vault card says what's next from its status alone, offers each step he
   expect(flat(none.setup)).toContain("restore from your 24 words")
 })
 
+test("restore: how many of each the person had, typed; one left empty goes as the CLI's own 1, one past its bound never goes", async () => {
+  const none = await walletTab(120, 30, fullHome({ vault: { state: "missing", readAt: CLOCK } }))
+  none.session.flowAnswer = (params) => ({ state: "started", ceremonyId: "flow-3", flow: params.flow, command: "candle vault restore --phrase --count 3 --tee-count 2", notes: [], sensitive: true })
+  await keys(none.setup, "v")
+  await click(none.setup, "restore from your 24 words")
+  expect(flat(none.setup)).toContain("never makes a new key")
+  await keys(none.setup, "9999", "enter", "2", "enter", "enter")
+  expect(flat(none.setup)).toContain(`Each count is a whole number from 0 to ${RESTORE_COUNT_MAX}, or empty.`)
+  expect(asked(none, "vault.flow")).toEqual([])
+  await keys(none.setup, "up", "up", "backspace", "backspace", "backspace")
+  await keys(none.setup, "3")
+  await compare("vault-flow-restore-120x30", none.setup)
+  await keys(none.setup, "down", "down", "enter")
+  expect(asked(none, "vault.flow")).toEqual([{ flow: "restore", counts: { vault: 3, tee: 2 } }])
+})
+
 test("show the recovery phrase: the CLI's steps in place, the passphrase typed hidden, the words gone when the CLI clears them and when it ends", async () => {
   const drawn = await walletTab(120, 30)
   drawn.session.flowAnswer = (params) => ({ state: "started", ceremonyId: "flow-1", flow: params.flow, command: "candle vault phrase show", notes: [], sensitive: true })
@@ -151,11 +168,14 @@ test("show the recovery phrase: the CLI's steps in place, the passphrase typed h
   for (const w of WORDS) expect(drawn.setup.captureCharFrame()).not.toContain(w)
   expect(flat(drawn.setup)).toContain("the CLI cleared its screen")
   await keys(drawn.setup, WORDS[2]!, "enter")
+  // What it says after the last answer is its closing note, and stays; the words it showed before don't.
+  await push(drawn, { ceremonyId: id, type: "step", step: step(7, "show", "Read-back matched.\n"), sensitive: true })
   await push(drawn, { ceremonyId: id, type: "ended", outcome: { kind: "finished", exitCode: 0, words: "Done: show the recovery phrase finished." } })
   await settle(drawn.setup)
   const ended = drawn.setup.captureCharFrame()
   for (const w of WORDS) expect(ended).not.toContain(w)
-  expect(flat(drawn.setup)).toContain("What it showed is gone from this window.")
+  expect(flat(drawn.setup)).toContain("What it showed before your last answer is gone from this window.")
+  expect(flat(drawn.setup)).toContain("Read-back matched.")
   await compare("vault-flow-ended-120x30", drawn.setup)
   for (const r of drawn.session.requests.filter((x) => x.method !== "ceremony.answer")) expect(JSON.stringify(r)).not.toContain(SECRET)
 })

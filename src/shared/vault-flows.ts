@@ -137,7 +137,21 @@ export interface VaultFlowRequest {
   from?: string
   /** `promote`: the agent whose key it's bound to. */
   agent?: string
+  /** `restore`: how many of each the person had. One left out is the CLI's own 1. */
+  counts?: Partial<Record<RestoreCount, number>>
 }
+
+export type RestoreCount = "vault" | "tee" | "external"
+/** The CLI's bounds on each branch it derives (commands/vault-restore.ts), in the order its flags go. */
+export const RESTORE_COUNTS: Readonly<Record<RestoreCount, { flag: string; field: string }>> = {
+  vault: { flag: "--count", field: "Your vault keys" },
+  tee: { flag: "--tee-count", field: "Agent wallets" },
+  external: { flag: "--external-count", field: "External keys" },
+}
+/** The CLI takes any whole number from 0; its own gap scan stops at 500 (SCAN_CEILING), and so does this. */
+export const RESTORE_COUNT_MAX = 500
+export const RESTORE_COUNTS_HELP =
+  "How many vault keys, agent wallets and external keys (candle external new) you had, if more than one. The CLI derives each from 0 up to that number from your words and never makes a new key, so a larger number is safe: it only finds addresses your words already hold. One left empty is 1."
 
 export interface VaultFlowStart {
   state: "started"
@@ -174,9 +188,14 @@ export function flowProblem(req: VaultFlowRequest, mac: boolean): string | undef
       if (typeof req.from !== "string" || !LABEL.test(req.from)) return "Pick the vault key it sweeps home to."
       if (typeof req.agent !== "string" || !/^[a-z0-9][a-z0-9_-]{0,31}$/.test(req.agent)) return "Pick the agent it's for."
       return typeof req.label === "string" && LABEL.test(req.label) ? undefined : "Name it: letters, digits, dot, dash or underscore, up to 40."
+    case "restore": {
+      if (req.counts === undefined) return undefined
+      const fits = (n: unknown) => typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= RESTORE_COUNT_MAX
+      const ok = typeof req.counts === "object" && req.counts !== null && !Array.isArray(req.counts) && Object.entries(req.counts).every(([k, n]) => Object.hasOwn(RESTORE_COUNTS, k) && fits(n))
+      return ok ? undefined : `Each count is a whole number from 0 to ${RESTORE_COUNT_MAX}, or empty.`
+    }
     case "setup":
     case "phrase-show":
-    case "restore":
       return undefined
   }
   return "That isn't one of the vault's steps."

@@ -7,8 +7,8 @@ import { mkdtempSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { CEREMONY_TOPIC } from "../src/shared/ceremony"
 import { WALLET_HOME_METHOD, type WalletHome } from "../src/shared/wallet-home"
-import { type ChannelShape, drive, type Driven, FLOWS, NOWHERE, type Person, PINNED_CLI, readShapes, shapeOf, shownOf, startFlow, startMove } from "./channel-pairing"
-import { cleanupHomes, startTestCore, type TestCore } from "./core-fixture"
+import { type ChannelShape, drive, type Driven, FLOWS, NOWHERE, type Person, PINNED_CLI, RESTORE_ASKED, readShapes, shapeOf, shownOf, startFlow, startMove } from "./channel-pairing"
+import { cleanupHomes, fakeCandle, startTestCore, type TestCore } from "./core-fixture"
 import type { TestClient } from "./core-test-client"
 import { TMP } from "./tmp"
 
@@ -23,9 +23,11 @@ const PHRASE = "abandon ability able about above absent absorb abstract absurd a
 const OWN = "own-passphrase-chosen-for-the-fake"
 
 async function fakeCore(cliDir: string, vaultKeys: { address: string; label: string }[] = []): Promise<TestClient> {
+  // An RPC set, as the live pairing's core has: the CLI is handed it as CANDLE_SOLANA_RPC_URL, never on its command line.
+  const candle = { mcp: { route: "cli" as const, path: "candle-mcp" }, cliPath: await fakeCandle(), rpcUrl: "http://127.0.0.1:9/never-read", profile: undefined }
   const t = await startTestCore(
     { env: { ...process.env, CANDLE_CONFIG_DIR: cliDir } },
-    { before: (p) => vaultKeys.length && writeFileSync(p.destinations, `${JSON.stringify({ vaultList: vaultKeys.map((k) => ({ ...k, kind: "vault-key" })) })}\n`, { mode: 0o600 }) },
+    { config: { candle }, before: (p) => vaultKeys.length && writeFileSync(p.destinations, `${JSON.stringify({ vaultList: vaultKeys.map((k) => ({ ...k, kind: "vault-key" })) })}\n`, { mode: 0o600 }) },
   )
   cores.push(t)
   const view = await t.view()
@@ -50,6 +52,7 @@ test.skipIf(process.platform === "win32")("the fake CLI's ceremonies have the sh
   await run(FLOWS.phrase, () => startFlow(view, { flow: "phrase-show" }), made)
   await run(FLOWS.phraseStopped, () => startFlow(view, { flow: "phrase-show" }), { ...made, stopAt: /^Press Enter when you have saved the 24 words/ })
   await run(FLOWS.newKey, () => startFlow(view, { flow: "new-key", chain: "solana", label: "cold" }), made)
+  await run(FLOWS.newKeySecond, () => startFlow(view, { flow: "new-key", chain: "solana", label: "warm" }), made)
   const cold = /Address\s+([1-9A-HJ-NP-Za-km-z]{32,44})/.exec(shownOf(runs.get(FLOWS.newKey)!.shown))?.[1]
   expect(cold).toBeDefined()
   view = await fakeCore(a, [{ address: cold!, label: "cold" }])
@@ -65,7 +68,7 @@ test.skipIf(process.platform === "win32")("the fake CLI's ceremonies have the sh
   view = await fakeCore(cliHome())
   await run(FLOWS.setupOwn, () => startFlow(view, { flow: "setup" }), { own: OWN, passphrase: OWN, showPhrase: false })
   view = await fakeCore(cliHome())
-  await run(FLOWS.restore, () => startFlow(view, { flow: "restore" }), { own: OWN, passphrase: OWN, phrase: PHRASE.split(" ") })
+  await run(FLOWS.restore, () => startFlow(view, { flow: "restore", counts: RESTORE_ASKED }), { own: OWN, passphrase: OWN, phrase: PHRASE.split(" ") })
 
   const recorded = readShapes()
   expect(recorded.cli).toBe(PINNED_CLI)

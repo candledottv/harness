@@ -1,7 +1,7 @@
 // The vault flows' words (shared/vault-flows.ts holds the table): a flow and the view's fields to the candle command
 // that does it, each field checked here, never a command line. Nothing here runs: core-main starts the words over the
 // CLI's prompt channel, as it does a Move form rail.
-import { flowProblem, VAULT_FLOWS, type VaultFlowId, type VaultFlowRequest } from "../shared/vault-flows"
+import { flowProblem, RESTORE_COUNTS, type RestoreCount, VAULT_FLOWS, type VaultFlowId, type VaultFlowRequest } from "../shared/vault-flows"
 import type { WayIn } from "../shared/wallet-home"
 
 export type FlowWords = { ok: true; words: string[]; withRpcUrl: boolean } | { ok: false; code: string; message: string }
@@ -38,8 +38,10 @@ export function flowWords(
       return { ok: true, words: ["vault", "verify-backup", req.path!], withRpcUrl: false }
     case "phrase-show":
       return { ok: true, words: ["vault", "phrase", "show"], withRpcUrl: false }
-    case "restore":
-      return { ok: true, words: ["vault", "restore", "--phrase"], withRpcUrl: true }
+    case "restore": {
+      const counts = (Object.keys(RESTORE_COUNTS) as RestoreCount[]).flatMap((k) => (req.counts?.[k] === undefined ? [] : [RESTORE_COUNTS[k].flag, String(req.counts[k])]))
+      return { ok: true, words: ["vault", "restore", "--phrase", ...counts], withRpcUrl: true }
+    }
     case "new-key":
       if (ctx.vaultLabels.some((l) => l.toLowerCase() === req.label!.toLowerCase())) return no("LABEL_TAKEN", `The vault already has a key called ${req.label}.`)
       return { ok: true, words: ["vault", "new-key", "--chain", req.chain!, "--label", req.label!], withRpcUrl: false }

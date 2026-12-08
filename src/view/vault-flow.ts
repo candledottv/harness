@@ -2,7 +2,7 @@
 // in place (ceremony-run.ts). "New agent wallet" is one wizard: promote, then fund it on the Move form's own rail.
 // Pure: keys.ts routes keys here and app.tsx sends what it asks; a test reads what's drawn.
 import type { CeremonyEvent } from "../shared/ceremony"
-import { FACTOR_WORDS, type FactorChoice, flowProblem, MAC_FACTORS, NEW_AGENT_WALLET_STEPS, VAULT_FLOWS, type VaultFlowId, type VaultFlowRequest, type VaultFlowStart } from "../shared/vault-flows"
+import { FACTOR_WORDS, type FactorChoice, flowProblem, MAC_FACTORS, NEW_AGENT_WALLET_STEPS, RESTORE_COUNT_MAX, RESTORE_COUNTS, RESTORE_COUNTS_HELP, type RestoreCount, VAULT_FLOWS, type VaultFlowId, type VaultFlowRequest, type VaultFlowStart } from "../shared/vault-flows"
 import { type HomeWallet, vaultGroupLabel, type WalletHome, type WayIn } from "../shared/wallet-home"
 import { short } from "../shared/wallet-names"
 import { type CeremonyRun, newRun, promptPaneLines, type RunEffect, runEvent, runKey, runLines } from "./ceremony-run"
@@ -10,7 +10,7 @@ import { wrap } from "./format"
 import { blank, chip, type Line, line, type Seg } from "./panes/lines"
 import { C } from "./theme"
 
-type Field = "factor" | "envelope" | "path" | "chain" | "label" | "from" | "agent"
+type Field = "factor" | "envelope" | "path" | "chain" | "label" | "from" | "agent" | RestoreCount
 
 const FIELDS: Readonly<Record<VaultFlowId, readonly Field[]>> = {
   setup: [],
@@ -19,7 +19,7 @@ const FIELDS: Readonly<Record<VaultFlowId, readonly Field[]>> = {
   backup: ["path"],
   "verify-backup": ["path"],
   "phrase-show": [],
-  restore: [],
+  restore: ["vault", "tee", "external"],
   "new-key": ["chain", "label"],
   promote: ["from", "agent", "label"],
 }
@@ -37,6 +37,8 @@ export interface VaultFlowState {
   label: string
   from: number
   agent: number
+  /** `restore`: each count as typed, digits only; empty is the CLI's own 1. */
+  counts: Record<RestoreCount, string>
   problem?: string
   starting?: true
   refused?: { words: string; line?: string }
@@ -56,6 +58,7 @@ export interface VaultFlowStep {
   fundFrom?: string
 }
 
+const isCount = (f: Field): f is RestoreCount => Object.hasOwn(RESTORE_COUNTS, f)
 const macHome = (home: WalletHome | undefined) => home?.vault.label === vaultGroupLabel("mac")
 const factorsOf = (home: WalletHome | undefined): FactorChoice[] => (Object.keys(FACTOR_WORDS) as FactorChoice[]).filter((f) => macHome(home) || !MAC_FACTORS.includes(f))
 const waysOf = (home: WalletHome | undefined): (WayIn & { id: string })[] => (home?.vault.vault.state === "present" ? home.vault.vault.waysIn.filter((w): w is WayIn & { id: string } => w.id !== undefined) : [])
@@ -63,7 +66,7 @@ const vaultKeysOf = (home: WalletHome | undefined): (HomeWallet & { label: strin
 const agentsOf = (home: WalletHome | undefined): string[] => home?.agents.keys.map((k) => k.agent) ?? []
 
 export function openVaultFlow(flow: VaultFlowId): VaultFlowState {
-  return { kind: "vaultFlow", flow, stage: "intro", field: 0, factor: 0, envelope: 0, path: "", chain: "solana", label: "", from: 0, agent: 0, answer: "" }
+  return { kind: "vaultFlow", flow, stage: "intro", field: 0, factor: 0, envelope: 0, path: "", chain: "solana", label: "", from: 0, agent: 0, counts: { vault: "", tee: "", external: "" }, answer: "" }
 }
 
 /** What goes to the core: the flow and its fields, never a command line; or why it can't go yet. */
@@ -89,6 +92,7 @@ export function flowRequest(s: VaultFlowState, home: WalletHome | undefined): Va
       req.agent = agent
     }
     if (f === "label") req.label = s.label.trim() || (s.flow === "promote" && req.agent ? `${req.agent}-tee` : "")
+    if (isCount(f) && s.counts[f] !== "") req.counts = { ...req.counts, [f]: Number(s.counts[f]) }
   }
   return flowProblem(req, macHome(home)) ?? req
 }
@@ -165,6 +169,12 @@ export function vaultFlowKey(s: VaultFlowState, home: WalletHome | undefined, ke
     if (field === "agent") return { state: { ...clear, agent: cycle(s.agent, agentsOf(home).length, step) } }
     return { state: s }
   }
+  if (field !== undefined && isCount(field)) {
+    const now = s.counts[field]
+    if (key.name === "backspace") return { state: { ...clear, counts: { ...s.counts, [field]: now.slice(0, -1) } } }
+    if (ch !== undefined && /[0-9]/.test(ch) && now.length < String(RESTORE_COUNT_MAX).length) return { state: { ...clear, counts: { ...s.counts, [field]: now + ch } } }
+    return { state: s }
+  }
   if (field === "path" || field === "label") {
     const now = field === "path" ? s.path : s.label
     if (key.name === "backspace") return { state: { ...clear, [field]: now.slice(0, -1) } }
@@ -187,11 +197,23 @@ export function vaultFlowClick(s: VaultFlowState, home: WalletHome | undefined, 
 // The lines.
 
 const LABEL_W = 9
-const FIELD_NAME: Readonly<Record<Field, string>> = { factor: "Kind", envelope: "Way in", path: "Where", chain: "Chain", label: "Name", from: "Home to", agent: "For" }
+const FIELD_NAME: Readonly<Record<Field, string>> = {
+  factor: "Kind",
+  envelope: "Way in",
+  path: "Where",
+  chain: "Chain",
+  label: "Name",
+  from: "Home to",
+  agent: "For",
+  vault: RESTORE_COUNTS.vault.field,
+  tee: RESTORE_COUNTS.tee.field,
+  external: RESTORE_COUNTS.external.field,
+}
 
 function fieldLine(s: VaultFlowState, f: Field, i: number, text: string, opts: { cycles?: boolean; typed?: boolean }): Line {
   const lit = s.stage === "intro" && s.field === i
-  const segs: Seg[] = [{ text: lit ? "▸ " : "  ", fg: C.hi }, { text: FIELD_NAME[f].padEnd(LABEL_W), fg: C.dim }]
+  const width = Math.max(LABEL_W, ...FIELDS[s.flow].map((g) => FIELD_NAME[g].length + 1))
+  const segs: Seg[] = [{ text: lit ? "▸ " : "  ", fg: C.hi }, { text: FIELD_NAME[f].padEnd(width), fg: C.dim }]
   if (opts.cycles && lit) segs.push({ text: `‹ ${text} ›`, fg: C.hi, bold: true })
   else segs.push({ text, fg: text.startsWith("(") ? C.dim : C.hi, ...(lit ? { bold: true } : {}) })
   if (opts.typed && lit) segs.push({ text: "▏", fg: C.hi })
@@ -212,6 +234,7 @@ function fieldLines(s: VaultFlowState, home: WalletHome | undefined): Line[] {
       return fieldLine(s, f, i, key ? `${key.label} (${short(key.address)})` : "(unlock to list your vault keys)", { cycles: true })
     }
     if (f === "agent") return fieldLine(s, f, i, agentsOf(home)[s.agent] ?? "(no agent has a key here)", { cycles: true })
+    if (isCount(f)) return fieldLine(s, f, i, s.counts[f] || "(1)", { typed: true })
     const agent = agentsOf(home)[s.agent]
     return fieldLine(s, f, i, s.label || (s.flow === "promote" && agent ? `(${agent}-tee)` : "(letters, digits, dot, dash)"), { typed: true })
   })
@@ -225,6 +248,7 @@ function introLines(s: VaultFlowState, home: WalletHome | undefined, width: numb
   out.push(line(`Runs     ${flow.runs}, step by step here`, C.dim))
   if (flow.sensitive) out.push(...wrap("It may show a secret. Write it down away from any screen: nothing of it is kept here once the CLI clears it.", width).map((t) => line(t, C.look)))
   const fields = fieldLines(s, home)
+  if (s.flow === "restore") out.push(blank(), ...wrap(RESTORE_COUNTS_HELP, width).map((t) => line(t, C.dim)))
   if (fields.length) out.push(blank(), ...fields)
   if (s.flow === "promote" && vaultKeysOf(home).length === 0) out.push(blank(), { segs: [{ ...chip("unlock to list", "wallet"), ref: "fill:candle vault list" }, { text: "  lists your vault keys in the prompt pane", fg: C.dim }] })
   out.push(blank())

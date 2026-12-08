@@ -18,9 +18,10 @@ import { CandleCli } from "../src/core/candle-cli"
 import type { ChannelRun } from "../src/core/ceremony"
 import { CEREMONY_TOPIC } from "../src/shared/ceremony"
 import { rowFor } from "../src/shared/cli-table"
+import { newRun, runEvent, runLines } from "../src/view/ceremony-run"
 import { type VaultState, WALLET_HOME_METHOD, type WalletHome } from "../src/shared/wallet-home"
 import { WALLET_TOPIC } from "../src/shared/wallet-topic"
-import { type ChannelShape, drive, type Driven, FLOWS, NOWHERE, type Person, PINNED_CLI, phraseOn, readShapes, SHAPES_FILE, shapeOf, shownOf, startFlow, startMove } from "./channel-pairing"
+import { type ChannelShape, drive, type Driven, FLOWS, NOWHERE, type Person, PINNED_CLI, phraseOn, RESTORE_ASKED, readShapes, SHAPES_FILE, shapeOf, shownOf, startFlow, startMove } from "./channel-pairing"
 import { cleanupHomes, startTestCore, type TestCore } from "./core-fixture"
 import type { TestClient } from "./core-test-client"
 import { pairingGround, thisMachine } from "./pairing-ground"
@@ -199,6 +200,7 @@ function pairing(temp: string): void {
   const backupFile = join(home, "backups", "vault.candlevault")
   const shown = { phrase: [] as string[], rows: [] as string[], added: "" }
   let cold = ""
+  let warm = ""
 
   /** The vault as the core reads `vault status --json` now, for the views. */
   async function vaultNow(view: TestClient): Promise<VaultState> {
@@ -253,6 +255,15 @@ function pairing(temp: string): void {
       expect(d.outcome.kind).toBe("finished")
       cold = /Address\s+([1-9A-HJ-NP-Za-km-z]{32,44})/.exec(shownOf(d.shown))?.[1] ?? ""
       expect(cold).not.toBe("")
+    }, 120_000)
+
+    test(FLOWS.newKeySecond, async () => {
+      const { view } = await pairedCore(configA)
+      const d = await paired(FLOWS.newKeySecond, view, () => startFlow(view, { flow: "new-key", chain: "solana", label: "warm" }), made)
+      expect(d.outcome.kind).toBe("finished")
+      warm = /Address\s+([1-9A-HJ-NP-Za-km-z]{32,44})/.exec(shownOf(d.shown))?.[1] ?? ""
+      expect(warm).not.toBe("")
+      expect(warm).not.toBe(cold)
     }, 120_000)
 
     test(FLOWS.sendDeclined, async () => {
@@ -320,9 +331,19 @@ function pairing(temp: string): void {
 
     test(FLOWS.restore, async () => {
       const { view } = await pairedCore(configC)
-      const d = await paired(FLOWS.restore, view, () => startFlow(view, { flow: "restore" }), { own: ownRestored, passphrase: ownRestored, phrase: shown.phrase })
+      const d = await paired(FLOWS.restore, view, () => startFlow(view, { flow: "restore", counts: RESTORE_ASKED }), { own: ownRestored, passphrase: ownRestored, phrase: shown.phrase })
       // No API key is stored on the runner, so no exposure is read: exit 3, in the restore's own words.
       expect(d.outcome).toMatchObject({ kind: "pending", exitCode: 3, words: rowFor("vault restore")!.pane!.exit3 })
+      // Both keys the vault had come back at their own paths, and as many as were asked for on each branch.
+      const keys = [...shownOf(d.shown).matchAll(/Address\s+(\S+)\n\s+Derivation\s+(\S+)/g)].map(([, address, path]) => ({ address: address!, path: path! }))
+      expect(keys.filter((k) => k.path.endsWith("/0'")).map((k) => k.path).sort()).toEqual(["m/44'/501'/0'/0'", "m/44'/501'/1'/0'", "m/44'/501'/2'/0'"])
+      expect(["m/44'/501'/0'/0'", "m/44'/501'/1'/0'"].map((p) => keys.find((k) => k.path === p)?.address)).toEqual([cold, warm])
+      expect(keys).toHaveLength(RESTORE_ASKED.vault + RESTORE_ASKED.tee + 1)
+      // The view keeps the CLI's closing notes once it ends, its hint for the branch left at 1 too, and no secret.
+      const run = d.events.reduce(runEvent, newRun({ ceremonyId: d.ceremonyId, command: "candle vault restore", notes: [], sensitive: true }))
+      const kept = runLines(run, "", 200, "flow").map((l) => l.segs.map((s) => s.text).join("")).join("\n")
+      for (const note of ["This vault does not allocate.", "solanaExternal: index 0 only.", "A gap scan runs only with --rpc-url on this command;", cold, warm]) expect(kept).toContain(note)
+      for (const s of secretsOf(own, made.passphrase!, shown.phrase, shown.rows, shown.added, ownRestored, keyring)) expect({ what: s.what, kept: kept.includes(s.text) }).toEqual({ what: s.what, kept: false })
       expect(existsSync(join(configC, "vault.enc"))).toBe(true)
     }, 120_000)
 

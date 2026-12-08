@@ -1,6 +1,301 @@
 {
   "cli": "0.13.75",
   "flows": {
+    "backup to a file": {
+      "steps": [
+        {
+          "kind": "secret",
+          "text": "Vault passphrase (input hidden): ",
+          "then": "answer"
+        },
+        {
+          "kind": "show"
+        }
+      ],
+      "exitCode": 0,
+      "outcome": "finished",
+      "said": [
+        "Backup written",
+        "Backup verified",
+        "all 8 passed, in order"
+      ]
+    },
+    "factor-add passphrase: a second passphrase it makes, typed back": {
+      "steps": [
+        {
+          "kind": "secret",
+          "text": "Current vault passphrase, to unlock (input hidden): ",
+          "then": "answer"
+        },
+        {
+          "kind": "show"
+        },
+        {
+          "kind": "secret",
+          "text": "Type it back in full to confirm (input hidden): ",
+          "then": "answer"
+        },
+        {
+          "kind": "show"
+        }
+      ],
+      "exitCode": 0,
+      "outcome": "finished",
+      "said": [
+        "The new passphrase",
+        "Written down now; it is shown once.",
+        "Added passphrase factor",
+        "vault re-read and opened with the new passphrase"
+      ]
+    },
+    "factor-remove: the second passphrase taken off": {
+      "steps": [
+        {
+          "kind": "secret",
+          "text": "Vault passphrase (input hidden): ",
+          "then": "answer"
+        },
+        {
+          "kind": "show"
+        }
+      ],
+      "exitCode": 0,
+      "outcome": "finished",
+      "said": [
+        "Removed envelope",
+        "Removing a factor is not revocation."
+      ]
+    },
+    "new-key on Solana": {
+      "steps": [
+        {
+          "kind": "secret",
+          "text": "Vault passphrase (input hidden): ",
+          "then": "answer"
+        },
+        {
+          "kind": "show"
+        }
+      ],
+      "exitCode": 0,
+      "outcome": "finished",
+      "said": [
+        "Key created",
+        "Derivation  m/44'/501'/0'/0'",
+        "re-read from the vault and re-derived from its root"
+      ]
+    },
+    "new-key on Solana, a second, for a restore to find again": {
+      "steps": [
+        {
+          "kind": "secret",
+          "text": "Vault passphrase (input hidden): ",
+          "then": "answer"
+        },
+        {
+          "kind": "show"
+        }
+      ],
+      "exitCode": 0,
+      "outcome": "finished",
+      "said": [
+        "Key created",
+        "Derivation  m/44'/501'/1'/0'"
+      ]
+    },
+    "phrase-show, stopped once the words were shown": {
+      "steps": [
+        {
+          "kind": "secret",
+          "text": "Vault passphrase (input hidden): ",
+          "then": "answer"
+        },
+        {
+          "kind": "show"
+        },
+        {
+          "kind": "confirm",
+          "text": "Type understood to continue, or anything else to stop: ",
+          "word": "understood",
+          "then": "answer"
+        },
+        {
+          "kind": "show"
+        },
+        {
+          "kind": "line",
+          "text": "Press Enter when you have saved the 24 words offline; the screen will clear for the check: ",
+          "enter": true,
+          "choices": [],
+          "then": "cancel"
+        },
+        {
+          "kind": "show"
+        }
+      ],
+      "exitCode": 1,
+      "outcome": "cancelled",
+      "said": [
+        "Anyone who reads them can move every derived key's funds.",
+        "Interrupted (Ctrl-C); run the command again"
+      ]
+    },
+    "phrase-show, to the end": {
+      "steps": [
+        {
+          "kind": "secret",
+          "text": "Vault passphrase (input hidden): ",
+          "then": "answer"
+        },
+        {
+          "kind": "show"
+        },
+        {
+          "kind": "confirm",
+          "text": "Type understood to continue, or anything else to stop: ",
+          "word": "understood",
+          "then": "answer"
+        },
+        {
+          "kind": "show"
+        },
+        {
+          "kind": "line",
+          "text": "Press Enter when you have saved the 24 words offline; the screen will clear for the check: ",
+          "enter": true,
+          "choices": [],
+          "then": "answer"
+        },
+        {
+          "kind": "clear"
+        },
+        {
+          "kind": "show"
+        },
+        {
+          "kind": "line",
+          "text": "Type word <n>: ",
+          "enter": false,
+          "choices": [],
+          "then": "answer"
+        },
+        {
+          "kind": "line",
+          "text": "Type word <n>: ",
+          "enter": false,
+          "choices": [],
+          "then": "answer"
+        },
+        {
+          "kind": "line",
+          "text": "Type word <n>: ",
+          "enter": false,
+          "choices": [],
+          "then": "answer"
+        },
+        {
+          "kind": "clear"
+        },
+        {
+          "kind": "show"
+        }
+      ],
+      "exitCode": 0,
+      "outcome": "finished",
+      "said": [
+        "Deriving the vault key (Argon2id, 64 MiB)",
+        "Anyone who reads them can move every derived key's funds.",
+        "The phrase is no longer on screen.",
+        "This vault now records that the recovery phrase was exported; that record never resets.",
+        "Read-back matched."
+      ]
+    },
+    "restore from the 24 words into a new vault, a passphrase chosen, three vault keys and two agent wallets asked for": {
+      "steps": [
+        {
+          "kind": "show"
+        },
+        {
+          "kind": "secret",
+          "text": "Recovery phrase (24 words, input hidden): ",
+          "then": "answer"
+        },
+        {
+          "kind": "line",
+          "text": "Passphrase for the new vault. Press Enter to have one generated (8 words, shown once, typed back), or type own to choose your own (16+ characters, typed twice, never shown): ",
+          "enter": false,
+          "choices": [],
+          "then": "answer"
+        },
+        {
+          "kind": "secret",
+          "text": "Choose a passphrase for the new vault, 16 characters or more (input hidden): ",
+          "then": "answer"
+        },
+        {
+          "kind": "secret",
+          "text": "Type it again to confirm: ",
+          "then": "answer"
+        },
+        {
+          "kind": "show"
+        }
+      ],
+      "exitCode": 3,
+      "outcome": "pending",
+      "said": [
+        "This builds a NEW vault from your 24 words",
+        "No API key is stored for this profile, so this restore read no exposure at all.",
+        "Recovered 6 address(es) from the phrase.",
+        "This vault does not allocate.",
+        "solanaExternal: index 0 only.",
+        "A gap scan runs only with --rpc-url on this command;",
+        "evm: none."
+      ]
+    },
+    "setup: a passphrase chosen and typed twice, the recovery phrase skipped": {
+      "steps": [
+        {
+          "kind": "show"
+        },
+        {
+          "kind": "line",
+          "text": "Passphrase for this vault. Press Enter to have one generated (8 words, shown once), or type own to choose your own (16+ characters, typed twice, never shown): ",
+          "enter": false,
+          "choices": [],
+          "then": "answer"
+        },
+        {
+          "kind": "secret",
+          "text": "Choose a vault passphrase, 16 characters or more (input hidden): ",
+          "then": "answer"
+        },
+        {
+          "kind": "secret",
+          "text": "Type it again to confirm: ",
+          "then": "answer"
+        },
+        {
+          "kind": "show"
+        },
+        {
+          "kind": "confirm",
+          "text": "Show the recovery phrase now? Type yes to see it, anything else to skip: ",
+          "word": "yes",
+          "then": "answer"
+        },
+        {
+          "kind": "show"
+        }
+      ],
+      "exitCode": 0,
+      "outcome": "finished",
+      "said": [
+        "Recorded as chosen by you: this CLI cannot know its entropy and `vault status` says so.",
+        "Vault created",
+        "Skipped. You can run the ceremony later with: candle vault phrase show"
+      ]
+    },
     "setup: a passphrase it makes, the recovery phrase shown and three of its words typed back": {
       "steps": [
         {
@@ -103,132 +398,6 @@
         "Read-back matched."
       ]
     },
-    "phrase-show, to the end": {
-      "steps": [
-        {
-          "kind": "secret",
-          "text": "Vault passphrase (input hidden): ",
-          "then": "answer"
-        },
-        {
-          "kind": "show"
-        },
-        {
-          "kind": "confirm",
-          "text": "Type understood to continue, or anything else to stop: ",
-          "word": "understood",
-          "then": "answer"
-        },
-        {
-          "kind": "show"
-        },
-        {
-          "kind": "line",
-          "text": "Press Enter when you have saved the 24 words offline; the screen will clear for the check: ",
-          "enter": true,
-          "choices": [],
-          "then": "answer"
-        },
-        {
-          "kind": "clear"
-        },
-        {
-          "kind": "show"
-        },
-        {
-          "kind": "line",
-          "text": "Type word <n>: ",
-          "enter": false,
-          "choices": [],
-          "then": "answer"
-        },
-        {
-          "kind": "line",
-          "text": "Type word <n>: ",
-          "enter": false,
-          "choices": [],
-          "then": "answer"
-        },
-        {
-          "kind": "line",
-          "text": "Type word <n>: ",
-          "enter": false,
-          "choices": [],
-          "then": "answer"
-        },
-        {
-          "kind": "clear"
-        },
-        {
-          "kind": "show"
-        }
-      ],
-      "exitCode": 0,
-      "outcome": "finished",
-      "said": [
-        "Deriving the vault key (Argon2id, 64 MiB)",
-        "Anyone who reads them can move every derived key's funds.",
-        "The phrase is no longer on screen.",
-        "This vault now records that the recovery phrase was exported; that record never resets.",
-        "Read-back matched."
-      ]
-    },
-    "phrase-show, stopped once the words were shown": {
-      "steps": [
-        {
-          "kind": "secret",
-          "text": "Vault passphrase (input hidden): ",
-          "then": "answer"
-        },
-        {
-          "kind": "show"
-        },
-        {
-          "kind": "confirm",
-          "text": "Type understood to continue, or anything else to stop: ",
-          "word": "understood",
-          "then": "answer"
-        },
-        {
-          "kind": "show"
-        },
-        {
-          "kind": "line",
-          "text": "Press Enter when you have saved the 24 words offline; the screen will clear for the check: ",
-          "enter": true,
-          "choices": [],
-          "then": "cancel"
-        },
-        {
-          "kind": "show"
-        }
-      ],
-      "exitCode": 1,
-      "outcome": "cancelled",
-      "said": [
-        "Anyone who reads them can move every derived key's funds.",
-        "Interrupted (Ctrl-C); run the command again"
-      ]
-    },
-    "new-key on Solana": {
-      "steps": [
-        {
-          "kind": "secret",
-          "text": "Vault passphrase (input hidden): ",
-          "then": "answer"
-        },
-        {
-          "kind": "show"
-        }
-      ],
-      "exitCode": 0,
-      "outcome": "finished",
-      "said": [
-        "Key created",
-        "Derivation  m/44'/501'/0'/0'",
-        "re-read from the vault and re-derived from its root"
-      ]
-    },
     "vault transfer, answered no at the typed confirm": {
       "steps": [
         {
@@ -283,35 +452,11 @@
         "Interrupted (Ctrl-C); run the command again"
       ]
     },
-    "setup: a passphrase chosen and typed twice, the recovery phrase skipped": {
+    "verify-backup of that file": {
       "steps": [
         {
-          "kind": "show"
-        },
-        {
-          "kind": "line",
-          "text": "Passphrase for this vault. Press Enter to have one generated (8 words, shown once), or type own to choose your own (16+ characters, typed twice, never shown): ",
-          "enter": false,
-          "choices": [],
-          "then": "answer"
-        },
-        {
           "kind": "secret",
-          "text": "Choose a vault passphrase, 16 characters or more (input hidden): ",
-          "then": "answer"
-        },
-        {
-          "kind": "secret",
-          "text": "Type it again to confirm: ",
-          "then": "answer"
-        },
-        {
-          "kind": "show"
-        },
-        {
-          "kind": "confirm",
-          "text": "Show the recovery phrase now? Type yes to see it, anything else to skip: ",
-          "word": "yes",
+          "text": "Vault passphrase (input hidden): ",
           "then": "answer"
         },
         {
@@ -321,45 +466,9 @@
       "exitCode": 0,
       "outcome": "finished",
       "said": [
-        "Recorded as chosen by you: this CLI cannot know its entropy and `vault status` says so.",
-        "Vault created",
-        "Skipped. You can run the ceremony later with: candle vault phrase show"
+        "Backup verified",
+        "all 8 passed, in order"
       ]
-    },
-    "restore from the 24 words into a new vault, a passphrase chosen": {
-      "steps": [
-        {
-          "kind": "show"
-        },
-        {
-          "kind": "secret",
-          "text": "Recovery phrase (24 words, input hidden): ",
-          "then": "answer"
-        },
-        {
-          "kind": "line",
-          "text": "Passphrase for the new vault. Press Enter to have one generated (8 words, shown once, typed back), or type own to choose your own (16+ characters, typed twice, never shown): ",
-          "enter": false,
-          "choices": [],
-          "then": "answer"
-        },
-        {
-          "kind": "secret",
-          "text": "Choose a passphrase for the new vault, 16 characters or more (input hidden): ",
-          "then": "answer"
-        },
-        {
-          "kind": "secret",
-          "text": "Type it again to confirm: ",
-          "then": "answer"
-        },
-        {
-          "kind": "show"
-        }
-      ],
-      "exitCode": 3,
-      "outcome": "pending",
-      "said": []
     }
   }
 }

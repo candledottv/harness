@@ -318,6 +318,8 @@ const fail = (message: string, exitCode: number): never => {
   process.exit(exitCode)
 }
 const DERIVING = "Deriving the vault key (Argon2id, 64 MiB)\n"
+/** A derived index as one base58 letter, so each made-up address stays a valid one. */
+const INDEX_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"
 /** A passphrase the CLI makes, shown once as its words; `vault init`'s is acknowledged, a new factor's or a restore's typed back. */
 async function shownPassphrase(heading: string, typedBack: boolean, warning = "Write it down now; it is shown once."): Promise<string> {
   const made = script.generated ?? "amber basin cedar delta ember fable grove harbor"
@@ -504,31 +506,40 @@ if (script.vault && argv[0] === "vault" && argv[1] === "factor" && argv[2] === "
     process.stderr.write("Touch YubiKey 5 to register the vault's credential on it.\n")
     if (channel) await channel.factor("security-key", script.securityKeyMs ?? 30)
   } else answer({ ok: false, code: "FACTOR_UNSUPPORTED", message: `${kind} is on macOS only.` }, 1)
-  withWays([...ways(), { id: `fake-envelopeId-${ways().length + 1}`, factor: kind === "passphrase" ? "passphrase" : "passkey-prf" }])
-  process.stdout.write(`Added a way in: ${kind}.\n`)
+  const id = `fake-envelopeId-${ways().length + 1}`
+  withWays([...ways(), { id, factor: kind === "passphrase" ? "passphrase" : "passkey-prf" }])
+  if (kind === "passphrase") process.stderr.write(DERIVING)
+  process.stdout.write(`ok Added ${kind} factor ${id}.\n`)
+  if (kind === "passphrase") writeFields([["Strength", "generated, 8 words (about 103 bits)"], ["Verified", "vault re-read and opened with the new passphrase"]])
   process.exit(0)
 }
+// `vault factor remove <id>` (commands/vault-factor.ts): the unlock, then the envelope gone, and that it isn't revocation.
 if (script.vault && argv[0] === "vault" && argv[1] === "factor" && argv[2] === "remove") {
   if (!(await unlock())) process.exit(1)
   const all = ways()
-  if (!all.some((e) => e.id === argv[3])) answer({ ok: false, code: "VAULT_ENVELOPE_UNKNOWN", message: `No way in ${argv[3]}.` }, 1)
-  if (all.filter((e) => e.factor === "passphrase" && e.id !== argv[3]).length === 0) answer({ ok: false, code: "VAULT_LAST_PASSPHRASE", message: "That's the vault's last passphrase: add another first." }, 1)
+  if (!all.some((e) => e.id === argv[3])) fail(`This vault has no envelope with id ${argv[3]}. Run: candle vault factor list (which prints every envelope id this vault has)`, 1)
+  if (all.filter((e) => e.factor === "passphrase" && e.id !== argv[3]).length === 0) fail("That is this vault's only passphrase factor, and every vault keeps one as its recovery floor. Add another passphrase factor first: candle vault factor add passphrase", 1)
   withWays(all.filter((e) => e.id !== argv[3]))
-  process.stdout.write(`Removed way in ${argv[3]}.\n`)
+  process.stdout.write(`ok Removed envelope ${argv[3]}.\n`)
+  notice("warning", "Removing a factor is not revocation.")
+  notice("warning", `Envelope ${argv[3]} is gone from this file, and nothing else changed.`)
   process.exit(0)
 }
 // `vault backup --to <path|icloud>`: the unlock, the encrypted copy, then its own 8-step check.
 if (script.vault && argv[0] === "vault" && argv[1] === "backup") {
   if (!(await unlock())) process.exit(1)
-  const to = flagOf("--to")
-  process.stderr.write("Writing the encrypted copy, then checking it in 8 steps.\n")
-  process.stdout.write(`Backup written to ${to === "icloud" ? "iCloud Drive" : to}\nSteps all 8 passed, in order\n`)
+  const to = flagOf("--to") === "icloud" ? "iCloud Drive/Candle/vault.candlevault" : flagOf("--to")!
+  process.stderr.write(`${DERIVING.trimEnd()} -- opening the vault\n${DERIVING.trimEnd()} -- re-opening the copy to verify it\n`)
+  writeFields([["Path", to], ["Size", "3 KB (2567 bytes)"], ["Mode", "0600"]], "Backup written")
+  writeFields([["Copy", to], ["Steps", "all 8 passed, in order"]], "Backup verified")
   process.exit(0)
 }
+// `vault verify-backup <file>` (commands/vault-backup.ts): the live vault's unlock, then the copy opened and checked.
 if (script.vault && argv[0] === "vault" && argv[1] === "verify-backup") {
   if (!(await unlock())) process.exit(1)
-  if (argv[2]?.includes("broken")) answer({ ok: false, code: "VAULT_VERIFY_FAILED", message: "Step 3 of 8 failed: the backup doesn't open." }, 1)
-  process.stdout.write("Backup verified\nSteps all 8 passed, in order\n")
+  if (argv[2]?.includes("broken")) fail("Step 3 of 8 failed: the backup doesn't open.", 1)
+  process.stderr.write(`${DERIVING.trimEnd()} -- opening the live vault\n${DERIVING.trimEnd()} -- opening the copy\n`)
+  writeFields([["Copy", argv[2]!], ["Steps", "all 8 passed, in order"]], "Backup verified")
   process.exit(0)
 }
 // `vault restore --phrase` (commands/vault-restore.ts): the 24 words hidden, then a new passphrase made or chosen, the new
@@ -547,8 +558,18 @@ if (script.vault && argv[0] === "vault" && argv[1] === "restore") {
   writeFields([["Path", join(dir ?? "~/.config/candle", "vault.enc")], ["Verified", "in full (all eight steps)"]], "New vault")
   notice("note", "Keep this passphrase and your recovery phrase outside the Apple account that holds a synced passkey: an Apple-generated password saved to iCloud Keychain lands in that account.")
   process.stderr.write("\n  ! No API key is stored for this profile, so this restore read no exposure at all.\n\n")
-  process.stdout.write("ok Recovered 1 address(es) from the phrase.\n")
-  writeFields([["Address", `Rest0red${"k".repeat(36)}`], ["Derivation", "m/44'/501'/0'/0'"], ["Role", "vault"], ["This account imported it", "not observed"]])
+  // Each branch from index 0 up to its count, 1 when left out (parseCounts); the branch is the path's last step.
+  const branches = [["solanaVault", "--count", "vault"], ["solanaTee", "--tee-count", "vault"], ["solanaExternal", "--external-count", "external"]] as const
+  const counts = branches.map(([, flag]) => Number(flagOf(flag) ?? 1))
+  const keys = branches.flatMap(([, , role], b) => Array.from({ length: counts[b]! }, (_, n) => ({ address: `Rest${"VTE"[b]}${INDEX_LETTERS[n]}${"r".repeat(37)}`, path: `m/44'/501'/${n}'/${b}'`, role })))
+  process.stdout.write(`ok Recovered ${keys.length} address(es) from the phrase.\n`)
+  writeFields(keys.flatMap((k): [string, string][] => [["Address", k.address], ["Derivation", k.path], ["Role", k.role], ["This account imported it", "not observed"]]))
+  notice("warning", "Every one of them is recorded with an unknown history and stays that way: this phrase may have been restored under another account, under another deployment, or outside Candle entirely, and no read can rule that out.")
+  notice("note", "This vault does not allocate. `vault new-key`, `vault promote --from` and `candle external new` refuse here; the exit is `candle vault init` for a fresh root and `candle vault transfer` to move funds across.")
+  notice("note", "The Phase 1 TEE wallet store was not read, and no migrated-tee entry was restored: the phrase does not restore those keys, and the vault file plus a factor does.")
+  for (const [b, [branch]] of branches.entries()) if (counts[b]! <= 1) notice("note", `  ${branch}: index 0 only. If you derived more, re-run with --count/--tee-count/--external-count, or with --rpc-url to gap-scan.`.trim())
+  if (counts.some((n) => n <= 1) && process.env.CANDLE_SOLANA_RPC_URL) notice("note", "A gap scan runs only with --rpc-url on this command; CANDLE_SOLANA_RPC_URL and profile settings are not used for it.")
+  notice("warning", "evm: none. If this root has EVM keys, re-run with --evm-count <n>; the EVM branch is never gap-scanned.")
   notice("warning", "No exposure was recorded: no API key is stored, so no exposure could be read.")
   notice("note", "A partial list that happened to be empty would read as good news, so nothing was flagged at all. Run `candle vault reconcile-exposure` once the read succeeds.")
   process.exit(3)
@@ -556,11 +577,14 @@ if (script.vault && argv[0] === "vault" && argv[1] === "restore") {
 if (script.vault && argv[0] === "vault" && argv[1] === "new-key") {
   if (!(await unlock())) process.exit(1)
   const label = flagOf("--label") ?? "key"
-  const address = flagOf("--chain") === "evm" ? `0x${"ab".repeat(20)}` : `NewVau1t${"k".repeat(36)}`
-  const entries = ((script.vaultList as { entries?: unknown[] } | undefined)?.entries ?? []) as unknown[]
-  saveScript({ ...script, vaultList: { ...((script.vaultList as object) ?? { ok: true }), entries: [...entries, { label, address, chain: flagOf("--chain") ?? "solana" }] } })
+  const chain = flagOf("--chain") ?? "solana"
+  const entries = ((script.vaultList as { entries?: { chain?: string }[] } | undefined)?.entries ?? []) as { chain?: string }[]
+  // The next index on its chain's branch.
+  const n = entries.filter((e) => (e.chain ?? "solana") === chain).length
+  const address = chain === "evm" ? `0x${"ab".repeat(19)}${n.toString(16).padStart(2, "0")}` : `NewVau1t${INDEX_LETTERS[n]}${"k".repeat(35)}`
+  saveScript({ ...script, vaultList: { ...((script.vaultList as object) ?? { ok: true }), entries: [...entries, { label, address, chain }] } })
   process.stderr.write(DERIVING)
-  writeFields([["Address", address], ["Label", label], ["Derivation", flagOf("--chain") === "evm" ? "m/44'/60'/0'/0/0" : "m/44'/501'/0'/0'"], ["Verified", "re-read from the vault and re-derived from its root"]], "Key created")
+  writeFields([["Address", address], ["Label", label], ["Derivation", chain === "evm" ? `m/44'/60'/${n}'/0/0` : `m/44'/501'/${n}'/0'`], ["Verified", "re-read from the vault and re-derived from its root"]], "Key created")
   process.exit(0)
 }
 // `vault promote --from <label> --label <name> --to-key <prefix>`: the unlock, then a typed confirm naming the pinned vault key.
