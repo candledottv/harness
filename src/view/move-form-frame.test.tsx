@@ -6,7 +6,7 @@ import { afterEach, expect, test } from "bun:test"
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { act } from "react"
-import { drawScene, TEE } from "../../test/frame-scenes"
+import { drawScene, EMBEDDED, TEE } from "../../test/frame-scenes"
 import { fullHome, VAULT_KEY } from "../../test/wallet-home-scene"
 import { CoreClientError } from "../core/client"
 import { type CeremonyEvent, CLI_NO_CHANNEL, updateTheCli } from "../shared/ceremony"
@@ -162,6 +162,74 @@ test("the CLI's steps drawn in place: a secret drawn hidden and sent only to the
   await keys(drawn.setup, "esc")
   expect(drawn.session.wanted.at(-1)).not.toContain("ceremony")
   for (const r of drawn.session.requests.filter((x) => x.method !== "ceremony.answer")) expect(JSON.stringify(r)).not.toContain(SECRET)
+})
+
+// The embedded wallet out with no Withdraw key on the profile, in CLI 0.13.78's words and order, from candle-monorepo
+// 51db76b38 (packages/cli/src/commands/transfer.ts embeddedTransfer, owner-confirm.ts cliOwnerConfirmHooks, client.ts
+// apiRequest, and transfer.test.ts's owner suite): what moves and its client id, Candle's browser confirm with the link
+// and the code, the line to approve only what you ran, the wait, then one of its endings. Nothing is asked here.
+const CLIENT = "transfer-6f1c2a9e-4b7d-4e2a-9c3f-1d2e3f4a5b6c"
+const OWNER_MOVE = [
+  { stream: "stdout", text: `Transfer 0.1 SOL from your embedded wallet (solana) to ${VAULT_KEY}\n` },
+  { stream: "stdout", text: `Client id: ${CLIENT} (if the answer is lost, run this command again with --client-id ${CLIENT}: Candle answers with that transfer and never sends it twice)\n` },
+  { stream: "stdout", text: "This profile has no Withdraw key, so Candle asks you to approve this exact transfer in the browser. Nothing moves until you do.\n" },
+] as const
+const OWNER_CONFIRM = `This needs your approval in the browser as Economic-Brown-Mollusk (Acct…1111): Send 0.1 SOL on Solana from your embedded wallet to one of your own wallets\nTo: ${VAULT_KEY}\nOpen https://candle.tv/dev/agent/confirm?code=KQ7M-3XPD\nCode: KQ7M-3XPD\nThe browser must be signed in as Economic-Brown-Mollusk (Acct…1111).\nOnly approve if you just ran this command.\nWaiting for approval (expires in 5 minutes)...\n`
+const OWNER_ENDS = {
+  approved: { said: [{ stream: "stderr", text: "Approved. Sending the request again.\n" }, { stream: "stdout", text: `${JSON.stringify({ success: true, chain: "solana", destinationClass: "own", signature: "OwnerSig1", asset: "SOL", amountRaw: "100000000", to: VAULT_KEY, clientTransferId: CLIENT }, null, 2)}\n` }], outcome: { kind: "finished", exitCode: 0, words: "Done: embedded wallet out finished." } },
+  denied: { said: [{ stream: "stderr", text: "Denied in the browser; nothing changed.\n" }], outcome: { kind: "didnt_finish", exitCode: 1, words: "It didn't finish (exit 1): refused, answered no, or failed partway. Check the wallet before sending again." } },
+  expired: { said: [{ stream: "stderr", text: "The confirmation expired; nothing changed. Run the command again.\n" }], outcome: { kind: "didnt_finish", exitCode: 1, words: "It didn't finish (exit 1): refused, answered no, or failed partway. Check the wallet before sending again." } },
+} as const
+const UNAVAILABLE = "This Candle API does not take the owner's transfer from the embedded wallet yet. Nothing was sent. Move it with a Withdraw key (candle keys create --access withdraw --embedded-wallet allow), or from candle.tv.\n"
+
+async function ownerMove(said: readonly { stream: string; text: string }[]): Promise<Drawn> {
+  const drawn = await walletTab(120, 30)
+  drawn.session.moveAnswer = () => ({ state: "started", ceremonyId: "move-1", rail: "transfer", command: `candle transfer --to ${VAULT_KEY} --asset SOL --amount 0.1 --wallet embedded`, notes: [] })
+  await click(drawn.setup, "embedded")
+  await keys(drawn.setup, "m", "enter", "down", "down", "enter", "down", "right", "down", "0.1", "enter", "enter")
+  expect(drawn.session.requests.filter((r) => r.method === "ceremony.start").map((r) => r.params)).toEqual([{ rail: "transfer", from: EMBEDDED, to: VAULT_KEY, asset: "SOL", amount: "0.1" }])
+  await push(drawn, { ceremonyId: "move-1", type: "hello", cli: "0.13.78" })
+  let id = 1
+  for (const s of said) await push(drawn, { ceremonyId: "move-1", type: "step", step: { v: 1, type: "step", id: id++, kind: "show", stream: s.stream as "stdout" | "stderr", text: s.text, secret: false } })
+  await settle(drawn.setup)
+  return drawn
+}
+
+test("the embedded wallet out, approved in the browser: CLI 0.13.78's words in place, the link whole, nothing to type, then sent", async () => {
+  const drawn = await ownerMove([...OWNER_MOVE, { stream: "stderr", text: OWNER_CONFIRM }])
+  const waiting = drawn.setup.captureCharFrame()
+  for (const l of ["Open https://candle.tv/dev/agent/confirm?code=KQ7M-3XPD", "Code: KQ7M-3XPD", "Only approve if you just ran this command.", "Waiting for approval (expires in 5 minutes)...", "the CLI is working: it says how it ends"]) expect(waiting).toContain(l)
+  await compare("move-owner-confirm-120x30", drawn.setup)
+  await keys(drawn.setup, "y", "enter")
+  expect(drawn.session.requests.filter((r) => r.method === "ceremony.answer")).toEqual([])
+  let id = 100
+  for (const s of OWNER_ENDS.approved.said) await push(drawn, { ceremonyId: "move-1", type: "step", step: { v: 1, type: "step", id: id++, kind: "show", stream: s.stream, text: s.text, secret: false } })
+  await push(drawn, { ceremonyId: "move-1", type: "ended", outcome: OWNER_ENDS.approved.outcome })
+  await settle(drawn.setup)
+  const frame = drawn.setup.captureCharFrame()
+  expect(frame).toContain("Approved. Sending the request again.")
+  expect(frame).toContain("Done: embedded wallet out finished.")
+  await compare("move-owner-sent-120x30", drawn.setup)
+})
+
+test("the embedded wallet out, declined, expired, or not offered by Candle's API: each ending in the CLI's words, then the core's", async () => {
+  for (const end of ["denied", "expired"] as const) {
+    const drawn = await ownerMove([...OWNER_MOVE, { stream: "stderr", text: OWNER_CONFIRM }])
+    for (const s of OWNER_ENDS[end].said) await push(drawn, { ceremonyId: "move-1", type: "step", step: { v: 1, type: "step", id: 50, kind: "show", stream: s.stream, text: s.text, secret: false } })
+    await push(drawn, { ceremonyId: "move-1", type: "ended", outcome: OWNER_ENDS[end].outcome })
+    await settle(drawn.setup)
+    const frame = drawn.setup.captureCharFrame().replace(/[│\s]+/g, " ")
+    expect(frame).toContain(OWNER_ENDS[end].said[0]!.text.trim())
+    expect(frame).toContain("It didn't finish (exit 1)")
+    await act(async () => setup?.dispose())
+    setup = undefined
+  }
+  const drawn = await ownerMove([...OWNER_MOVE, { stream: "stderr", text: UNAVAILABLE }])
+  await push(drawn, { ceremonyId: "move-1", type: "ended", outcome: OWNER_ENDS.denied.outcome })
+  await settle(drawn.setup)
+  const frame = drawn.setup.captureCharFrame().replace(/[│\s]+/g, " ")
+  expect(frame).toContain("This Candle API does not take the owner's transfer from the embedded wallet yet. Nothing was sent.")
+  expect(frame).not.toContain("Open https://")
 })
 
 test("an older CLI: the form says update, and offers today's line for the prompt pane; nothing fails silently", async () => {

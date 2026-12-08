@@ -5,7 +5,7 @@ import type { CeremonyEvent } from "../shared/ceremony"
 import { FACTOR_WORDS, type FactorChoice, flowProblem, MAC_FACTORS, NEW_AGENT_WALLET_STEPS, RESTORE_COUNT_MAX, RESTORE_COUNTS, RESTORE_COUNTS_HELP, type RestoreCount, VAULT_FLOWS, type VaultFlowId, type VaultFlowRequest, type VaultFlowStart } from "../shared/vault-flows"
 import { type HomeWallet, vaultGroupLabel, type WalletHome, type WayIn } from "../shared/wallet-home"
 import { short } from "../shared/wallet-names"
-import { type CeremonyRun, newRun, promptPaneLines, type RunEffect, runEvent, runKey, runLines } from "./ceremony-run"
+import { type CeremonyRun, newRun, promptPaneLines, type RunEffect, runEvent, runKey, runLines, SECRET_KEPT_WORDS } from "./ceremony-run"
 import { wrap } from "./format"
 import { blank, chip, type Line, line, type Seg } from "./panes/lines"
 import { C } from "./theme"
@@ -247,7 +247,7 @@ function introLines(s: VaultFlowState, home: WalletHome | undefined, width: numb
   if (s.flow === "promote") out.push(line(`Step 1 of 2: ${NEW_AGENT_WALLET_STEPS[0].toLowerCase()}`, C.head))
   out.push(...wrap(flow.does, width).map((t) => line(t, C.ink)))
   out.push(line(`Runs     ${flow.runs}, step by step here`, C.dim))
-  if (flow.sensitive) out.push(...wrap("It may show a secret. Write it down away from any screen: nothing of it is kept here once the CLI clears it.", width).map((t) => line(t, C.look)))
+  if (flow.sensitive) out.push(...wrap(SECRET_KEPT_WORDS, width).map((t) => line(t, C.look)))
   const fields = fieldLines(s, home)
   if (s.flow === "restore") out.push(blank(), ...wrap(RESTORE_COUNTS_HELP, width).map((t) => line(t, C.dim)))
   if (fields.length) out.push(blank(), ...fields)

@@ -4,7 +4,9 @@
 // makes, its recovery phrase shown and three words typed back, the phrase shown again and once stopped mid-step, a new
 // key, a send from it answered no and cancelled at its typed confirm, a second passphrase added, a backup to a file and
 // its check, the second passphrase taken off, a second vault with a passphrase chosen and typed twice, and a third
-// restored from the first's 24 words. Each run: the hello is protocol 1 and names the version, the view was shown exactly what the CLI sent
+// restored from the first's 24 words (on Linux with no CANDLE_KEYRING_PASSPHRASE, as nothing is stored for the CLI there).
+// Then the CLI's credential store as `auth status --json` says it, and as setup and the doctor say it, with that variable
+// and without. Each run: the hello is protocol 1 and names the version, the view was shown exactly what the CLI sent
 // and in order, the CLI read only the person's answers, a cancel ends the CLI with an `end`, and no typed or shown
 // secret is anywhere afterwards. Each ceremony's shape is held to the recorded one the fake is held to as well.
 //
@@ -16,6 +18,9 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { join } from "node:path"
 import { CandleCli } from "../src/core/candle-cli"
 import type { ChannelRun } from "../src/core/ceremony"
+import { paths } from "../src/paths"
+import { runDoctor } from "../src/setup/doctor"
+import type { OnboardingView } from "../src/setup/onboarding"
 import { CEREMONY_TOPIC } from "../src/shared/ceremony"
 import { rowFor } from "../src/shared/cli-table"
 import { newRun, runEvent, runLines } from "../src/view/ceremony-run"
@@ -129,15 +134,18 @@ function pairing(temp: string): void {
     rmSync(home, { recursive: true, force: true })
   })
 
-  /** A core on the throwaway home: no agent's key (so no `candle mcp`, and nothing asks Candle), the real CLI, the RPC above. */
-  async function pairedCore(configDir: string, vaultKeys: { address: string; label: string }[] = []): Promise<{ t: TestCore; view: TestClient }> {
-    const key = JSON.stringify([configDir, vaultKeys])
+  /**
+   * A core on the throwaway home: no agent's key (so no `candle mcp`, and nothing asks Candle), the real CLI, the RPC above,
+   * and the credential store's passphrase a person with no keychain sets, unless `keyringSet` is false.
+   */
+  async function pairedCore(configDir: string, vaultKeys: { address: string; label: string }[] = [], keyringSet = true): Promise<{ t: TestCore; view: TestClient }> {
+    const key = JSON.stringify([configDir, vaultKeys, keyringSet])
     if (current?.key === key) return current
     await current?.t.close()
     current = undefined
     const candleConfig = { mcp: { route: "cli" as const, path: "candle-mcp" }, cliPath: candle, rpcUrl, profile: undefined }
     const t = await startTestCore(
-      { env: { HOME: home, PATH: path, USER: "runner", LANG: "C.UTF-8", CANDLE_CONFIG_DIR: configDir, CANDLE_KEYRING_PASSPHRASE: keyring } },
+      { env: { HOME: home, PATH: path, USER: "runner", LANG: "C.UTF-8", CANDLE_CONFIG_DIR: configDir, ...(keyringSet ? { CANDLE_KEYRING_PASSPHRASE: keyring } : {}) } },
       {
         config: { candle: candleConfig },
         before: (p) => {
@@ -339,7 +347,8 @@ function pairing(temp: string): void {
     }, 120_000)
 
     test(FLOWS.restore, async () => {
-      const { view } = await pairedCore(configC)
+      // Nothing is stored for the CLI here, so on Linux, with no keychain, it restores with no CANDLE_KEYRING_PASSPHRASE too.
+      const { view } = await pairedCore(configC, [], process.platform !== "linux")
       const d = await paired(FLOWS.restore, view, () => startFlow(view, { flow: "restore", counts: RESTORE_ASKED }), { own: ownRestored, passphrase: ownRestored, phrase: shown.phrase })
       // No API key is stored on the runner, so no exposure is read: exit 3, in the restore's own words.
       expect(d.outcome).toMatchObject({ kind: "pending", exitCode: 3, words: rowFor("vault restore")!.pane!.exit3 })
@@ -357,6 +366,7 @@ function pairing(temp: string): void {
       expect(kept.toLowerCase()).toContain(hood.toLowerCase())
       for (const s of secretsOf(own, made.passphrase!, shown.phrase, shown.rows, shown.added, ownRestored, keyring)) expect({ what: s.what, kept: kept.includes(s.text) }).toEqual({ what: s.what, kept: false })
       expect(existsSync(join(configC, "vault.enc"))).toBe(true)
+      expect((await vaultNow(view)).state).toBe("present")
     }, 120_000)
 
     test("no typed or shown secret is in a journal, a file in either home, or a frame to another view", async () => {
@@ -404,6 +414,43 @@ function pairing(temp: string): void {
         for (const words of said) expect({ name, said: words, shown: screen.includes(words) }).toEqual({ name, said: words, shown: true })
       }
     })
+  })
+
+  describe("the CLI's credential store, as its `auth status --json` says it", () => {
+    // The CLI's words (secret-store.ts NO_STORE_PASSPHRASE): a Linux runner has no keychain, a Mac has its own.
+    const NO_STORE = "No keychain available and no CANDLE_KEYRING_PASSPHRASE set; set it to use the encrypted file store on this machine"
+    const configD = join(home, ".config", "candle-store")
+    const doctorHome = join(home, "dh")
+
+    test("with no keychain, no CANDLE_KEYRING_PASSPHRASE and no terminal it can't be opened, and setup and the doctor say why in its words; with the variable set, or on a Mac, nothing is said", async () => {
+      mkdirSync(configD, { recursive: true })
+      mkdirSync(doctorHome, { recursive: true })
+      const nowhere = join(home, "no-engine")
+      const engines = ["claude", "codex", "grok", "opencode", "pi"].map((e) => `[engine.${e}]\npath = ${JSON.stringify(nowhere)}\n`).join("")
+      writeFileSync(paths({ CANDLE_HARNESS_HOME: doctorHome, HOME: home }).configFile, `[candle]\ncliPath = ${JSON.stringify(candle)}\n${engines}[hacc]\nenabled = false\n[agents.pair.limits]\nperTradeUsd = 10\nperDayUsd = 50\n`)
+      for (const keyringSet of [false, true]) {
+        const closed = process.platform === "linux" && !keyringSet
+        const env = { HOME: home, PATH: path, USER: "runner", LANG: "C.UTF-8", CANDLE_CONFIG_DIR: configD, CANDLE_NO_UPDATE_NOTIFIER: "1", ...(keyringSet ? { CANDLE_KEYRING_PASSPHRASE: keyring } : {}) }
+        const status = spawnSync(candle, ["auth", "status", "--json"], { env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })
+        expect({ keyringSet, store: (JSON.parse(status.stdout) as { credentialStore?: unknown }).credentialStore }).toEqual({ keyringSet, store: closed ? { canOpen: false, reason: NO_STORE } : { canOpen: true } })
+        const { view } = await pairedCore(configD, [], keyringSet)
+        const facts = ((await view.request("onboarding.get", {})).result as OnboardingView).facts
+        expect({ keyringSet, signIn: facts.signIn }).toEqual({ keyringSet, signIn: closed ? { state: "unreadable", said: NO_STORE } : { state: "signed-out" } })
+        if (closed) {
+          const refused = await view.request("onboarding.signIn", {})
+          expect(refused.error?.data?.code).toBe("CREDENTIAL_STORE_CLOSED")
+          expect(refused.error?.message).toBe(`${NO_STORE}. Nothing was started.`)
+        }
+        const checks = await runDoctor({ env: { ...env, CANDLE_HARNESS_HOME: doctorHome } })
+        const said = checks.find((c) => c.area === "candle" && /credential store|candle\.profile/.test(c.text))
+        expect({ keyringSet, said }).toMatchObject({
+          keyringSet,
+          said: closed
+            ? { state: "fail", text: `the candle CLI can't open its credential store in the Candle Harness's runs, so no Candle sign-in can be kept here: ${NO_STORE}`, fix: expect.stringContaining("CANDLE_KEYRING_PASSPHRASE") }
+            : { state: "ok", text: expect.stringContaining("config.toml names no candle.profile") },
+        })
+      }
+    }, 180_000)
   })
 }
 

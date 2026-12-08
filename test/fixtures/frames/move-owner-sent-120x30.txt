@@ -1,0 +1,62 @@
+ candle  [SOL]|HL  agent-a ▾  today $12.00 / $100.00  exposure $412.50  P&L 24h +$3.40    $1,964  key ▾  ctrl-x ×2 kill 
+ 1 Research  2 Build  3 Live  4 Wallet   settings ▾                                                                     
+                ╭─ move · ended ───────────────────────────────────────────────────────────────────────╮                
+╭─ Wallet · $1,9│ Candle answers with that transfer and never sends it twice)                          │───────────────╮
+│ no cap set: sw│ This profile has no Withdraw key, so Candle asks you to approve this exact transfer  │               │
+│               │ in the browser. Nothing moves until you do.                                          │               │
+│ EMBEDDED WALLE│ This needs your approval in the browser as Economic-Brown-Mollusk (Acct…1111): Send  │               │
+│ ▸ embedded    │ 0.1 SOL on Solana from your embedded wallet to one of your own wallets               │               │
+│   embedded Hoo│ To: TreasuryKey11111111111111111111111111111111                                      │               │
+│ AGENT WALLETS │ Open https://candle.tv/dev/agent/confirm?code=KQ7M-3XPD                              │12 used ·      │
+│   scout-1     │ Code: KQ7M-3XPD                                                                      │               │
+│ YOUR VAULT · K│ The browser must be signed in as Economic-Brown-Mollusk (Acct…1111).                 │ use not read  │
+│   2 ways in · │ Only approve if you just ran this command.                                           │               │
+│   treasury    │ Waiting for approval (expires in 5 minutes)...                                       │out a limit    │
+│               │ Approved. Sending the request again.                                                 │wallet         │
+│ d deposit  m m│ {                                                                                    │nder their     │
+│ h history     │   "success": true,                                                                   │               │
+│               │   "chain": "solana",                                                                 │               │
+│               │   "destinationClass": "own",                                                         │               │
+│               │   "signature": "OwnerSig1",                                                          │               │
+│               │   "asset": "SOL",                                                                    │               │
+│               │   "amountRaw": "100000000",                                                          │               │
+│               │   "to": "TreasuryKey11111111111111111111111111111111",                               │               │
+│               │   "clientTransferId": "transfer-6f1c2a9e-4b7d-4e2a-9c3f-1d2e3f4a5b6c"                │               │
+│               │ }                                                                                    │               │
+│               │                                                                                      │               │
+│               │ Done: embedded wallet out finished.                                                  │               │
+╰─ ⇱ ───────────│ ⏎ or esc closes                                                                      │───────────────╯
+                ╰──────────────────────────────────────────────────────────────────────────────────────╯                
+› type a command or …  d · m · w · v · k · h deposit, move, withdraw, vault, keys, history   ctrl-k palette    ? help   
+
+--- colours ---
+0: ffffff/0e0e10×1 32fe9f/0e0e10×6 ffffff/0e0e10×1 6cb6ff/16263a×21 ffffff/0e0e10×1 959dab/0e0e10×6 f6f8fb/0e0e10×6 959dab/0e0e10×10 ffffff/0e0e10×2 959dab/0e0e10×9 f6f8fb/0e0e10×7 ffffff/0e0e10×2 959dab/0e0e10×8 32d583/0e0e10×6 ffffff/0e0e10×3 6cb6ff/16263a×15 f2536d/3a1619×16
+1: ffffff/0a0a0a×1 6cb6ff/0a0a0a×10 ffffff/0a0a0a×2 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 6cb6ff/0a0a0a×6 ffffff/0a0a0a×2 f6f8fb/0a0a0a+9×8 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×68
+2: ffffff/0a0a0a×16 32fe9f/111113×2 f6f8fb/111113×14 32fe9f/111113×72 ffffff/0a0a0a×16
+3: 32fe9f/111113×2 f6f8fb/111113×14 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×59 ffffff/111113×26 32fe9f/111113×1 252a33/111113×16
+4: 32fe9f/111113×1 ffffff/111113×1 f5a524/111113×14 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×83 ffffff/111113×2 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+5: 32fe9f/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×43 ffffff/111113×42 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+6: 32fe9f/111113×1 ffffff/111113×1 f6f8fb/111113+1×14 32fe9f/111113×1 ffffff/111113×1 959dab/111113×83 ffffff/111113×2 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+7: 32fe9f/111113×1 ffffff/111113×1 f6f8fb/1d2430×14 32fe9f/111113×1 ffffff/111113×1 959dab/111113×70 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+8: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×14 32fe9f/111113×1 ffffff/111113×1 959dab/111113×47 ffffff/111113×38 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+9: 32fe9f/111113×1 ffffff/111113×1 f6f8fb/111113+1×13 959dab/111113×1 32fe9f/111113×1 ffffff/111113×1 959dab/111113×55 ffffff/111113×30 32fe9f/111113×1 959dab/111113×9 ffffff/111113×6 252a33/111113×1
+10: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×14 32fe9f/111113×1 ffffff/111113×1 959dab/111113×15 ffffff/111113×70 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+11: 32fe9f/111113×1 ffffff/111113×1 f6f8fb/111113+1×14 32fe9f/111113×1 ffffff/111113×1 959dab/111113×68 ffffff/111113×17 32fe9f/111113×1 959dab/111113×13 ffffff/111113×2 252a33/111113×1
+12: 32fe9f/111113×1 ffffff/111113×1 959dab/111113×14 32fe9f/111113×1 ffffff/111113×1 959dab/111113×42 ffffff/111113×43 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+13: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×14 32fe9f/111113×1 ffffff/111113×1 959dab/111113×46 ffffff/111113×39 32fe9f/111113×1 f5a524/111113×11 ffffff/111113×4 252a33/111113×1
+14: 32fe9f/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×1 959dab/111113×36 ffffff/111113×49 32fe9f/111113×1 959dab/111113×6 ffffff/111113×9 252a33/111113×1
+15: 32fe9f/111113×1 ffffff/111113×1 959dab/111113×1 6cb6ff/16263a×9 959dab/111113×2 6cb6ff/16263a×2 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×1 ffffff/111113×84 32fe9f/111113×1 959dab/111113×10 ffffff/111113×5 252a33/111113×1
+16: 32fe9f/111113×1 ffffff/111113×1 959dab/111113×1 6cb6ff/16263a×9 ffffff/111113×4 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×18 ffffff/111113×67 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+17: 32fe9f/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×20 ffffff/111113×65 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+18: 32fe9f/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×28 ffffff/111113×57 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+19: 32fe9f/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×27 ffffff/111113×58 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+20: 32fe9f/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×17 ffffff/111113×68 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+21: 32fe9f/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×27 ffffff/111113×58 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+22: 32fe9f/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×54 ffffff/111113×31 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+23: 32fe9f/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×69 ffffff/111113×16 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+24: 32fe9f/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×1 ffffff/111113×84 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+25: 32fe9f/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×86 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+26: 32fe9f/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×1 32d583/111113×35 ffffff/111113×50 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+27: 32fe9f/111113×2 6cb6ff/16263a×3 32fe9f/111113×12 ffffff/111113×1 959dab/111113×15 ffffff/111113×70 32fe9f/111113×1 252a33/111113×16
+28: 959dab/0a0a0a×1 ffffff/0a0a0a×15 32fe9f/111113×88 ffffff/0a0a0a×16
+29: f6f8fb/0e0e10×2 959dab/0e0e10×19 ffffff/0e0e10×2 dde2ea/0e0e10×21 959dab/0e0e10×48 6cb6ff/16263a×16 959dab/0e0e10×2 6cb6ff/16263a×8 959dab/0e0e10×2

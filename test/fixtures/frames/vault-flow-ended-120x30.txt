@@ -7,11 +7,11 @@
 │ EMBEDDED WALLET                              Candle signs  │ │                                                       │
 │   embedded                                4.21 SOL  ≈$612  │ │ ✓ Opens with   passphrase "main" · security key       │
 │   embedded Hood                          0.3 ETH  ≈$1,020  │ │                "yubikey-a"                            │
-│ AGENT WALLETS                                 capped keys  │ │ ✓ Backup       verified 12 days ago                   │
-│   scout-1     ╭─ vault · show the recovery phrase · ended ───────────────────────────────────────────╮               │
-│ YOUR VAULT · K│ candle vault phrase show                                                             │nlocked it     │
-│ ▸ 2 ways in · │                                                                                      │               │
-│   treasury    │ What it showed before your last answer is gone from this window. Then it said:       │ur RPC about   │
+│ AGENT WALLETS ╭─ vault · show the recovery phrase · ended ───────────────────────────────────────────╮               │
+│   scout-1     │ candle vault phrase show                                                             │               │
+│ YOUR VAULT · K│                                                                                      │nlocked it     │
+│ ▸ 2 ways in · │ What it showed up to its last question or clear is gone from this window. After that │               │
+│   treasury    │ it said:                                                                             │ur RPC about   │
 │               │                                                                                      │re. Off until  │
 │ d deposit  m m│ Read-back matched.                                                                   │               │
 │ h history     │                                                                                      │               │
@@ -39,11 +39,11 @@
 6: 252a33/111113×1 ffffff/111113×1 f6f8fb/111113+1×15 959dab/111113×42 ffffff/111113×2 252a33/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×55 252a33/111113×1
 7: 252a33/111113×1 ffffff/111113×1 dde2ea/111113×50 959dab/111113×7 ffffff/111113×2 252a33/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 32d583/111113×2 959dab/111113×13 dde2ea/111113×32 ffffff/111113×7 252a33/111113×1
 8: 252a33/111113×1 ffffff/111113×1 dde2ea/111113×48 959dab/111113×9 ffffff/111113×2 252a33/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 dde2ea/111113×2 959dab/111113×13 dde2ea/111113×11 ffffff/111113×28 252a33/111113×1
-9: 252a33/111113×1 ffffff/111113×1 f6f8fb/111113+1×13 959dab/111113×44 ffffff/111113×2 252a33/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 32d583/111113×2 959dab/111113×13 dde2ea/111113×20 ffffff/111113×19 252a33/111113×1
-10: 252a33/111113×1 ffffff/111113×1 dde2ea/111113×14 32fe9f/111113×2 f6f8fb/111113×42 32fe9f/111113×44 ffffff/111113×15 252a33/111113×1
-11: 252a33/111113×1 ffffff/111113×1 f6f8fb/111113+1×14 32fe9f/111113×1 ffffff/111113×1 959dab/111113×24 ffffff/111113×61 32fe9f/111113×1 dde2ea/111113×10 ffffff/111113×5 252a33/111113×1
-12: 252a33/111113×1 ffffff/111113×1 f6f8fb/111113×14 32fe9f/111113×1 ffffff/111113×86 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
-13: 252a33/111113×1 ffffff/111113×1 dde2ea/111113×14 32fe9f/111113×1 ffffff/111113×1 959dab/111113×78 ffffff/111113×7 32fe9f/111113×1 959dab/111113×12 ffffff/111113×3 252a33/111113×1
+9: 252a33/111113×1 ffffff/111113×1 f6f8fb/111113+1×13 959dab/111113×1 32fe9f/111113×2 f6f8fb/111113×42 32fe9f/111113×44 ffffff/111113×15 252a33/111113×1
+10: 252a33/111113×1 ffffff/111113×1 dde2ea/111113×14 32fe9f/111113×1 ffffff/111113×1 959dab/111113×24 ffffff/111113×61 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+11: 252a33/111113×1 ffffff/111113×1 f6f8fb/111113+1×14 32fe9f/111113×1 ffffff/111113×86 32fe9f/111113×1 dde2ea/111113×10 ffffff/111113×5 252a33/111113×1
+12: 252a33/111113×1 ffffff/111113×1 f6f8fb/111113×14 32fe9f/111113×1 ffffff/111113×1 959dab/111113×84 ffffff/111113×1 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+13: 252a33/111113×1 ffffff/111113×1 dde2ea/111113×14 32fe9f/111113×1 ffffff/111113×1 959dab/111113×8 ffffff/111113×77 32fe9f/111113×1 959dab/111113×12 ffffff/111113×3 252a33/111113×1
 14: 252a33/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×86 32fe9f/111113×1 959dab/111113×13 ffffff/111113×2 252a33/111113×1
 15: 252a33/111113×1 ffffff/111113×1 959dab/111113×1 6cb6ff/16263a×9 959dab/111113×2 6cb6ff/16263a×2 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×18 ffffff/111113×67 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
 16: 252a33/111113×1 ffffff/111113×1 959dab/111113×1 6cb6ff/16263a×9 ffffff/111113×4 32fe9f/111113×1 ffffff/111113×86 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1

@@ -7,14 +7,15 @@
 │ EMBEDDED WALLE│ Makes this machine's vault again from your 24 words, typed hidden. The CLI then      │LI makes it    │
 │   embedded    │ offers a new passphrase or one you choose.                                           │               │
 │   embedded Hoo│ Runs     candle vault restore --phrase, step by step here                            │               │
-│ AGENT WALLETS │ It may show a secret. Write it down away from any screen: nothing of it is kept here │with.          │
-│   scout-1     │ once the CLI clears it.                                                              │               │
-│ YOUR VAULT · K│                                                                                      │               │
-│ ▸ Add a vault:│ How many of each kind of key you had; external keys are those candle external new    │               │
-│   treasury    │ made. The CLI derives each kind from 0 up to that number from your words and never   │               │
-│               │ makes a new key, so a larger number is safe: it only finds addresses your words      │               │
-│ d deposit  m m│ already hold. A Solana count left empty is 1, and Robinhood Chain's is 0.            │               │
-│ h history     │                                                                                      │               │
+│ AGENT WALLETS │ It may show a secret: write it down away from any screen. This window wipes what it  │with.          │
+│   scout-1     │ showed at each clear; when it ends, only what it said after its last question or     │               │
+│ YOUR VAULT · K│ clear stays, and nothing if it was cancelled or failed.                              │               │
+│ ▸ Add a vault:│                                                                                      │               │
+│   treasury    │ How many of each kind of key you had; external keys are those candle external new    │               │
+│               │ made. The CLI derives each kind from 0 up to that number from your words and never   │               │
+│ d deposit  m m│ makes a new key, so a larger number is safe: it only finds addresses your words      │               │
+│ h history     │ already hold. A Solana count left empty is 1, and Robinhood Chain's is 0.            │               │
+│               │                                                                                      │               │
 │               │   Solana vault keys          3                                                       │               │
 │               │   Solana agent wallets       2                                                       │               │
 │               │   Solana external keys       (1)                                                     │               │
@@ -22,7 +23,6 @@
 │               │                                                                                      │               │
 │               │  start   ⏎ next field, then starts it: the CLI asks each step here · esc closes      │               │
 │               ╰──────────────────────────────────────────────────────────────────────────────────────╯               │
-│                                                            │ │                                                       │
 │                                                            │ │                                                       │
 │                                                            │ │                                                       │
 ╰─ ⇱ ────────────────────────────────────────────────────────╯ ╰─ ⇱ ───────────────────────────────────────────────────╯
@@ -39,22 +39,22 @@
 6: 252a33/111113×1 ffffff/111113×1 f6f8fb/111113+1×14 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×79 ffffff/111113×6 32fe9f/111113×1 dde2ea/111113×11 ffffff/111113×4 252a33/111113×1
 7: 252a33/111113×1 ffffff/111113×1 dde2ea/111113×14 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×42 ffffff/111113×43 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
 8: 252a33/111113×1 ffffff/111113×1 dde2ea/111113×14 32fe9f/111113×1 ffffff/111113×1 959dab/111113×57 ffffff/111113×28 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
-9: 252a33/111113×1 ffffff/111113×1 f6f8fb/111113+1×13 959dab/111113×1 32fe9f/111113×1 ffffff/111113×1 f5a524/111113×84 ffffff/111113×1 32fe9f/111113×1 f5a524/111113×5 ffffff/111113×10 252a33/111113×1
-10: 252a33/111113×1 ffffff/111113×1 dde2ea/111113×14 32fe9f/111113×1 ffffff/111113×1 f5a524/111113×23 ffffff/111113×62 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
-11: 252a33/111113×1 ffffff/111113×1 f6f8fb/111113+1×14 32fe9f/111113×1 ffffff/111113×86 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
-12: 252a33/111113×1 ffffff/111113×1 f6f8fb/111113×14 32fe9f/111113×1 ffffff/111113×1 959dab/111113×81 ffffff/111113×4 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
-13: 252a33/111113×1 ffffff/111113×1 dde2ea/111113×14 32fe9f/111113×1 ffffff/111113×1 959dab/111113×82 ffffff/111113×3 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
-14: 252a33/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×1 959dab/111113×79 ffffff/111113×6 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
-15: 252a33/111113×1 ffffff/111113×1 959dab/111113×1 6cb6ff/16263a×9 959dab/111113×2 6cb6ff/16263a×2 32fe9f/111113×1 ffffff/111113×1 959dab/111113×73 ffffff/111113×12 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
-16: 252a33/111113×1 ffffff/111113×1 959dab/111113×1 6cb6ff/16263a×9 ffffff/111113×4 32fe9f/111113×1 ffffff/111113×86 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
-17: 252a33/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×1 f6f8fb/111113×2 959dab/111113×27 f6f8fb/111113×1 ffffff/111113×55 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+9: 252a33/111113×1 ffffff/111113×1 f6f8fb/111113+1×13 959dab/111113×1 32fe9f/111113×1 ffffff/111113×1 f5a524/111113×83 ffffff/111113×2 32fe9f/111113×1 f5a524/111113×5 ffffff/111113×10 252a33/111113×1
+10: 252a33/111113×1 ffffff/111113×1 dde2ea/111113×14 32fe9f/111113×1 ffffff/111113×1 f5a524/111113×80 ffffff/111113×5 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+11: 252a33/111113×1 ffffff/111113×1 f6f8fb/111113+1×14 32fe9f/111113×1 ffffff/111113×1 f5a524/111113×55 ffffff/111113×30 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+12: 252a33/111113×1 ffffff/111113×1 f6f8fb/111113×14 32fe9f/111113×1 ffffff/111113×86 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+13: 252a33/111113×1 ffffff/111113×1 dde2ea/111113×14 32fe9f/111113×1 ffffff/111113×1 959dab/111113×81 ffffff/111113×4 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+14: 252a33/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×1 959dab/111113×82 ffffff/111113×3 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+15: 252a33/111113×1 ffffff/111113×1 959dab/111113×1 6cb6ff/16263a×9 959dab/111113×2 6cb6ff/16263a×2 32fe9f/111113×1 ffffff/111113×1 959dab/111113×79 ffffff/111113×6 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+16: 252a33/111113×1 ffffff/111113×1 959dab/111113×1 6cb6ff/16263a×9 ffffff/111113×4 32fe9f/111113×1 ffffff/111113×1 959dab/111113×73 ffffff/111113×12 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+17: 252a33/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×86 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
 18: 252a33/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×1 f6f8fb/111113×2 959dab/111113×27 f6f8fb/111113×1 ffffff/111113×55 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
-19: 252a33/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×1 f6f8fb/111113×2 959dab/111113×30 ffffff/111113×53 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
-20: 252a33/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×1 f6f8fb/1d2430×2 959dab/1d2430×27 959dab/1d2430+1×3 f6f8fb/1d2430×1 ffffff/1d2430×51 ffffff/111113×1 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
-21: 252a33/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×86 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
-22: 252a33/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×1 6cb6ff/16263a×7 959dab/111113×72 ffffff/111113×6 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
-23: 252a33/111113×1 ffffff/111113×15 32fe9f/111113×88 ffffff/111113×15 252a33/111113×1
-24: 252a33/111113×1 ffffff/111113×60 252a33/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×55 252a33/111113×1
+19: 252a33/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×1 f6f8fb/111113×2 959dab/111113×27 f6f8fb/111113×1 ffffff/111113×55 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+20: 252a33/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×1 f6f8fb/111113×2 959dab/111113×30 ffffff/111113×53 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+21: 252a33/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×1 f6f8fb/1d2430×2 959dab/1d2430×27 959dab/1d2430+1×3 f6f8fb/1d2430×1 ffffff/1d2430×51 ffffff/111113×1 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+22: 252a33/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×86 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+23: 252a33/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×1 6cb6ff/16263a×7 959dab/111113×72 ffffff/111113×6 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+24: 252a33/111113×1 ffffff/111113×15 32fe9f/111113×88 ffffff/111113×15 252a33/111113×1
 25: 252a33/111113×1 ffffff/111113×60 252a33/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×55 252a33/111113×1
 26: 252a33/111113×1 ffffff/111113×60 252a33/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×55 252a33/111113×1
 27: 252a33/111113×2 6cb6ff/16263a×3 252a33/111113×57 ffffff/0a0a0a×1 252a33/111113×2 6cb6ff/16263a×3 252a33/111113×52

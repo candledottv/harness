@@ -1154,6 +1154,8 @@ describe("one operation at a time on a Hood TEE wallet", () => {
     await until(() => cli.runs.length >= 1)
     expect(cli.runs).toEqual(["op-1"])
     job = { found: true, state: jobState(failedJob), job: failedJob }
+    // Its read back is timed once its unknown answer is written down: the clock moves on only once it is.
+    await until(() => s.timers.some((t) => !t.cancelled && t.at <= s.now() + 5_000))
     await s.advance(5_000)
     await settle()
     await until(() => s.ops.get("op-1")?.state === "unknown")

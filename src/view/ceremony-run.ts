@@ -3,9 +3,9 @@
 // holds a run routes keys here and app.tsx sends what it asks.
 //
 // What the person types lives in the overlay's `answer` alone and is cleared the moment it's sent. A `clear` drops
-// everything shown before it, as the terminal would; a run whose steps came marked sensitive keeps, once it ends, only what
-// the CLI said after the last thing it asked, and that only if it ran to its end. Nothing is ever answered for the
-// person: a typed confirm is typed by them.
+// everything shown before it, as the terminal would. A run whose steps came marked sensitive keeps what the contract
+// allows (`CeremonyEvent` in shared/ceremony.ts): once it ends finished or pending, only what the CLI said after its last
+// ask or clear, and nothing otherwise. Nothing is ever answered for the person: a typed confirm is typed by them.
 import type { CeremonyEvent, CeremonyOutcome } from "../shared/ceremony"
 import type { PromptChannelStep } from "../shared/prompt-channel-contract"
 import { wrap } from "./format"
@@ -23,11 +23,15 @@ export interface CeremonyRun {
   /** The steps answered or cancelled: what was typed isn't kept. */
   answered: number[]
   outcome?: CeremonyOutcome
-  /** Its steps may show a secret: none of their text is kept past a clear or the end. */
+  /** Its steps may show a secret: their text goes at a clear, and at the end all but what came after the last ask or clear. */
   sensitive?: true
   /** Shown text a clear or the end dropped, so the person knows it was there. */
   wiped?: true
 }
+
+/** What a sensitive run tells the person it keeps, true however it ends: the contract's rule (`CeremonyEvent`) in words. */
+export const SECRET_KEPT_WORDS =
+  "It may show a secret: write it down away from any screen. This window wipes what it showed at each clear; when it ends, only what it said after its last question or clear stays, and nothing if it was cancelled or failed."
 
 export type RunEffect = { type: "ceremonyAnswer"; ceremonyId: string; step: number; text: string } | { type: "ceremonyCancel"; ceremonyId: string }
 
@@ -132,10 +136,10 @@ export function promptPaneLines(command: string, ref: string, after: string, wid
 export function runLines(run: CeremonyRun, answer: string, width: number, ref: string): Line[] {
   const out: Line[] = [...wrap(run.command, width).map((t) => line(t, C.dim)), ...run.notes.flatMap((n) => wrap(n, width).map((t) => line(t, C.dim)))]
   if (run.warning) out.push(...wrap(run.warning, width).map((t) => line(t, C.look)))
-  if (run.sensitive && !run.outcome) out.push(...wrap("It may show a secret: write it down away from any screen. Nothing of it is kept here once the CLI clears it or ends.", width).map((t) => line(t, C.look)))
+  if (run.sensitive && !run.outcome) out.push(...wrap(SECRET_KEPT_WORDS, width).map((t) => line(t, C.look)))
   out.push(blank())
   const kept = run.outcome && run.wiped && run.sensitive && run.steps.length > 0
-  if (kept) out.push(line("What it showed before your last answer is gone from this window. Then it said:", C.dim), blank())
+  if (kept) out.push(...wrap("What it showed up to its last question or clear is gone from this window. After that it said:", width).map((t) => line(t, C.dim)), blank())
   for (const st of run.steps) out.push(...stepLines(st, run, answer, width))
   if (run.steps.length === 0 && !run.outcome) out.push(line("Starting the CLI…", C.dim))
   if (run.outcome && run.wiped && run.sensitive && !kept) out.push(line("What it showed is gone from this window.", C.dim))

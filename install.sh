@@ -33,18 +33,18 @@ UNSIGNED_OK=0
 # SHA-256 of each of its release files this script may install. scripts/pin-cli.ts writes this block
 # from Candle's own latest.json, and scripts/install.test.ts holds it to the doctor's minimum.
 # BEGIN CLI PINS
-CLI_TAG='cli-v0.13.75'
-CLI_IDENTITY='https://github.com/candledottv/cli/.github/workflows/release.yaml@refs/tags/cli-v0.13.75'
+CLI_TAG='cli-v0.13.78'
+CLI_IDENTITY='https://github.com/candledottv/cli/.github/workflows/release.yaml@refs/tags/cli-v0.13.78'
 cli_pin() {
   case "$1" in
-    candle-darwin-arm64) echo '283e1064fa6644089bdcb43fe6ec7547f136953a107c894dcfe28f163b3d220b' ;;
-    candle-darwin-x64) echo '2476b4fe6599d0b2ade762c428243450e6aa729a8b006213178f3400b4deafa4' ;;
-    candle-linux-arm64) echo '0f27158ac90eebeef799f2cebf1032e7182f3299d0748d31f9e2a9c9a13a5489' ;;
-    candle-linux-x64) echo 'a3fabb3e0ed305a6d6ab96128392bd0a00657671cb7359d4f7a09f9df206ce8e' ;;
-    candle-fido2-darwin-arm64) echo 'b4afb2f23b34f0449e61af8c109c608decd294737e997afaef2e59106e20458d' ;;
-    candle-fido2-darwin-x64) echo '5d1dd5a6e0ce55e6968b83e40d7c361fe0cc943b0c14d705bbf6dc1ce0b101e9' ;;
-    candle-fido2-linux-arm64) echo '13e248fefd2dffe62ec999ecb29115dc8e21e3bcbffba2e6315914a8a67aa164' ;;
-    candle-fido2-linux-x64) echo '0989ec5a72de701e0fa63cf5878a0781a704607ecbb9fead0bcd1be975caa956' ;;
+    candle-darwin-arm64) echo '5313a69ae2b7b2d7b336287339fe70455cefb2ef1a0a94cdf06bd7e1143fe577' ;;
+    candle-darwin-x64) echo 'a9f7c5b0d4ef6e72dc4bbcf2c0780a2b0123a6160595d0380f73973719d9624b' ;;
+    candle-linux-arm64) echo '72d4d2cc37e5cb22d00b8b0b1acbf3062d2efcce29a813b9262291849df46b5c' ;;
+    candle-linux-x64) echo '3e366ad3897e8780920050f3dc9bd00e958e0a5c46111f8a9601843bde5f52ee' ;;
+    candle-fido2-darwin-arm64) echo '24ee7734a57f83ce14a51f42250b366ba3aae41737a033f95b0184bf7e523a4a' ;;
+    candle-fido2-darwin-x64) echo 'dee79f2ffebf8fda05ffeb5864038f596cf166a8015db9b79c8c4cf6032382d5' ;;
+    candle-fido2-linux-arm64) echo '52af8efa8e3cf478a8227255fc30788b81c44c6fb88c315efe8876de44b53b2e' ;;
+    candle-fido2-linux-x64) echo '64a387ac315a03785a3145b29227648ed739ed760e0848c67d432fe7cf69e805' ;;
     *) echo '' ;;
   esac
 }

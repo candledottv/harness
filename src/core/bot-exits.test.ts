@@ -133,9 +133,11 @@ async function setup(o: { bots?: BotEntry[]; held?: BotExitsDeps["held"]; holdin
   const settle = async (opId: string, ok: boolean, code = "SWAP_FAILED") => {
     if (ok) await journal.append({ type: "operation.succeeded", mode: "live", agent: "momentum", opId, fill: { side: "sell", mint: MOON, wallet: "embedded", asset: "SOL", tokensRaw: "1000000", assetRaw: "20000000", feeRaw: "0", measured: "chain", assetUsd: 200 } })
     else await journal.append({ type: "operation.failed", mode: "live", agent: "momentum", opId, error: { code, message: "The swap failed." } })
-    // The exit's end is journalled as the outcome's row is noted: a row after it, when there is one.
-    const noted = journal.rows().length
-    for (let waited = 0; journal.rows().length === noted && waited < 200; waited += 5) await Bun.sleep(5)
+    // A fill ends the exit as its row is noted. A failed sell's end is a row of its own, on disk after it: waited for by
+    // the clock, as a Windows runner's writes are slow and its 5 ms sleeps are 15.
+    if (ok) return
+    const ended = rows("bot.exit_ended").length
+    for (const until = Date.now() + 4000; rows("bot.exit_ended").length === ended && Date.now() < until; ) await Bun.sleep(5)
   }
   /** Candle's market read, a moment after anything already filled: a read as a buy fills is the price before it. */
   const price = (usd: number, decimals?: number) => {

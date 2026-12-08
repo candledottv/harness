@@ -3,11 +3,11 @@
                                                                                                                         
 ╭─ Wallet · $1,964 ──────────────────────────────────────────╮ ╭─ Your vault · keys on this computer ──────────────────╮
 │ no cap set: swing can spend without a limit                │ │ Only you sign: the candle CLI holds these keys, on    │
-│                                                            │ │ this machine.                                         │
-│ EMBEDDED WALLE╭─ vault · show the recovery phrase · the CLI asks ────────────────────────────────────╮               │
-│   embedded    │ candle vault phrase show                                                             │rity key       │
-│   embedded Hoo│ It may show a secret: write it down away from any screen. Nothing of it is kept here │               │
-│ AGENT WALLETS │ once the CLI clears it or ends.                                                      │               │
+│               ╭─ vault · show the recovery phrase · the CLI asks ────────────────────────────────────╮               │
+│ EMBEDDED WALLE│ candle vault phrase show                                                             │               │
+│   embedded    │ It may show a secret: write it down away from any screen. This window wipes what it  │rity key       │
+│   embedded Hoo│ showed at each clear; when it ends, only what it said after its last question or     │               │
+│ AGENT WALLETS │ clear stays, and nothing if it was cancelled or failed.                              │               │
 │   scout-1     │                                                                                      │               │
 │ YOUR VAULT · K│ Vault passphrase (input hidden): (answered)                                          │nlocked it     │
 │ ▸ 2 ways in · │ Type understood to continue, or anything else to stop: (answered)                    │               │
@@ -35,11 +35,11 @@
 2: ffffff/0a0a0a×120
 3: 252a33/111113×2 f6f8fb/111113×17 252a33/111113×43 ffffff/0a0a0a×1 252a33/111113×2 f6f8fb/111113×36 252a33/111113×19
 4: 252a33/111113×1 ffffff/111113×1 f5a524/111113×43 ffffff/111113×16 252a33/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×50 ffffff/111113×4 252a33/111113×1
-5: 252a33/111113×1 ffffff/111113×60 252a33/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×13 ffffff/111113×41 252a33/111113×1
-6: 252a33/111113×1 ffffff/111113×1 f6f8fb/111113+1×14 32fe9f/111113×2 f6f8fb/111113×49 32fe9f/111113×37 ffffff/111113×15 252a33/111113×1
-7: 252a33/111113×1 ffffff/111113×1 dde2ea/111113×14 32fe9f/111113×1 ffffff/111113×1 959dab/111113×24 ffffff/111113×61 32fe9f/111113×1 dde2ea/111113×8 ffffff/111113×7 252a33/111113×1
-8: 252a33/111113×1 ffffff/111113×1 dde2ea/111113×14 32fe9f/111113×1 ffffff/111113×1 f5a524/111113×84 ffffff/111113×1 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
-9: 252a33/111113×1 ffffff/111113×1 f6f8fb/111113+1×13 959dab/111113×1 32fe9f/111113×1 ffffff/111113×1 f5a524/111113×31 ffffff/111113×54 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+5: 252a33/111113×1 ffffff/111113×15 32fe9f/111113×2 f6f8fb/111113×49 32fe9f/111113×37 ffffff/111113×15 252a33/111113×1
+6: 252a33/111113×1 ffffff/111113×1 f6f8fb/111113+1×14 32fe9f/111113×1 ffffff/111113×1 959dab/111113×24 ffffff/111113×61 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+7: 252a33/111113×1 ffffff/111113×1 dde2ea/111113×14 32fe9f/111113×1 ffffff/111113×1 f5a524/111113×83 ffffff/111113×2 32fe9f/111113×1 dde2ea/111113×8 ffffff/111113×7 252a33/111113×1
+8: 252a33/111113×1 ffffff/111113×1 dde2ea/111113×14 32fe9f/111113×1 ffffff/111113×1 f5a524/111113×80 ffffff/111113×5 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+9: 252a33/111113×1 ffffff/111113×1 f6f8fb/111113+1×13 959dab/111113×1 32fe9f/111113×1 ffffff/111113×1 f5a524/111113×55 ffffff/111113×30 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
 10: 252a33/111113×1 ffffff/111113×1 dde2ea/111113×14 32fe9f/111113×1 ffffff/111113×86 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
 11: 252a33/111113×1 ffffff/111113×1 f6f8fb/111113+1×14 32fe9f/111113×1 ffffff/111113×1 f6f8fb/111113×32 959dab/111113×11 ffffff/111113×42 32fe9f/111113×1 dde2ea/111113×10 ffffff/111113×5 252a33/111113×1
 12: 252a33/111113×1 ffffff/111113×1 f6f8fb/111113×14 32fe9f/111113×1 ffffff/111113×1 f6f8fb/111113×54 959dab/111113×11 ffffff/111113×20 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
