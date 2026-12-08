@@ -2,8 +2,9 @@
 // in a throwaway home as it does for a person (--yes), and the core runs the vault's steps against it with no account
 // and no network but a stand-in Solana RPC on 127.0.0.1 that refuses to send: a vault set up with the passphrase the CLI
 // makes, its recovery phrase shown and three words typed back, the phrase shown again and once stopped mid-step, a new
-// key, a send from it answered no and cancelled at its typed confirm, and a second vault with a passphrase chosen and
-// typed twice. Each run: the hello is protocol 1 and names the version, the view was shown exactly what the CLI sent
+// key, a send from it answered no and cancelled at its typed confirm, a second passphrase added, a backup to a file and
+// its check, the second passphrase taken off, a second vault with a passphrase chosen and typed twice, and a third
+// restored from the first's 24 words. Each run: the hello is protocol 1 and names the version, the view was shown exactly what the CLI sent
 // and in order, the CLI read only the person's answers, a cancel ends the CLI with an `end`, and no typed or shown
 // secret is anywhere afterwards. Each ceremony's shape is held to the recorded one the fake is held to as well.
 //
@@ -11,11 +12,12 @@
 //   bun run test:live test/real-cli.live.test.ts
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { spawnSync } from "node:child_process"
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { CandleCli } from "../src/core/candle-cli"
 import type { ChannelRun } from "../src/core/ceremony"
 import { CEREMONY_TOPIC } from "../src/shared/ceremony"
+import { type VaultState, WALLET_HOME_METHOD, type WalletHome } from "../src/shared/wallet-home"
 import { WALLET_TOPIC } from "../src/shared/wallet-topic"
 import { type ChannelShape, drive, type Driven, FLOWS, NOWHERE, type Person, PINNED_CLI, phraseOn, readShapes, SHAPES_FILE, shapeOf, shownOf, startFlow, startMove } from "./channel-pairing"
 import { cleanupHomes, startTestCore, type TestCore } from "./core-fixture"
@@ -76,14 +78,15 @@ function pairing(temp: string): void {
     return run
   }
 
-  // A Solana RPC on this machine for the send's reads: a funded source, an unused destination. It never sends.
+  // A Solana RPC on this machine for the send's and the restore's reads: the new key funded, every other address unused.
+  // It never sends.
   beforeAll(() => {
     const context = { slot: 1000 }
     const server = Bun.serve({
       hostname: "127.0.0.1",
       port: 0,
       async fetch(req) {
-        const { id, method } = (await req.json()) as { id: unknown; method: string }
+        const { id, method, params } = (await req.json()) as { id: unknown; method: string; params?: unknown[] }
         rpcMethods.push(method)
         const result = (value: unknown) => Response.json({ jsonrpc: "2.0", id, result: value })
         switch (method) {
@@ -92,7 +95,9 @@ function pairing(temp: string): void {
           case "getFeeForMessage":
             return result({ context, value: 5000 })
           case "getBalance":
-            return result({ context, value: 10_000_000_000 })
+            return result({ context, value: params?.[0] === cold ? 10_000_000_000 : 0 })
+          case "getSignaturesForAddress":
+            return result([])
           case "getAccountInfo":
             return result({ context, value: null })
           case "getTokenAccountsByOwner":
@@ -183,11 +188,20 @@ function pairing(temp: string): void {
   }
 
   const own = `own-${crypto.randomUUID()}`
+  const ownRestored = `restored-${crypto.randomUUID()}`
   const made: Person = { showPhrase: true }
   const configA = join(home, ".config", "candle")
   const configB = join(home, ".config", "candle-own")
-  const shown = { phrase: [] as string[], rows: [] as string[] }
+  const configC = join(home, ".config", "candle-restored")
+  const backupFile = join(home, "backups", "vault.candlevault")
+  const shown = { phrase: [] as string[], rows: [] as string[], added: "" }
   let cold = ""
+
+  /** The vault as the core reads `vault status --json` now, for the views. */
+  async function vaultNow(view: TestClient): Promise<VaultState> {
+    const read = await view.request(WALLET_HOME_METHOD, { fresh: true })
+    return (read.result as WalletHome).vault.vault
+  }
 
   describe("Candle's CLI as install.sh installs it", () => {
     test("install.sh --yes puts the pinned CLI in a home of its own, checked against its pins and its signature", () => {
@@ -256,6 +270,44 @@ function pairing(temp: string): void {
       expect(rpcMethods).toContain("getBalance")
     }, 120_000)
 
+    test(FLOWS.factorAdd, async () => {
+      const { view } = await pairedCore(configA, [{ address: cold, label: "cold" }])
+      const person: Person = { ...made }
+      const d = await paired(FLOWS.factorAdd, view, () => startFlow(view, { flow: "factor-add", factor: "passphrase" }), person)
+      expect(d.outcome.kind).toBe("finished")
+      expect(person.added).toMatch(/^[a-z-]+( [a-z-]+){7}$/)
+      shown.added = person.added!
+      const vault = await vaultNow(view)
+      expect(vault.state === "present" && vault.waysIn.map((w) => w.factor)).toEqual(["passphrase", "passphrase"])
+    }, 120_000)
+
+    test(FLOWS.backup, async () => {
+      const { view } = await pairedCore(configA, [{ address: cold, label: "cold" }])
+      mkdirSync(join(home, "backups"), { recursive: true })
+      const d = await paired(FLOWS.backup, view, () => startFlow(view, { flow: "backup", path: backupFile }), made)
+      expect(d.outcome.kind).toBe("finished")
+      expect(existsSync(backupFile)).toBe(true)
+    }, 120_000)
+
+    test(FLOWS.verifyBackup, async () => {
+      const { view } = await pairedCore(configA, [{ address: cold, label: "cold" }])
+      const d = await paired(FLOWS.verifyBackup, view, () => startFlow(view, { flow: "verify-backup", path: backupFile }), made)
+      expect(d.outcome.kind).toBe("finished")
+      const vault = await vaultNow(view)
+      expect(vault.state === "present" && vault.lastBackupAt !== null && vault.lastVerifiedBackupAt !== null).toBe(true)
+    }, 120_000)
+
+    test(FLOWS.factorRemove, async () => {
+      const { view } = await pairedCore(configA, [{ address: cold, label: "cold" }])
+      const before = await vaultNow(view)
+      const second = before.state === "present" ? before.waysIn.at(-1)?.id : undefined
+      expect(second).toBeDefined()
+      const d = await paired(FLOWS.factorRemove, view, () => startFlow(view, { flow: "factor-remove", envelope: second }), made)
+      expect(d.outcome.kind).toBe("finished")
+      const after = await vaultNow(view)
+      expect(after.state === "present" && after.waysIn.map((w) => w.id)).toEqual([before.state === "present" ? before.waysIn[0]!.id : ""])
+    }, 120_000)
+
     test(FLOWS.setupOwn, async () => {
       const { view } = await pairedCore(configB)
       const d = await paired(FLOWS.setupOwn, view, () => startFlow(view, { flow: "setup" }), { own, passphrase: own, showPhrase: false })
@@ -263,8 +315,15 @@ function pairing(temp: string): void {
       expect(existsSync(join(configB, "vault.enc"))).toBe(true)
     }, 120_000)
 
+    test(FLOWS.restore, async () => {
+      const { view } = await pairedCore(configC)
+      const d = await paired(FLOWS.restore, view, () => startFlow(view, { flow: "restore" }), { own: ownRestored, passphrase: ownRestored, phrase: shown.phrase })
+      expect(d.outcome.kind).toBe("finished")
+      expect(existsSync(join(configC, "vault.enc"))).toBe(true)
+    }, 120_000)
+
     test("no typed or shown secret is in a journal, a file in either home, or a frame to another view", async () => {
-      const needles = secretsOf(own, made.passphrase!, shown.phrase, shown.rows)
+      const needles = secretsOf(own, made.passphrase!, shown.phrase, shown.rows, shown.added, ownRestored)
       const files = [...cores.flatMap((c) => [...everyFile(c.p.configDir), ...everyFile(c.p.stateDir)]), ...everyFile(home)]
       for (const c of cores) {
         const journal = JSON.stringify(c.core.journal.rows())
@@ -280,12 +339,14 @@ function pairing(temp: string): void {
 
     test("each ceremony's shape is the one recorded for this CLI, which the fake is held to", () => {
       const shapes: Record<string, ChannelShape> = {}
-      for (const name of Object.values(FLOWS)) shapes[name] = shapeOf(drives.get(name)!)
-      const needles = secretsOf(own, made.passphrase!, shown.phrase, shown.rows)
-      if (!existsSync(SHAPES_FILE)) {
-        const record = JSON.stringify({ cli: PINNED_CLI, flows: Object.fromEntries(Object.entries(shapes).map(([k, v]) => [k, { ...v, said: [] }])) }, null, 2)
-        // What each screen said, for choosing the words to pin: the secrets masked, then checked gone.
-        const screens = Object.values(FLOWS)
+      for (const [name, d] of drives) shapes[name] = shapeOf(d)
+      const needles = secretsOf(own, made.passphrase!, shown.phrase, shown.rows, shown.added, ownRestored)
+      const kept = existsSync(SHAPES_FILE) ? readShapes() : undefined
+      const unrecorded = Object.keys(shapes).filter((name) => kept?.flows[name] === undefined)
+      if (unrecorded.length > 0) {
+        const record = JSON.stringify({ cli: PINNED_CLI, flows: Object.fromEntries(Object.entries(shapes).map(([k, v]) => [k, { ...v, said: kept?.flows[k]?.said ?? [] }])) }, null, 2)
+        // What each new screen said, for choosing the words to pin: the secrets masked, then checked gone.
+        const screens = unrecorded
           .map((name) => {
             let text = shownOf(drives.get(name)!.shown)
             for (const n of [...needles].sort((x, y) => y.text.length - x.text.length)) text = text.split(n.text).join(`<${n.what}>`)
@@ -295,12 +356,12 @@ function pairing(temp: string): void {
           .join("\n")
         for (const n of needles) expect(record.includes(n.text) || screens.includes(n.text)).toBe(false)
         process.stdout.write(`\n--- record as ${SHAPES_FILE.slice(ROOT.length + 1)} ---\n${record}\n--- end ---\n--- screens ---\n${screens}\n--- end ---\n`)
-        throw new Error(`No shapes are recorded for CLI ${PINNED_CLI}: record the ones printed above.`)
+        throw new Error(`No shapes are recorded for CLI ${PINNED_CLI} of: ${unrecorded.join("; ")}. Record the ones printed above.`)
       }
-      const recorded = readShapes()
-      expect(recorded.cli).toBe(PINNED_CLI)
+      expect(kept!.cli).toBe(PINNED_CLI)
+      expect(Object.keys(shapes).sort()).toEqual(Object.values(FLOWS).sort())
       for (const [name, shape] of Object.entries(shapes)) {
-        const { said, ...want } = recorded.flows[name]!
+        const { said, ...want } = kept!.flows[name]!
         expect({ name, shape }).toEqual({ name, shape: want })
         const screen = shownOf(drives.get(name)!.shown)
         for (const words of said) expect({ name, said: words, shown: screen.includes(words) }).toEqual({ name, said: words, shown: true })
@@ -310,15 +371,17 @@ function pairing(temp: string): void {
 }
 
 /** Every typed and shown secret, as text that would give it away. */
-function secretsOf(own: string, made: string, phrase: string[], rows: string[]): { what: string; text: string }[] {
+function secretsOf(own: string, made: string, phrase: string[], rows: string[], added: string, restored: string): { what: string; text: string }[] {
   const windows = phrase.slice(0, -2).map((_, i) => phrase.slice(i, i + 3).join(" "))
   return [
     { what: "the passphrase typed twice", text: own },
     { what: "the passphrase the CLI made", text: made },
+    { what: "the second passphrase the CLI made", text: added },
+    { what: "the restored vault's passphrase", text: restored },
     { what: "the recovery phrase", text: phrase.join(" ") },
     ...windows.map((text, i) => ({ what: `recovery words ${i + 1} to ${i + 3}`, text })),
     ...rows.map((text, i) => ({ what: `the recovery phrase's row ${i + 1} as drawn`, text })),
-  ]
+  ].filter((n) => n.text !== "")
 }
 
 function everyFile(dir: string): string[] {

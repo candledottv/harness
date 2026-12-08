@@ -6,6 +6,7 @@ import { afterAll, afterEach, expect, test } from "bun:test"
 import { mkdtempSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { CEREMONY_TOPIC } from "../src/shared/ceremony"
+import { WALLET_HOME_METHOD, type WalletHome } from "../src/shared/wallet-home"
 import { type ChannelShape, drive, type Driven, FLOWS, NOWHERE, type Person, PINNED_CLI, readShapes, shapeOf, shownOf, startFlow, startMove } from "./channel-pairing"
 import { cleanupHomes, startTestCore, type TestCore } from "./core-fixture"
 import type { TestClient } from "./core-test-client"
@@ -55,8 +56,16 @@ test.skipIf(process.platform === "win32")("the fake CLI's ceremonies have the sh
   const send = () => startMove(view, { rail: "vault-transfer", from: cold!, to: NOWHERE, asset: "SOL", amount: "0.1" })
   await run(FLOWS.sendDeclined, send, { ...made, confirmSend: "no" })
   await run(FLOWS.sendCancelled, send, { ...made, stopAt: /^Type confirm to send/ })
+  await run(FLOWS.factorAdd, () => startFlow(view, { flow: "factor-add", factor: "passphrase" }), { ...made })
+  const backupFile = join(a, "vault.candlevault")
+  await run(FLOWS.backup, () => startFlow(view, { flow: "backup", path: backupFile }), made)
+  await run(FLOWS.verifyBackup, () => startFlow(view, { flow: "verify-backup", path: backupFile }), made)
+  const ways = ((await view.request(WALLET_HOME_METHOD, { fresh: true })).result as WalletHome).vault.vault
+  await run(FLOWS.factorRemove, () => startFlow(view, { flow: "factor-remove", envelope: ways.state === "present" ? ways.waysIn.at(-1)?.id : undefined }), made)
   view = await fakeCore(cliHome())
   await run(FLOWS.setupOwn, () => startFlow(view, { flow: "setup" }), { own: OWN, passphrase: OWN, showPhrase: false })
+  view = await fakeCore(cliHome())
+  await run(FLOWS.restore, () => startFlow(view, { flow: "restore" }), { own: OWN, passphrase: OWN, phrase: PHRASE.split(" ") })
 
   const recorded = readShapes()
   expect(recorded.cli).toBe(PINNED_CLI)

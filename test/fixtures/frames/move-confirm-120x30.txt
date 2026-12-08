@@ -1,0 +1,62 @@
+ candle  [SOL]|HL  agent-a ▾  today $12.00 / $100.00  exposure $412.50  P&L 24h +$3.40    $1,964  key ▾  ctrl-x ×2 kill 
+ 1 Research  2 Build  3 Live  4 Wallet   settings ▾                                                                     
+                                                                                                                        
+╭─ Wallet · $1,964 ──────────────────────────────────────────╮ ╭─ treasury · vault key ────────────────────────────────╮
+│ no cap set: swing can spend without a limit                │ │ Trea…1111  ⧉   Solana                                 │
+│                                                            │ │ balance off                                           │
+│ EMBEDDED WALLET                              Candle signs  │ │                                                       │
+│   embedded                                4.21 SOL  ≈$612  │ │ Only you, on this machine, after the vault asks for   │
+│   embedded Hood                          0.3 ETH  ≈$1,020  │ │ a way in.                                             │
+│ AGENT WALLETS                                 capped keys  │ │                                                       │
+│   scout-1     ╭─ move · the CLI asks ────────────────────────────────────────────────────────────────╮               │
+│ YOUR VAULT · K│ candle vault fund TeeFake111111111111111111111111111111111111 --amount 1 --asset SOL │               │
+│   2 ways in · │                                                                                      │               │
+│ ▸ treasury    │ Vault passphrase (input hidden): (answered)                                          │               │
+│               │ to   TeeF ake1 1111 1111 1111 1111 1111 1111 1111 1111 111                           │               │
+│ d deposit  m m│ Type confirm to send 1 SOL to TeeFake111111111111111111111111111111111111: confirm▏  │               │
+│ h history     │                                                                                      │               │
+│               │  cancel   ⏎ answers · esc cancels                                                    │               │
+│               ╰──────────────────────────────────────────────────────────────────────────────────────╯               │
+│                                                            │ │                                                       │
+│                                                            │ │                                                       │
+│                                                            │ │                                                       │
+│                                                            │ │                                                       │
+│                                                            │ │                                                       │
+│                                                            │ │                                                       │
+│                                                            │ │                                                       │
+│                                                            │ │                                                       │
+╰─ ⇱ ────────────────────────────────────────────────────────╯ ╰─ ⇱ ───────────────────────────────────────────────────╯
+                                                                                                                        
+› type a command or …  d · m · w · v · k · h deposit, move, withdraw, vault, keys, history   ctrl-k palette    ? help   
+
+--- colours ---
+0: ffffff/0e0e10×1 32fe9f/0e0e10×6 ffffff/0e0e10×1 6cb6ff/16263a×21 ffffff/0e0e10×1 959dab/0e0e10×6 f6f8fb/0e0e10×6 959dab/0e0e10×10 ffffff/0e0e10×2 959dab/0e0e10×9 f6f8fb/0e0e10×7 ffffff/0e0e10×2 959dab/0e0e10×8 32d583/0e0e10×6 ffffff/0e0e10×3 6cb6ff/16263a×15 f2536d/3a1619×16
+1: ffffff/0a0a0a×1 6cb6ff/0a0a0a×10 ffffff/0a0a0a×2 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 6cb6ff/0a0a0a×6 ffffff/0a0a0a×2 f6f8fb/0a0a0a+9×8 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×68
+2: ffffff/0a0a0a×120
+3: 32fe9f/111113×2 f6f8fb/111113×17 32fe9f/111113×43 ffffff/0a0a0a×1 252a33/111113×2 f6f8fb/111113×22 252a33/111113×33
+4: 32fe9f/111113×1 ffffff/111113×1 f5a524/111113×43 ffffff/111113×16 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 f6f8fb/111113×9 dde2ea/111113×1 6cb6ff/16263a×3 dde2ea/111113×8 ffffff/111113×33 252a33/111113×1
+5: 32fe9f/111113×1 ffffff/111113×60 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 dde2ea/111113×11 ffffff/111113×43 252a33/111113×1
+6: 32fe9f/111113×1 ffffff/111113×1 f6f8fb/111113+1×15 959dab/111113×42 ffffff/111113×2 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×55 252a33/111113×1
+7: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×50 959dab/111113×7 ffffff/111113×2 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×51 ffffff/111113×3 252a33/111113×1
+8: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×48 959dab/111113×9 ffffff/111113×2 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×9 ffffff/111113×45 252a33/111113×1
+9: 32fe9f/111113×1 ffffff/111113×1 f6f8fb/111113+1×13 959dab/111113×44 ffffff/111113×2 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×55 252a33/111113×1
+10: 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×14 32fe9f/111113×2 f6f8fb/111113×21 32fe9f/111113×65 ffffff/111113×15 252a33/111113×1
+11: 32fe9f/111113×1 ffffff/111113×1 f6f8fb/111113+1×14 32fe9f/111113×1 ffffff/111113×1 959dab/111113×84 ffffff/111113×1 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+12: 32fe9f/111113×1 ffffff/111113×1 959dab/111113×14 32fe9f/111113×1 ffffff/111113×86 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+13: 32fe9f/111113×1 ffffff/111113×1 f6f8fb/1d2430×14 32fe9f/111113×1 ffffff/111113×1 f6f8fb/111113×32 959dab/111113×11 ffffff/111113×42 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+14: 32fe9f/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×58 ffffff/111113×27 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+15: 32fe9f/111113×1 ffffff/111113×1 959dab/111113×1 6cb6ff/16263a×9 959dab/111113×2 6cb6ff/16263a×2 32fe9f/111113×1 ffffff/111113×1 f6f8fb/1d2430×74 f6f8fb/1d2430+1×8 f6f8fb/1d2430×1 ffffff/1d2430×1 ffffff/111113×1 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+16: 32fe9f/111113×1 ffffff/111113×1 959dab/111113×1 6cb6ff/16263a×9 ffffff/111113×4 32fe9f/111113×1 ffffff/111113×86 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+17: 32fe9f/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×1 6cb6ff/16263a×8 959dab/111113×25 ffffff/111113×52 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+18: 32fe9f/111113×1 ffffff/111113×15 32fe9f/111113×88 ffffff/111113×15 252a33/111113×1
+19: 32fe9f/111113×1 ffffff/111113×60 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×55 252a33/111113×1
+20: 32fe9f/111113×1 ffffff/111113×60 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×55 252a33/111113×1
+21: 32fe9f/111113×1 ffffff/111113×60 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×55 252a33/111113×1
+22: 32fe9f/111113×1 ffffff/111113×60 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×55 252a33/111113×1
+23: 32fe9f/111113×1 ffffff/111113×60 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×55 252a33/111113×1
+24: 32fe9f/111113×1 ffffff/111113×60 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×55 252a33/111113×1
+25: 32fe9f/111113×1 ffffff/111113×60 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×55 252a33/111113×1
+26: 32fe9f/111113×1 ffffff/111113×60 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×55 252a33/111113×1
+27: 32fe9f/111113×2 6cb6ff/16263a×3 32fe9f/111113×57 ffffff/0a0a0a×1 252a33/111113×2 6cb6ff/16263a×3 252a33/111113×52
+28: 959dab/0a0a0a×1 ffffff/0a0a0a×119
+29: f6f8fb/0e0e10×2 959dab/0e0e10×19 ffffff/0e0e10×2 dde2ea/0e0e10×21 959dab/0e0e10×48 6cb6ff/16263a×16 959dab/0e0e10×2 6cb6ff/16263a×8 959dab/0e0e10×2

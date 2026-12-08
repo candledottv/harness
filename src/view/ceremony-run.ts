@@ -88,7 +88,8 @@ export function runKey(run: CeremonyRun, answer: string, key: { name: string }, 
 export function stepLines(st: PromptChannelStep, run: CeremonyRun, answer: string, width: number): Line[] {
   const waiting = waitingStep(run)?.id === st.id
   const text = st.text.replace(/\n+$/, "")
-  if (st.kind === "show") return text === "" ? [] : wrap(text, width).map((t) => line(t, st.stream === "stderr" ? C.dim : C.ink))
+  // The CLI's own columns (its fields, the phrase's rows) are kept wherever a line fits.
+  if (st.kind === "show") return text === "" ? [] : text.split("\n").flatMap((l) => (l.trimEnd().length <= width ? [l.trimEnd()] : wrap(l, width))).map((t) => line(t, st.stream === "stderr" ? C.dim : C.ink))
   if (st.kind === "clear") return [line("· the CLI cleared its screen: what it showed before is gone from here too", C.dim)]
   const asked = wrap(text, width - 1)
   const head = asked.slice(0, -1).map((t) => line(t, C.hi))
@@ -105,7 +106,10 @@ export function stepLines(st: PromptChannelStep, run: CeremonyRun, answer: strin
         ? [{ text: " ⏎", fg: C.dim }]
         : [{ text: ` ${answer}`, fg: C.hi, bold: true }, { text: "▏", fg: C.hi }]
   const choices = st.kind === "line" ? st.choices.map((c) => line(`  ${c.answer}  ${c.label}`, C.dim)) : []
-  return [...head, ...choices, { segs: [{ text: last, fg: C.hi }, ...typed], ...(waiting ? { bg: C.sel } : {}) }]
+  const lit = waiting ? { bg: C.sel } : {}
+  // A prompt that names a whole address leaves no room after it: what's typed goes on its own line, never cut.
+  if (last.length + typed.reduce((n, s) => n + s.text.length, 0) > width) return [...head, ...choices, { segs: [{ text: last, fg: C.hi }], ...lit }, { segs: typed, ...lit }]
+  return [...head, ...choices, { segs: [{ text: last, fg: C.hi }, ...typed], ...lit }]
 }
 
 /**

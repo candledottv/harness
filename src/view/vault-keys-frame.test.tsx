@@ -136,7 +136,8 @@ test("show the recovery phrase: the CLI's steps in place, the passphrase typed h
   await push(drawn, { ceremonyId: id, type: "step", step: step(2, "confirm", "Type understood to continue, or anything else to stop: ", { word: "understood" }), sensitive: true })
   await settle(drawn.setup)
   await keys(drawn.setup, "understood", "enter")
-  const rows = Array.from({ length: 6 }, (_, r) => `${WORDS.slice(r * 4, r * 4 + 4).map((w, i) => `${r * 4 + i + 1}. ${w}`).join("   ")}\n`).join("")
+  // As commands/vault-phrase.ts draws them: four to a row, each number right-aligned.
+  const rows = Array.from({ length: 6 }, (_, r) => `    ${WORDS.slice(r * 4, r * 4 + 4).map((w, i) => `${String(r * 4 + i + 1).padStart(2)}. ${w.padEnd(9)}`).join("  ").trimEnd()}\n`).join("")
   await push(drawn, { ceremonyId: id, type: "step", step: step(3, "show", rows), sensitive: true })
   await push(drawn, { ceremonyId: id, type: "step", step: step(4, "line", "Press Enter when you have saved the 24 words offline; the screen will clear for the check: ", { enter: true }), sensitive: true })
   await settle(drawn.setup)

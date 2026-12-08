@@ -55,6 +55,10 @@ export interface Person {
   stopAt?: RegExp
   /** What they type at a send's typed confirm. */
   confirmSend?: string
+  /** The 24 words, for a restore. */
+  phrase?: string[]
+  /** A second passphrase the CLI made for a new way in, read off the screen and typed back. */
+  added?: string
 }
 
 /** The flows both CLIs run, in this order, each with how it starts and what the person does. */
@@ -65,7 +69,12 @@ export const FLOWS = {
   newKey: "new-key on Solana",
   sendDeclined: "vault transfer, answered no at the typed confirm",
   sendCancelled: "vault transfer, cancelled at the typed confirm",
+  factorAdd: "factor-add passphrase: a second passphrase it makes, typed back",
+  backup: "backup to a file",
+  verifyBackup: "verify-backup of that file",
+  factorRemove: "factor-remove: the second passphrase taken off",
   setupOwn: "setup: a passphrase chosen and typed twice, the recovery phrase skipped",
+  restore: "restore from the 24 words into a new vault, a passphrase chosen",
 } as const
 
 /** A destination no one holds a key to: the send never gets past its typed confirm. */
@@ -110,8 +119,14 @@ export const madePassphraseOn = (screen: string): string | undefined => /\n {4}(
 export function answerFor(step: PromptChannelStep, shown: readonly PromptChannelStep[], person: Person): string | typeof CANCEL {
   const t = step.text
   if (person.stopAt?.test(t)) return CANCEL
-  if (t.startsWith("Passphrase for this vault.")) return person.own === undefined ? "" : "own"
-  if (/^(Choose a vault passphrase|Type it again to confirm)/.test(t)) return person.own!
+  if (/^Passphrase for (this|the new) vault\./.test(t)) return person.own === undefined ? "" : "own"
+  if (/^(Choose a (vault )?passphrase|Type it again to confirm)/.test(t)) return person.own!
+  if (/^Recovery phrase \(24 words, input hidden\): $/.test(t)) return person.phrase!.join(" ")
+  if (t.startsWith("Type it back in full")) {
+    person.added = madePassphraseOn(screenOf(shown))
+    if (person.added === undefined) throw new Error("The person was never shown the new passphrase to type back.")
+    return person.added
+  }
   if (t.startsWith("Show the recovery phrase now?")) return person.showPhrase ? "yes" : "no"
   if (/^Vault passphrase\b.*\(input hidden\): $/.test(t)) {
     person.passphrase ??= madePassphraseOn(shownOf(shown))
