@@ -1,4 +1,4 @@
-// What a core offers the connection that said hello: the methods it may call and the topics it may subscribe to, from
+// What a core offers a view or a harness that said hello: the methods it may call and the topics it may subscribe to, from
 // the core's own method table and topic rules (server.ts's METHOD_ROLES, events.ts's topicAllowed), on the hello's
 // `offers`. A view shows Move, the vault's steps or agent access only when their methods are here, and never probes.
 // A core older than this list sends none, which reads as offering none of what came with it.

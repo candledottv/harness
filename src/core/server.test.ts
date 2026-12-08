@@ -40,15 +40,15 @@ describe("core.hello", () => {
     expect(c.core.server.viewCount()).toBe(2)
   })
 
-  test("the hello says what the connection may use: the table's methods for its role that this core handles, and the topics its role may read", async () => {
+  test("a view's and a harness's hello say what they may use: the table's methods for its role that this core handles, and the topics its role may read", async () => {
     const c = await core()
     const viewHello = (await c.hello((await readViewToken(c.p.viewToken))!)).response.result
     const view = await c.view()
     const minted = (await view.request("harness.register", { name: "Claude Code" })).result as { token: string }
     const harnessHello = (await c.hello(minted.token, { harnessKind: "claude-code" })).response.result
     const offers = { view: offersOf(viewHello)!, harness: offersOf(harnessHello)! }
-    for (const role of ["view", "harness", "pane", "bot", "build"] as const) {
-      const o = role === "view" || role === "harness" ? offers[role] : c.core.server.offersFor(role)
+    for (const role of ["view", "harness"] as const) {
+      const o = offers[role]
       const table = Object.keys(METHOD_ROLES).filter((m) => m !== "core.hello" && (METHOD_ROLES[m]![role] ?? "no") !== "no")
       expect({ role, methods: [...o.methods].sort() }).toEqual({ role, methods: table.sort() })
     }

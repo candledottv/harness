@@ -695,7 +695,7 @@ export class CoreServer {
     if (client.role === "view") this.viewsChanged()
     for (const listener of this.attachListeners) listener({ ...client })
     // A code bot and a Build pane learn only what they act as, not the core's agents or account.
-    if (client.role === "bot" || client.role === "build") return { protocol: PROTOCOL_VERSION, coreVersion: this.options.coreVersion, clientId: client.clientId, role: client.role, agent: client.agent, ...(client.bot ? { bot: client.bot } : {}), offers: this.offersFor(client.role) }
+    if (client.role === "bot" || client.role === "build") return { protocol: PROTOCOL_VERSION, coreVersion: this.options.coreVersion, clientId: client.clientId, role: client.role, agent: client.agent, ...(client.bot ? { bot: client.bot } : {}) }
     const identity = this.options.identity()
     return { protocol: PROTOCOL_VERSION, coreVersion: this.options.coreVersion, ...identity, clientId: client.clientId, role: client.role, offers: this.offersFor(client.role) }
   }
@@ -722,7 +722,7 @@ export class CoreServer {
     if (connection.helloTimer) clearTimeout(connection.helloTimer)
     connection.client = client
     await this.options.journal.append({ type: "client.attached", ...(client.agent ? { agent: client.agent } : {}), clientId: client.clientId, role: "pane", clientName: client.clientName, ticketId: entry.ticketId })
-    return { protocol: PROTOCOL_VERSION, coreVersion: this.options.coreVersion, clientId: client.clientId, role: "pane", offers: this.offersFor("pane") }
+    return { protocol: PROTOCOL_VERSION, coreVersion: this.options.coreVersion, clientId: client.clientId, role: "pane" }
   }
 
   private async call(client: ClientInfo, method: string, params: Record<string, unknown>): Promise<unknown> {
