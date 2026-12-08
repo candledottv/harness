@@ -12,12 +12,12 @@
 │ YOUR VAULT · K│ Shows your 24 words once, then asks three of them back. Anyone with these words has  │nlocked it     │
 │ ▸ 2 ways in · │ every key: write them down away from any screen.                                     │               │
 │   treasury    │ Runs     candle vault phrase show, step by step here                                 │ur RPC about   │
-│               │ It may show a secret. Write it down away from any screen: nothing of it is kept here │re. Off until  │
-│ d deposit  m m│ once the CLI clears it.                                                              │               │
-│ h history     │                                                                                      │               │
-│               │  start   ⏎ starts it: the CLI asks each step here · esc closes                       │               │
-│               ╰──────────────────────────────────────────────────────────────────────────────────────╯k up           │
-│                                                            │ │    verify a backup   show the recovery phrase         │
+│               │ It may show a secret: write it down away from any screen. This window wipes what it  │re. Off until  │
+│ d deposit  m m│ showed at each clear; when it ends, only what it said after its last question or     │               │
+│ h history     │ clear stays, and nothing if it was cancelled or failed.                              │               │
+│               │                                                                                      │               │
+│               │  start   ⏎ starts it: the CLI asks each step here · esc closes                       │k up           │
+│               ╰──────────────────────────────────────────────────────────────────────────────────────╯phrase         │
 │                                                            │ │    new vault key   new agent wallet                   │
 │                                                            │ │    unlock to list                                     │
 │                                                            │ │                                                       │
@@ -44,12 +44,12 @@
 11: 252a33/111113×1 ffffff/111113×1 f6f8fb/111113+1×14 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×83 ffffff/111113×2 32fe9f/111113×1 dde2ea/111113×10 ffffff/111113×5 252a33/111113×1
 12: 252a33/111113×1 ffffff/111113×1 f6f8fb/111113×14 32fe9f/111113×1 ffffff/111113×1 dde2ea/111113×48 ffffff/111113×37 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
 13: 252a33/111113×1 ffffff/111113×1 dde2ea/111113×14 32fe9f/111113×1 ffffff/111113×1 959dab/111113×52 ffffff/111113×33 32fe9f/111113×1 959dab/111113×12 ffffff/111113×3 252a33/111113×1
-14: 252a33/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×1 f5a524/111113×84 ffffff/111113×1 32fe9f/111113×1 959dab/111113×13 ffffff/111113×2 252a33/111113×1
-15: 252a33/111113×1 ffffff/111113×1 959dab/111113×1 6cb6ff/16263a×9 959dab/111113×2 6cb6ff/16263a×2 32fe9f/111113×1 ffffff/111113×1 f5a524/111113×23 ffffff/111113×62 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
-16: 252a33/111113×1 ffffff/111113×1 959dab/111113×1 6cb6ff/16263a×9 ffffff/111113×4 32fe9f/111113×1 ffffff/111113×86 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
-17: 252a33/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×1 6cb6ff/16263a×7 959dab/111113×55 ffffff/111113×23 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
-18: 252a33/111113×1 ffffff/111113×15 32fe9f/111113×88 6cb6ff/16263a×5 ffffff/111113×10 252a33/111113×1
-19: 252a33/111113×1 ffffff/111113×60 252a33/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×2 6cb6ff/16263a×17 959dab/111113×1 6cb6ff/1f3654×26 ffffff/111113×8 252a33/111113×1
+14: 252a33/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×1 f5a524/111113×83 ffffff/111113×2 32fe9f/111113×1 959dab/111113×13 ffffff/111113×2 252a33/111113×1
+15: 252a33/111113×1 ffffff/111113×1 959dab/111113×1 6cb6ff/16263a×9 959dab/111113×2 6cb6ff/16263a×2 32fe9f/111113×1 ffffff/111113×1 f5a524/111113×80 ffffff/111113×5 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+16: 252a33/111113×1 ffffff/111113×1 959dab/111113×1 6cb6ff/16263a×9 ffffff/111113×4 32fe9f/111113×1 ffffff/111113×1 f5a524/111113×55 ffffff/111113×30 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+17: 252a33/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×86 32fe9f/111113×1 ffffff/111113×15 252a33/111113×1
+18: 252a33/111113×1 ffffff/111113×15 32fe9f/111113×1 ffffff/111113×1 6cb6ff/16263a×7 959dab/111113×55 ffffff/111113×23 32fe9f/111113×1 6cb6ff/16263a×5 ffffff/111113×10 252a33/111113×1
+19: 252a33/111113×1 ffffff/111113×15 32fe9f/111113×88 6cb6ff/16263a×7 ffffff/111113×8 252a33/111113×1
 20: 252a33/111113×1 ffffff/111113×60 252a33/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×2 6cb6ff/16263a×15 959dab/111113×1 6cb6ff/16263a×18 ffffff/111113×18 252a33/111113×1
 21: 252a33/111113×1 ffffff/111113×60 252a33/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×2 6cb6ff/16263a×16 ffffff/111113×36 252a33/111113×1
 22: 252a33/111113×1 ffffff/111113×60 252a33/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×55 252a33/111113×1

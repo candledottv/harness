@@ -31,10 +31,12 @@
 //   `vault transfer`, `vault fund`, `tee sweep`, `external sweep` and `vault demote`, which unlock,
 //   print where it goes in groups of four, and take a typed `confirm` naming the send (anything else is
 //   exit 5, nothing sent), then do what `paneOutcome` says; and `vault list --json`, `vaultList` once unlocked
-//   the vault's guided steps with the words CLI 0.13.75 asks in: `vault init`, `vault factor add|remove`, `vault backup`,
+//   the vault's guided steps with the words CLI 0.13.78 asks in: `vault init`, `vault factor add|remove`, `vault backup`,
 //   `vault verify-backup`, `vault phrase show`, `vault restore --phrase`, `vault new-key` and `vault promote`; a made
 //   passphrase is fake-cli.json's `generated`, shown once. Init, phrase show, new-key and a transfer's confirm are held
 //   to the real CLI's own run by test/fake-cli-honest.test.ts
+//   `transfer` from the embedded wallet as CLI 0.13.78 runs it: with no Withdraw key, Candle's browser confirm for that
+//   exact transfer and how it ended (fake-cli.json's `transfer` and `transferConfirm`), which no runner can pair
 //   agent access: `keys stop|revoke` at once, `keys resume` refused for the web session, `keys rotate` (the prefix typed
 //   back, the browser confirm, the new secret on stdout alone), `keys access|update` (widening: the prefix typed back and
 //   the browser confirm), `keys limit`, `keys wallets set|scope`, and `keys signer approve` (the fingerprint typed back)
@@ -70,10 +72,16 @@ interface FakeCliScript {
   /** The prompt channel's protocol its hello names (1 unless set). */
   channelProtocol?: number
   /**
-   * `transfer --wallet <embedded>` as the owner: `sent` (the default) after a `Proceed? [y/N]` answered y; `owner-not-yet`,
-   * the CLI's refusal while Candle's owner route is in review; `browser`, Candle's browser confirm first.
+   * `transfer` from the embedded wallet as CLI 0.13.78 runs it with no `CANDLE_API_KEY`. `browser` (the default): the profile
+   * holds no Withdraw key, so the owner approves it in the browser, and it's sent unless `transferConfirm` ends it;
+   * `owner-not-yet`: the same, on an API that doesn't serve the owner's route; `sent`: the profile holds a Withdraw key,
+   * which sends after `Proceed? [y/N]` and pays from the embedded wallet at `embeddedWallet`.
    */
   transfer?: "sent" | "owner-not-yet" | "browser"
+  /** How the owner's browser confirm for `transfer` ends: approved unless set. */
+  transferConfirm?: "denied" | "expired"
+  /** The account's embedded wallet, as a Withdraw key lists it. */
+  embeddedWallet?: string
   /** `--factor security-key` on a funds-out row: the unlock waits on the key for this long. */
   securityKeyMs?: number
   keysList?: unknown
@@ -477,21 +485,67 @@ if (script.vault && FUNDS_OUT.includes(`${argv[0]} ${argv[1]}`)) {
   process.stdout.write(outcome === 0 ? "Sent: FakeSig1111\n" : outcome === 3 ? "Broadcast FakeSig1111, not finalized yet.\n" : "Refused.\n")
   process.exit(outcome === "canary" ? 0 : outcome)
 }
-// `transfer` from the embedded wallet (commands/transfer.ts embeddedTransfer): Candle signs, after `Proceed? [y/N]`.
-if (argv[0] === "transfer" && argv[1] === "--to" && process.env.CANDLE_API_KEY === undefined) {
-  const flag = (name: string) => argv[argv.indexOf(name) + 1]
-  if (script.transfer === "owner-not-yet") {
-    process.stderr.write("The owner's own transfer from the embedded wallet isn't open on Candle yet. Nothing was sent.\n")
-    process.exit(1)
+// `transfer` from the embedded wallet as CLI 0.13.78 runs it, Candle signing (candle-monorepo 51db76b38:
+// commands/transfer.ts payerOrOwner and embeddedTransfer, owner-confirm.ts cliOwnerConfirmHooks, client.ts apiRequest).
+// With no Withdraw key on the profile, the owner's sign-in moves it when `--wallet` is absent or `embedded`: what moves
+// and its client id, Candle's browser confirm for that exact transfer, then how the confirm ended. Any other `--wallet`
+// keeps the key's own refusal. A profile holding a Withdraw key moves it after `Proceed? [y/N]`, and to that key
+// `embedded` names no wallet.
+if (argv[0] === "transfer" && argv[1] !== "status" && process.env.CANDLE_API_KEY === undefined) {
+  const to = flagOf("--to")!
+  const asset = flagOf("--asset")!
+  const amount = flagOf("--amount")!
+  const named = flagOf("--wallet")
+  const chain = asset === "ETH" || asset === "USDG" ? "hood" : "solana"
+  const chainName = chain === "hood" ? "Robinhood Chain" : "Solana"
+  const id = flagOf("--client-id") ?? `transfer-${crypto.randomUUID()}`
+  const mode = script.transfer ?? "browser"
+  const refuse = (code: string, message: string): never => (json ? answer({ ok: false, code, message, details: { clientTransferId: id } }, 1) : fail(message, 1))
+  const lines = (...said: string[]) => {
+    for (const line of said) (json ? process.stderr : process.stdout).write(`${line}\n`)
   }
-  if (script.transfer === "browser") await ownerConfirm("approved", "transfer from the embedded wallet")
-  process.stdout.write(`Transfer ${flag("--amount")} ${flag("--asset")} from the embedded wallet (solana) to ${flag("--to")}\n`)
-  if ((await linePrompt("Proceed? [y/N] ")).trim().toLowerCase() !== "y") {
-    process.stdout.write("Cancelled. Nothing was sent.\n")
-    process.exit(5)
+  const decimals: Record<string, number> = { SOL: 9, USDC: 6, CNDL: 6, ETH: 18, USDG: 6 }
+  const [whole, part = ""] = amount.split(".")
+  const amountRaw = (BigInt(whole!) * 10n ** BigInt(decimals[asset] ?? 9) + BigInt(part.padEnd(decimals[asset] ?? 9, "0") || "0")).toString()
+  const receipt = (body: Record<string, unknown>, exitCode: number): never => {
+    process.stdout.write(json ? `${JSON.stringify(body)}\n` : `${JSON.stringify(body, null, 2)}\n`)
+    process.exit(exitCode)
   }
-  process.stdout.write("Sent: FakeTransferSig1111\n")
-  process.exit(0)
+  if (mode === "sent") {
+    if (named?.toLowerCase() === "embedded") {
+      refuse("TEE_WALLET_REQUIRED", `"${named}" is not a wallet this account can pay from. On ${chainName} it can pay from: embedded (${script.embeddedWallet ?? "EmbeddedWa11et1111111111111111111111111111"}).`)
+    }
+    lines(`Transfer ${amount} ${asset} from the embedded wallet (${chain}) to ${to}`, `Client id: ${id} (if the answer is lost, read it with candle transfer status ${id}; do not send again under a new id)`)
+    if ((await linePrompt("Proceed? [y/N] ")).trim().toLowerCase() !== "y") receipt({ success: true, status: "cancelled", wallet: "embedded", to }, 5)
+    receipt({ success: true, chain, signature: "FakeKeySig1111", asset, amountRaw, to, clientTransferId: id }, 0)
+  }
+  if (named !== undefined && named.toLowerCase() !== "embedded") {
+    if (script.authKeyPrefix === null) refuse("API_KEY_REQUIRED", "Select the profile holding this TEE wallet's bound API key. A device/session cannot pay.")
+    refuse("SCOPE_MISSING", "The bound key needs transfer:write.")
+  }
+  lines(
+    `Transfer ${amount} ${asset} from your embedded wallet (${chain}) to ${to}`,
+    `Client id: ${id} (if the answer is lost, run this command again with --client-id ${id}: Candle answers with that transfer and never sends it twice)`,
+    "This profile has no Withdraw key, so Candle asks you to approve this exact transfer in the browser. Nothing moves until you do.",
+  )
+  if (mode === "owner-not-yet") {
+    refuse("OWNER_TRANSFER_UNAVAILABLE", "This Candle API does not take the owner's transfer from the embedded wallet yet. Nothing was sent. Move it with a Withdraw key (candle keys create --access withdraw --embedded-wallet allow), or from candle.tv.")
+  }
+  const account = { wallet: "AcctFake1111111111111111111111111111111111", displayName: "Economic-Brown-Mollusk" }
+  const as = `${account.displayName} (${account.wallet.slice(0, 4)}…${account.wallet.slice(-4)})`
+  const summary = `Send ${amount} ${asset} on ${chainName} from your embedded wallet to one of your own wallets\nTo: ${to}`
+  const challenge = { userCode: "KQ7M-3XPD", verificationUriComplete: "https://candle.tv/dev/agent/confirm?code=KQ7M-3XPD", expiresIn: 300, step: "embedded_wallet.transfer", summary, account }
+  if (json) process.stderr.write(`${JSON.stringify({ ok: false, pending: true, code: "OWNER_CONFIRM_REQUIRED", ownerConfirm: challenge })}\n`)
+  else {
+    process.stderr.write(
+      `This needs your approval in the browser as ${as}: ${summary}\nOpen ${challenge.verificationUriComplete}\nCode: ${challenge.userCode}\nThe browser must be signed in as ${as}.\nOnly approve if you just ran this command.\nWaiting for approval (expires in 5 minutes)...\n`,
+    )
+  }
+  await Bun.sleep(50)
+  if (script.transferConfirm === "denied") refuse("OWNER_CONFIRM_DENIED", "Denied in the browser; nothing changed.")
+  if (script.transferConfirm === "expired") refuse("OWNER_CONFIRM_EXPIRED", "The confirmation expired; nothing changed. Run the command again.")
+  if (!json) process.stderr.write("Approved. Sending the request again.\n")
+  receipt({ success: true, chain, destinationClass: "own", signature: "FakeOwnerSig1111", asset, amountRaw, to, clientTransferId: id }, 0)
 }
 // `vault list --json` with stdout piped: the prompt on the terminal, the JSON on stdout.
 if (script.vault && argv[0] === "vault" && argv[1] === "list") {
@@ -568,7 +622,7 @@ if (script.vault && argv[0] === "vault" && argv[1] === "restore") {
   process.stderr.write(`${DERIVING}${DERIVING}`)
   saveScript({ ...script, vault: { passphrase: pass } })
   writeFields([["Path", join(dir ?? "~/.config/candle", "vault.enc")], ["Verified", "in full (all eight steps)"]], "New vault")
-  notice("note", "Keep this passphrase and your recovery phrase outside the Apple account that holds a synced passkey: an Apple-generated password saved to iCloud Keychain lands in that account.")
+  if (process.platform === "darwin") notice("note", "Keep this passphrase and your recovery phrase outside the Apple account that holds a synced passkey: an Apple-generated password saved to iCloud Keychain lands in that account.")
   process.stderr.write("\n  ! No API key is stored for this profile, so this restore read no exposure at all.\n\n")
   // Each branch from index 0 up to its count, 1 when left out (parseCounts); the branch is the path's last step.
   const branches = [["solanaVault", "--count", "vault"], ["solanaTee", "--tee-count", "vault"], ["solanaExternal", "--external-count", "external"]] as const

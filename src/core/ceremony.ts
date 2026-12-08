@@ -199,7 +199,8 @@ export function railWords(
     case "vault-demote":
       return { ok: true, words: ["vault", "demote", req.from], lifts: [] }
     case "transfer":
-      return { ok: true, words: ["transfer", "--to", to!, "--asset", assetWord, "--amount", amount!, "--wallet", req.from], lifts: ["--to"] }
+      // `embedded`, not the address: CLI 0.13.78 takes the owner's browser confirm only for a run naming no wallet or this one.
+      return { ok: true, words: ["transfer", "--to", to!, "--asset", assetWord, "--amount", amount!, "--wallet", "embedded"], lifts: ["--to"] }
     case "perps-deposit":
       if (chainOf(toChain!).family !== "evm") return no("BAD_TO", "A Hyperliquid deposit goes to a Hood wallet's account.")
       return { ok: true, words: ["perps", "deposit", amount!, assetWord, "--wallet", req.from, ...(to !== req.from ? ["--to", to!] : [])], lifts: ["--to"] }

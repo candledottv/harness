@@ -28,6 +28,8 @@ interface Script {
   version?: string
   channelProtocol?: number
   transfer?: "sent" | "owner-not-yet" | "browser"
+  transferConfirm?: "denied" | "expired"
+  embeddedWallet?: string
   securityKeyMs?: number
 }
 
@@ -195,17 +197,67 @@ describe("moving money over the CLI's prompt channel", () => {
     expect(outcome.words).toContain("speaks prompt channel 2")
   }, 60_000)
 
-  test("the embedded wallet's own rail: the CLI's words when the owner can't send yet, shown as they are", async () => {
-    const s = await setup({ transfer: "owner-not-yet" })
-    const embedded = s.home.embedded.wallets.find((w) => w.chain === "solana")!
-    const asked = await s.view.request("ceremony.start", { rail: "transfer", from: embedded.address, to: NEW_ADDRESS, asset: "SOL", amount: "0.1" })
-    expect(asked.error).toBeUndefined()
-    const first = asked.result as CeremonyStart
-    expect(first.state).toBe("new-address")
-    const started = (await s.view.request("ceremony.start", { rail: "transfer", from: embedded.address, to: NEW_ADDRESS, asset: "SOL", amount: "0.1", newAddress: NEW_ADDRESS })).result as Extract<CeremonyStart, { state: "started" }>
-    expect(started.command).toBe(`candle transfer --to ${NEW_ADDRESS} --asset SOL --amount 0.1 --wallet ${embedded.address}`)
-    const outcome = await ended(s.view, started.ceremonyId)
-    expect(outcome.kind).toBe("didnt_finish")
-    expect(steps(s.view, started.ceremonyId).map((st) => st.text)).toEqual(["The owner's own transfer from the embedded wallet isn't open on Candle yet. Nothing was sent.\n"])
-  }, 60_000)
+  // The owner's withdrawal from the embedded wallet needs an account, so no runner pairs it with the real CLI: the fake
+  // says it in CLI 0.13.78's words and order, from candle-monorepo 51db76b38 (packages/cli/src/commands/transfer.ts
+  // embeddedTransfer, owner-confirm.ts cliOwnerConfirmHooks, client.ts apiRequest, and their tests).
+  describe("the embedded wallet's own rail, as CLI 0.13.78 runs it for a profile with no Withdraw key", () => {
+    const embeddedMove = async (script: Script) => {
+      const s = await setup(script)
+      const embedded = s.home.embedded.wallets.find((w) => w.chain === "solana")!
+      const started = (await s.view.request("ceremony.start", { rail: "transfer", from: embedded.address, to: TREASURY, asset: "SOL", amount: "0.1" })).result as Extract<CeremonyStart, { state: "started" }>
+      const outcome = await ended(s.view, started.ceremonyId)
+      const said = steps(s.view, started.ceremonyId)
+      // Nothing is asked at the terminal: the browser approval is the confirm.
+      expect(said.map((st) => st.kind).filter((k) => k !== "show")).toEqual([])
+      expect(s.transcript().filter((f) => f.dir === "in")).toEqual([])
+      const text = said.map((st) => st.text).join("").replace(/transfer-[0-9a-f-]{36}/g, "<client id>")
+      return { s, started, outcome, text }
+    }
+    const asked = [
+      "Transfer 0.1 SOL from your embedded wallet (solana) to TreasuryKey11111111111111111111111111111111",
+      "Client id: <client id> (if the answer is lost, run this command again with --client-id <client id>: Candle answers with that transfer and never sends it twice)",
+      "This profile has no Withdraw key, so Candle asks you to approve this exact transfer in the browser. Nothing moves until you do.",
+      "This needs your approval in the browser as Economic-Brown-Mollusk (Acct…1111): Send 0.1 SOL on Solana from your embedded wallet to one of your own wallets",
+      "To: TreasuryKey11111111111111111111111111111111",
+      "Open https://candle.tv/dev/agent/confirm?code=KQ7M-3XPD",
+      "Code: KQ7M-3XPD",
+      "The browser must be signed in as Economic-Brown-Mollusk (Acct…1111).",
+      "Only approve if you just ran this command.",
+      "Waiting for approval (expires in 5 minutes)...",
+    ].join("\n")
+
+    test("approved: `--wallet embedded`, what moves, Candle's browser confirm, the wait, then sent", async () => {
+      const { s, started, outcome, text } = await embeddedMove({})
+      expect(started.command).toBe(`candle transfer --to ${TREASURY} --asset SOL --amount 0.1 --wallet embedded`)
+      expect(text.startsWith(`${asked}\nApproved. Sending the request again.\n{\n  "success": true,`)).toBe(true)
+      expect(text).toContain('"signature": "FakeOwnerSig1111"')
+      expect(outcome).toMatchObject({ kind: "finished", exitCode: 0 })
+      // The CLI shows the link; the core opens nothing.
+      expect(s.t.opened).toEqual([])
+    }, 60_000)
+
+    test("declined in the browser, or left to expire: nothing changed, in the CLI's words", async () => {
+      for (const [confirm, words] of [
+        ["denied", "Denied in the browser; nothing changed."],
+        ["expired", "The confirmation expired; nothing changed. Run the command again."],
+      ] as const) {
+        const { outcome, text } = await embeddedMove({ transfer: "browser", transferConfirm: confirm })
+        expect(text).toBe(`${asked}\n${words}\n`)
+        expect(outcome).toMatchObject({ kind: "didnt_finish", exitCode: 1 })
+      }
+    }, 60_000)
+
+    test("an API that doesn't serve the owner's route: refused before any confirm, nothing sent", async () => {
+      const { outcome, text } = await embeddedMove({ transfer: "owner-not-yet" })
+      expect(text).toBe(`${asked.split("\n").slice(0, 3).join("\n")}\nThis Candle API does not take the owner's transfer from the embedded wallet yet. Nothing was sent. Move it with a Withdraw key (candle keys create --access withdraw --embedded-wallet allow), or from candle.tv.\n`)
+      expect(outcome).toMatchObject({ kind: "didnt_finish", exitCode: 1 })
+    }, 60_000)
+
+    test("a profile holding a Withdraw key: to that key `embedded` names no wallet, so the CLI refuses and sends nothing", async () => {
+      const embedded = "EmbeddedWa11et1111111111111111111111111111"
+      const { outcome, text } = await embeddedMove({ transfer: "sent", embeddedWallet: embedded })
+      expect(text).toBe(`"embedded" is not a wallet this account can pay from. On Solana it can pay from: embedded (${embedded}).\n`)
+      expect(outcome).toMatchObject({ kind: "didnt_finish", exitCode: 1 })
+    }, 60_000)
+  })
 })

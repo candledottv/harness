@@ -120,18 +120,20 @@ describe("roles", () => {
     const viewClient = await c.view()
     const { client: harnessClient } = await c.harness(viewClient)
     const forbidden: string[] = []
-    // core.drain and core.stop last: a view's call stops the core.
-    const order = (m: string) => (m === "core.drain" ? 1 : m === "core.stop" ? 2 : 0)
+    // A view's core.stop stops the core 50 ms after its answer, so it's asked last. Its core.drain would too: asked with a
+    // grace past its bound, it's refused for that and the core runs on.
+    const order = (m: string) => (m === "core.stop" ? 1 : 0)
     for (const [method, roles] of Object.entries(METHOD_ROLES).sort(([a], [b]) => order(a) - order(b))) {
       if (method === "core.hello") continue
-      const answer = await harnessClient.request(method, {})
+      const params = method === "core.drain" ? { graceMs: -1 } : {}
+      const answer = await harnessClient.request(method, params)
       const refused = answer.error?.data?.code === "FORBIDDEN_FOR_ROLE"
       expect(`${method}: ${refused}`).toBe(`${method}: ${roles.harness === "no"}`)
       if (refused) {
         expect(answer.error?.code).toBe(-32001)
         forbidden.push(method)
       }
-      const viewAnswer = await viewClient.request(method, {})
+      const viewAnswer = await viewClient.request(method, params)
       expect(`${method}: ${viewAnswer.error?.data?.code === "FORBIDDEN_FOR_ROLE"}`).toBe(`${method}: ${roles.view === "no"}`)
     }
     // A view is refused only the pane's own two methods, a code bot's own, and a Build pane's proposal.

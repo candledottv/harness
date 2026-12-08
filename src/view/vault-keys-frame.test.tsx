@@ -1,7 +1,7 @@
 // The vault's guided steps and agent access on screen: the vault card says what to do next from its status alone and
 // offers each step the CLI asks here, with what stays in the terminal and its command; a flow's steps are drawn in place
-// in the CLI's own words, a secret typed hidden, and what a phrase-showing flow showed is gone once the CLI clears it
-// or it ends; "new agent wallet" goes on from promote to funding it; k shows every key with its level, caps, wallets
+// in the CLI's own words, a secret typed hidden, and what a phrase-showing flow showed is gone once the CLI clears it,
+// only its closing note kept when it ends; "new agent wallet" goes on from promote to funding it; k shows every key with its level, caps, wallets
 // and state, a narrowing runs at once and anything else as the CLI's steps; on Windows the vault's steps are absent
 // with the decided sentence, and keys still work; the Deposit screen waits, then says what landed. Kept as frames.
 import { afterEach, expect, test } from "bun:test"
@@ -122,7 +122,7 @@ test("restore: how many of each the person had, typed; one left empty goes as th
   none.session.flowAnswer = (params) => ({ state: "started", ceremonyId: "flow-3", flow: params.flow, command: "candle vault restore --phrase --count 3 --tee-count 2 --evm-count 1", notes: [], sensitive: true })
   await keys(none.setup, "v")
   await click(none.setup, "restore from your 24 words")
-  expect(flat(none.setup)).toContain("never makes a new key")
+  expect(flat(none.setup)).toContain("so a larger number is safe")
   await keys(none.setup, "9999", "enter", "enter", "enter", "enter")
   expect(flat(none.setup)).toContain(`Each count is a whole number from 0 to ${RESTORE_COUNT_MAX}, or empty.`)
   expect(asked(none, "vault.flow")).toEqual([])
@@ -173,7 +173,7 @@ test("show the recovery phrase: the CLI's steps in place, the passphrase typed h
   await settle(drawn.setup)
   const ended = drawn.setup.captureCharFrame()
   for (const w of WORDS) expect(ended).not.toContain(w)
-  expect(flat(drawn.setup)).toContain("What it showed before your last answer is gone from this window.")
+  expect(flat(drawn.setup)).toContain("What it showed up to its last question or clear is gone from this window.")
   expect(flat(drawn.setup)).toContain("Read-back matched.")
   await compare("vault-flow-ended-120x30", drawn.setup)
   for (const r of drawn.session.requests.filter((x) => x.method !== "ceremony.answer")) expect(JSON.stringify(r)).not.toContain(SECRET)
