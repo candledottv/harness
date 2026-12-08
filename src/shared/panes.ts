@@ -9,6 +9,9 @@ export const PANE_IDS = [
   "token:3",
   "positions",
   "wallets",
+  // The Wallet tab's: every wallet by who signs for it, and the picked one in full (its deposit, its caps, the vault).
+  "wallet-home",
+  "wallet-detail",
   "activity",
   "feed",
   "signals",

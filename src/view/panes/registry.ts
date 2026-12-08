@@ -25,6 +25,7 @@ import { awayLines, awayTitle } from "./away"
 import { type BuildFolder, type DaemonView, folderLines, folderTitle, testLines, testTitle } from "../build-view"
 import { emptyWallets, type WalletsFind, grouping, hoodOffers, insideWallets, walletLines, walletsFound, walletsHead, walletsTitle } from "./wallets"
 import { chainInForce, chainScoped, chainsInUse } from "../chain-filter"
+import { walletDetailLines, walletDetailTitle, walletHomeLines, walletHomeTitle } from "./wallet-home"
 
 /**
  * How a pane's lines run: a list from its first, scrolled down (Positions, Feed); a tail with its newest
@@ -66,6 +67,9 @@ export const PANES: Readonly<Record<PaneId, PaneDef>> = {
   "token:3": tokenPane("token:3"),
   positions: lines("positions"),
   wallets: lines("wallets", { compact: true }),
+  // The Wallet tab's: the wallet home's list, and the picked wallet in full beside it.
+  "wallet-home": lines("wallet-home", { scoped: false, minWidth: 32 }),
+  "wallet-detail": lines("wallet-detail", { scoped: false, minWidth: 32 }),
   activity: lines("activity", { order: "tail" }),
   // The Cockpit's: Candle's on-fire list, and Hacc's tape with its own all/mine chip. Trending's
   // other three lists are Feed's kind.
@@ -203,6 +207,9 @@ export interface PaneLinesInput {
   daemons?: readonly DaemonView[]
   /** Top-level market switch: SOL · Hood ("spot") or Hyperliquid ("perps"). */
   market?: "spot" | "perps"
+  /** The Wallet tab: the list's highlighted row (an address, or the vault's), and whether the picked wallet shows its deposit. */
+  walletPick?: string
+  walletDeposit?: boolean
 }
 
 export interface PaneLines {
@@ -340,6 +347,11 @@ function body(id: Exclude<PaneId, "agent">, p: PaneLinesInput): PaneLines {
       const b = botNamed(whole.bots, p.bot) ?? everyBot(whole.bots)[0]
       return { title: botTitle(b), lines: botDetailLines(b, b ? whole.bots?.books?.[b.name] : undefined, { width, now, killed: whole.status?.paused === true, ...(p.botConfirm ? { confirm: p.botConfirm } : {}), ...(whole.bots ? { topic: whole.bots } : {}) }) }
     }
+    // The Wallet tab: the core's wallet home, as this view last asked for it.
+    case "wallet-home":
+      return { title: walletHomeTitle(whole.walletHome), lines: walletHomeLines(whole.walletHome, { width, now, ...(p.walletPick !== undefined ? { pick: p.walletPick } : {}) }) }
+    case "wallet-detail":
+      return { title: walletDetailTitle(whole.walletHome, p.walletPick, p.walletDeposit === true, width), lines: walletDetailLines(whole.walletHome, { width, now, ...(p.walletPick !== undefined ? { pick: p.walletPick } : {}), deposit: p.walletDeposit === true }) }
     // The Build tab's side column: the bots folder, and the dry test running.
     case "build-folder":
       return { title: `${perps ? "Hyperliquid · " : ""}${folderTitle(p.buildFolder)}`, lines: folderLines({ folder: p.buildFolder, topic: whole.bots, daemons: p.daemons ?? [], width, now }) }

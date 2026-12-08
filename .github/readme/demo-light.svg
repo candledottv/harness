@@ -8,11 +8,11 @@
 <circle cx="56" cy="14" r="5.5" fill="#b9bfc8"/>
 <rect x="14" y="28" width="1260" height="720" fill="#eaecf0"/>
 <rect class="c0" x="86" y="28" width="270" height="18"/>
-<rect class="c0" x="986" y="28" width="144" height="18"/>
+<rect class="c0" x="914" y="28" width="216" height="18"/>
 <rect class="c1" x="1130" y="28" width="144" height="18"/>
-<rect class="c8" x="14" y="46" width="369" height="18"/>
-<rect class="c0" x="383" y="46" width="108" height="18"/>
-<rect class="c8" x="491" y="46" width="675" height="18"/>
+<rect class="c8" x="14" y="46" width="459" height="18"/>
+<rect class="c0" x="473" y="46" width="108" height="18"/>
+<rect class="c8" x="581" y="46" width="585" height="18"/>
 <rect class="c0" x="1166" y="46" width="99" height="18"/>
 <rect class="c8" x="1265" y="46" width="9" height="18"/>
 <rect class="c8" x="14" y="64" width="1260" height="18"/>
@@ -742,6 +742,7 @@
 <text class="c4" x="743" y="40.96" textLength="27">P&amp;L</text>
 <text class="c4" x="779" y="40.96" textLength="27">24h</text>
 <text class="c6" x="815" y="40.96" textLength="54">+$3.40</text>
+<text class="c3" x="923" y="40.96" textLength="54">$1,964</text>
 <text class="c3" x="995" y="40.96" textLength="27">key</text>
 <text class="c3" x="1031" y="40.96" textLength="9">&amp;</text>
 <text class="c3" x="1049" y="40.96" textLength="54">safety</text>
@@ -757,21 +758,21 @@
 <text class="c5" x="230" y="58.96" textLength="36" font-weight="700" text-decoration="underline">Live</text>
 <text class="c3" x="284" y="58.96" textLength="9">4</text>
 <text class="c3" x="302" y="58.96" textLength="63">Cockpit</text>
-<text class="c3" x="392" y="58.96" textLength="72">settings</text>
-<text class="c3" x="473" y="58.96" textLength="9">▾</text>
-<text class="c9" x="500" y="58.96" textLength="9">6</text>
-<text class="c9" x="518" y="58.96" textLength="27">new</text>
-<text class="c9" x="554" y="58.96" textLength="36">tabs</text>
-<text class="c9" x="599" y="58.96" textLength="27">are</text>
-<text class="c9" x="635" y="58.96" textLength="54">ticked</text>
-<text class="c9" x="698" y="58.96" textLength="36">off:</text>
-<text class="c9" x="743" y="58.96" textLength="81">Trending,</text>
-<text class="c9" x="833" y="58.96" textLength="72">Signals,</text>
-<text class="c9" x="914" y="58.96" textLength="36">P&amp;L,</text>
-<text class="c9" x="959" y="58.96" textLength="72">Journal,</text>
-<text class="c9" x="1040" y="58.96" textLength="45">Perps</text>
-<text class="c9" x="1094" y="58.96" textLength="27">and</text>
-<text class="c9" x="1130" y="58.96" textLength="27">Bo…</text>
+<text class="c3" x="383" y="58.96" textLength="9">5</text>
+<text class="c3" x="401" y="58.96" textLength="54">Wallet</text>
+<text class="c3" x="482" y="58.96" textLength="72">settings</text>
+<text class="c3" x="563" y="58.96" textLength="9">▾</text>
+<text class="c9" x="590" y="58.96" textLength="9">6</text>
+<text class="c9" x="608" y="58.96" textLength="27">new</text>
+<text class="c9" x="644" y="58.96" textLength="36">tabs</text>
+<text class="c9" x="689" y="58.96" textLength="27">are</text>
+<text class="c9" x="725" y="58.96" textLength="54">ticked</text>
+<text class="c9" x="788" y="58.96" textLength="36">off:</text>
+<text class="c9" x="833" y="58.96" textLength="81">Trending,</text>
+<text class="c9" x="923" y="58.96" textLength="72">Signals,</text>
+<text class="c9" x="1004" y="58.96" textLength="36">P&amp;L,</text>
+<text class="c9" x="1049" y="58.96" textLength="72">Journal,</text>
+<text class="c9" x="1130" y="58.96" textLength="27">Pe…</text>
 <text class="c3" x="1175" y="58.96" textLength="36">show</text>
 <text class="c3" x="1220" y="58.96" textLength="36">them</text>
 <text class="c5" x="41" y="94.96" textLength="63">agent-a</text>
@@ -2534,7 +2535,7 @@
 <g class="s11">
 <rect class="c13" x="14" y="28" width="1260" height="18"/>
 <rect class="c0" x="14" y="28" width="270" height="18"/>
-<rect class="c0" x="986" y="28" width="144" height="18"/>
+<rect class="c0" x="914" y="28" width="216" height="18"/>
 <rect class="c1" x="1130" y="28" width="144" height="18"/>
 <rect class="c13" x="14" y="82" width="1260" height="18"/>
 <rect class="c10" x="14" y="82" width="513" height="18"/>
@@ -2797,15 +2798,14 @@
 <text class="c5" x="347" y="40.96" textLength="54">$12.00</text>
 <text class="c4" x="410" y="40.96" textLength="9">/</text>
 <text class="c4" x="428" y="40.96" textLength="63">$100.00</text>
-<text class="c4" x="509" y="40.96" textLength="72">exposure</text>
-<text class="c5" x="590" y="40.96" textLength="63">$412.50</text>
-<text class="c4" x="671" y="40.96" textLength="27">P&amp;L</text>
-<text class="c4" x="707" y="40.96" textLength="27">24h</text>
-<text class="c6" x="743" y="40.96" textLength="54">+$3.40</text>
-<text class="c9" x="815" y="40.96" textLength="9">●</text>
-<text class="c9" x="833" y="40.96" textLength="9">1</text>
-<text class="c9" x="851" y="40.96" textLength="36">card</text>
-<text class="c9" x="896" y="40.96" textLength="63">waiting</text>
+<text class="c4" x="509" y="40.96" textLength="27">P&amp;L</text>
+<text class="c4" x="545" y="40.96" textLength="27">24h</text>
+<text class="c6" x="581" y="40.96" textLength="54">+$3.40</text>
+<text class="c9" x="653" y="40.96" textLength="9">●</text>
+<text class="c9" x="671" y="40.96" textLength="9">1</text>
+<text class="c9" x="689" y="40.96" textLength="36">card</text>
+<text class="c9" x="734" y="40.96" textLength="63">waiting</text>
+<text class="c3" x="923" y="40.96" textLength="54">$1,964</text>
 <text class="c3" x="995" y="40.96" textLength="27">key</text>
 <text class="c3" x="1031" y="40.96" textLength="9">&amp;</text>
 <text class="c3" x="1049" y="40.96" textLength="54">safety</text>
@@ -2916,7 +2916,7 @@
 <g class="s12">
 <rect class="c13" x="14" y="28" width="1260" height="18"/>
 <rect class="c0" x="86" y="28" width="270" height="18"/>
-<rect class="c0" x="986" y="28" width="144" height="18"/>
+<rect class="c0" x="914" y="28" width="216" height="18"/>
 <rect class="c1" x="1130" y="28" width="144" height="18"/>
 <rect class="c13" x="14" y="388" width="1260" height="18"/>
 <rect class="c10" x="14" y="388" width="747" height="18"/>
@@ -3089,6 +3089,7 @@
 <text class="c4" x="743" y="40.96" textLength="27">P&amp;L</text>
 <text class="c4" x="779" y="40.96" textLength="27">24h</text>
 <text class="c6" x="815" y="40.96" textLength="54">+$3.40</text>
+<text class="c3" x="923" y="40.96" textLength="54">$1,964</text>
 <text class="c3" x="995" y="40.96" textLength="27">key</text>
 <text class="c3" x="1031" y="40.96" textLength="9">&amp;</text>
 <text class="c3" x="1049" y="40.96" textLength="54">safety</text>
@@ -3327,9 +3328,9 @@
 <rect class="c13" x="14" y="46" width="1260" height="18"/>
 <rect class="c8" x="14" y="46" width="261" height="18"/>
 <rect class="c14" x="275" y="46" width="99" height="18"/>
-<rect class="c8" x="374" y="46" width="9" height="18"/>
-<rect class="c0" x="383" y="46" width="108" height="18"/>
-<rect class="c8" x="491" y="46" width="675" height="18"/>
+<rect class="c8" x="374" y="46" width="99" height="18"/>
+<rect class="c0" x="473" y="46" width="108" height="18"/>
+<rect class="c8" x="581" y="46" width="585" height="18"/>
 <rect class="c0" x="1166" y="46" width="99" height="18"/>
 <rect class="c8" x="1265" y="46" width="9" height="18"/>
 <rect class="c13" x="14" y="82" width="1260" height="18"/>
@@ -4178,21 +4179,21 @@
 <text class="c3" x="230" y="58.96" textLength="36">Live</text>
 <text class="c5" x="284" y="58.96" textLength="9" font-weight="700" text-decoration="underline">4</text>
 <text class="c5" x="302" y="58.96" textLength="63" font-weight="700" text-decoration="underline">Cockpit</text>
-<text class="c3" x="392" y="58.96" textLength="72">settings</text>
-<text class="c3" x="473" y="58.96" textLength="9">▾</text>
-<text class="c9" x="500" y="58.96" textLength="9">6</text>
-<text class="c9" x="518" y="58.96" textLength="27">new</text>
-<text class="c9" x="554" y="58.96" textLength="36">tabs</text>
-<text class="c9" x="599" y="58.96" textLength="27">are</text>
-<text class="c9" x="635" y="58.96" textLength="54">ticked</text>
-<text class="c9" x="698" y="58.96" textLength="36">off:</text>
-<text class="c9" x="743" y="58.96" textLength="81">Trending,</text>
-<text class="c9" x="833" y="58.96" textLength="72">Signals,</text>
-<text class="c9" x="914" y="58.96" textLength="36">P&amp;L,</text>
-<text class="c9" x="959" y="58.96" textLength="72">Journal,</text>
-<text class="c9" x="1040" y="58.96" textLength="45">Perps</text>
-<text class="c9" x="1094" y="58.96" textLength="27">and</text>
-<text class="c9" x="1130" y="58.96" textLength="27">Bo…</text>
+<text class="c3" x="383" y="58.96" textLength="9">5</text>
+<text class="c3" x="401" y="58.96" textLength="54">Wallet</text>
+<text class="c3" x="482" y="58.96" textLength="72">settings</text>
+<text class="c3" x="563" y="58.96" textLength="9">▾</text>
+<text class="c9" x="590" y="58.96" textLength="9">6</text>
+<text class="c9" x="608" y="58.96" textLength="27">new</text>
+<text class="c9" x="644" y="58.96" textLength="36">tabs</text>
+<text class="c9" x="689" y="58.96" textLength="27">are</text>
+<text class="c9" x="725" y="58.96" textLength="54">ticked</text>
+<text class="c9" x="788" y="58.96" textLength="36">off:</text>
+<text class="c9" x="833" y="58.96" textLength="81">Trending,</text>
+<text class="c9" x="923" y="58.96" textLength="72">Signals,</text>
+<text class="c9" x="1004" y="58.96" textLength="36">P&amp;L,</text>
+<text class="c9" x="1049" y="58.96" textLength="72">Journal,</text>
+<text class="c9" x="1130" y="58.96" textLength="27">Pe…</text>
 <text class="c3" x="1175" y="58.96" textLength="36">show</text>
 <text class="c3" x="1220" y="58.96" textLength="36">them</text>
 <text class="c5" x="41" y="94.96" textLength="36">Feed</text>

@@ -80,6 +80,8 @@ export interface Paths {
   bridgeState: string
   /** That this machine has had a vault (0600): with it and no vault, owner steps are refused, never run without the factor. */
   vaultSeen: string
+  /** Whether the person switched the vault keys' balances on (0600): read over their RPC, and counted in the wallet's total. */
+  vaultBalances: string
   /** Onboarding's progress (0600): the step reached, and what each step did, read back on resume. */
   onboarding: string
   /** Token names learned from Candle (0600), so a restart names what it replays. */
@@ -207,6 +209,7 @@ export function paths(env: Record<string, string | undefined> = process.env): Pa
     botLeases: join(stateDir, "bot-leases.json"),
     bridgeState: join(stateDir, "bridge.json"),
     vaultSeen: join(stateDir, "vault-seen.json"),
+    vaultBalances: join(stateDir, "vault-balances.json"),
     onboarding: join(stateDir, "onboarding.json"),
     symbols: join(stateDir, "symbols.json"),
     defaultPins: join(stateDir, "default-wallets.json"),

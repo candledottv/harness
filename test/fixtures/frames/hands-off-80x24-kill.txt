@@ -1,5 +1,5 @@
  [SOL]|HL  agent-a ▾  today $12.00 / $100.00  ● 1 card waiting   PAUSED  resume 
- 1 Research  2 Build  3 Live   settings ▾                                       
+ 1 Research  2 Build  3 Live  4 Wallet   settings ▾                             
 ╭─ agent-a ─────────── Claude Code · sonnet ▾ ─╮╭─ Token · JUPF ──────── pin ──╮
 │KILL SWITCH ON · 40s ago · buys paused, the … ││ ◂  token  ▸   1/4 · ←/→      │
 │                                              ││JUPF  Jupiter Fake            │
@@ -25,7 +25,7 @@
 
 --- colours ---
 0: 6cb6ff/16263a×21 ffffff/0e0e10×1 959dab/0e0e10×6 f6f8fb/0e0e10×6 959dab/0e0e10×10 ffffff/0e0e10×2 f5a524/0e0e10×16 ffffff/0e0e10×2 ffffff/f2536d×1 0a0a0a/f2536d×6 ffffff/f2536d×1 6cb6ff/16263a×8
-1: ffffff/0a0a0a×1 6cb6ff/0a0a0a×10 ffffff/0a0a0a×2 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 f6f8fb/0a0a0a+9×6 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×38
+1: ffffff/0a0a0a×1 6cb6ff/0a0a0a×10 ffffff/0a0a0a×2 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 f6f8fb/0a0a0a+9×6 ffffff/0a0a0a×2 6cb6ff/0a0a0a×8 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×28
 2: 32fe9f/111113×2 f6f8fb/111113×9 32fe9f/111113×11 6cb6ff/16263a×24 32fe9f/111113×2 252a33/111113×2 f6f8fb/111113×14 252a33/111113×8 6cb6ff/16263a×5 252a33/111113×3
 3: 32fe9f/111113×1 f2536d/111113+1×14 959dab/111113×31 ffffff/111113×1 32fe9f/111113×1 252a33/111113×1 6cb6ff/16263a×3 dde2ea/111113×7 6cb6ff/16263a×3 959dab/111113×11 ffffff/111113×6 252a33/111113×1
 4: 32fe9f/111113×1 ffffff/111113×46 32fe9f/111113×1 252a33/111113×1 f6f8fb/111113+1×4 959dab/111113×14 ffffff/111113×12 252a33/111113×1

@@ -30,13 +30,13 @@ import { type Aliases, NO_ALIASES, parseAliases } from "../shared/aliases"
 import { doneWords, judge, requestOf, type RunningChain, startedFrom, stopWords } from "../shared/chain"
 import type { Command } from "../shared/commands"
 import { PLAN_FIX, PLAN_WORDS } from "../shared/trigger-grammar"
-import { APPROVE_AFTER_BEHIND_MS, BUILD_TYPING_MS, type Effect, enterReadyAt, focusedCard, INITIAL_UI, KILL_WINDOW_MS, menuFocus, paletteFound, paletteInput, type PickRow, poppable, readLine, type ScrollReach, type SignalsChange, step, type UiAction, type UiContext, type UiState } from "./keys"
+import { APPROVE_AFTER_BEHIND_MS, BUILD_TYPING_MS, type Effect, enterReadyAt, focusedCard, INITIAL_UI, KILL_WINDOW_MS, menuFocus, paletteFound, paletteInput, type PickRow, poppable, readLine, type ScrollReach, type SignalsChange, step, type UiAction, type UiContext, type UiState, WALLET_LAYOUT_KEPT } from "./keys"
 import { type HaccTopic, signalsChoiceOf, signalsFilter, signalsParams } from "./panes/signals"
 import type { Here } from "./keymap"
 import { allRowCount } from "./palette-rows"
 import { activityTape, paneLines, tokenShown } from "./panes/registry"
 import { InputLine, MessageLine, messageRows } from "./input-line"
-import { AGENT_FIRST, BUILD_ALONE, shownOf, type Gap, gapFor, type Layout, NO_GAP, onScreen as panesOnScreen, type PaneId, type PaneNav, panesOf, paneNav, place, type Rect, roomy } from "./layout"
+import { AGENT_FIRST, BUILD_ALONE, WALLET, shownOf, type Gap, gapFor, type Layout, NO_GAP, onScreen as panesOnScreen, type PaneId, type PaneNav, panesOf, paneNav, place, type Rect, roomy } from "./layout"
 import { isTokenPane, type TokenPane } from "../shared/panes"
 import { type Pin, pinPane } from "../shared/view-state"
 import { feedBuckets, feedPanesLeftOut } from "./panes/feed"
@@ -73,6 +73,9 @@ import { settingsColumn, type TabOffer, Tabs } from "./tabs"
 import { type AgentPreview, planView, type ViewPlan } from "./view-tool"
 import { C, fit as fitText, money, type TerminalColours } from "./theme"
 import { walletWords } from "./approvals"
+import { balanceChipWords, WALLET_TAB } from "./panes/wallet-home"
+import { isWalletHome, useWalletHome } from "./wallet-home-read"
+import { VAULT_BALANCES_METHOD } from "../shared/wallet-home"
 import { runnableCards, type TriggersAct } from "./triggers-view"
 import { type BotLogHeld, botLogLines, parseBotRef } from "./bots-view"
 
@@ -248,9 +251,11 @@ const andList = (names: readonly string[]): string => (names.length < 2 ? names.
 
 /**
  * A tab and the layout it shows: its last chosen, else the one layouts.toml starts it on, else
- * Agent-first; as adjusted on the tab, when it's adjustments to that layout.
+ * Agent-first; as adjusted on the tab, when it's adjustments to that layout. With `wallet` (signed in), the Wallet
+ * tab follows the person's own, on its own layout.
  */
-function tabLayout(held: Held, index: number): { tab: Tab; at: number; layout: Layout; adjusted: boolean } {
+function tabLayout(held: Held, index: number, wallet = false): { tab: Tab; at: number; layout: Layout; adjusted: boolean } {
+  if (wallet && index >= held.file.tabs.length) return { tab: { name: WALLET_TAB, layout: WALLET.name }, at: held.file.tabs.length, layout: WALLET, adjusted: false }
   const at = Math.max(0, Math.min(held.file.tabs.length - 1, index))
   const tab = held.file.tabs[at]!
   const layout = tabShows(held.file, held.choices, tab).layout
@@ -288,6 +293,7 @@ export function hereOf(ui: UiState, ctx: UiContext, now?: number): Here {
     ...(sends ? { sends } : {}),
     ...(pops && !ctx.popped?.includes(pops) ? { pops } : {}),
     ...(ui.focus === "tabs" ? { tabs: true as const } : {}),
+    ...(ctx.walletTab ? { wallet: true as const } : {}),
     ...(ui.focus === "journal" ? (ui.journal?.editing ? { searching: true } : { journal: true }) : {}),
   }
 }
@@ -527,12 +533,19 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
     const seen = turnsAtNote.current.turns
     return turns.some((t) => !seen.has(t)) ? undefined : s
   }
+  // Signed in, the Wallet tab follows the person's own tabs.
+  const signedIn = !!view.status?.activeAgent
+  const walletTabRef = useRef(signedIn)
+  walletTabRef.current = signedIn
+  const tabAt = (h: Held = heldRef.current, index: number = uiRef.current.tab) => tabLayout(h, index, walletTabRef.current)
+  const onWalletTab = (index: number = uiRef.current.tab) => walletTabRef.current && index >= heldRef.current.file.tabs.length
+  const tabNames = (h: Held = heldRef.current) => [...h.file.tabs.map((t) => t.name), ...(walletTabRef.current ? [WALLET_TAB] : [])]
   /** The tab, and what it draws: the agent's preview on it, else its layout. */
   const onScreen = (h: Held = heldRef.current, index: number = uiRef.current.tab) => {
-    const t = tabLayout(h, index)
+    const t = tabAt(h, index)
     return { ...t, saved: t.layout, layout: previewsRef.current[t.tab.name]?.layout ?? t.layout }
   }
-  const shownSaved = tabLayout(held, ui.tab)
+  const shownSaved = tabLayout(held, ui.tab, signedIn)
   const shown = { ...shownSaved, layout: previews[shownSaved.tab.name]?.layout ?? shownSaved.layout }
   // The panes popped out into views of their own are left out while they're there, and
   // Final Stretch where Candle's server has it off, beside another of Candle's lists.
@@ -569,6 +582,12 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
   // The chart's points, kept with the core's view so every pane reads one thing.
   usePnlSeries(session, pnlChartOn, ui.pnlSpan ?? "window", view.pnl, now, (pnlSeries) => {
     viewRef.current = { ...viewRef.current, pnlSeries }
+    setView(viewRef.current)
+  })
+  // The wallet home while signed in: the status bar's chip on every tab, and the Wallet tab.
+  useWalletHome(session, signedIn, view.portfolio?.readAt, signedIn && ui.tab >= held.file.tabs.length, (home, failed) => {
+    const was = viewRef.current.walletHome
+    viewRef.current = { ...viewRef.current, walletHome: home ? { home } : { ...(was?.home ? { home: was.home } : {}), ...(failed ? { failed } : {}) } }
     setView(viewRef.current)
   })
   // The Journal's rows while it's on screen: read again when the search changes or Activity says something new.
@@ -710,7 +729,8 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
         needsModel: (agent) => needsModel(viewRef.current.engine, agent),
       },
       memory: (agent) => memoryRows(viewRef.current.memory?.agents[agent]),
-      tabs: heldRef.current.file.tabs.map((t) => t.name),
+      tabs: tabNames(),
+      ...(onWalletTab() ? { walletTab: { ...(v.walletHome?.home ? { home: v.walletHome.home } : {}) } } : {}),
       tabTicks: allTabs(heldRef.current.file).map((t) => ({ name: t.tab.name, shown: t.shown })),
       layout: layoutInfo(),
       working: (v.conversations[v.status?.activeAgent ?? ""] ?? []).some((e) => e.streaming || e.queued),
@@ -737,7 +757,7 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
       popped: v.views?.popped ?? [],
       // Themes of yours are read from their folder only while the palette is open, never on every tick.
       ...(uiRef.current.overlay?.kind === "palette" ? { themes: { names: themeRef.current.names(), current: themeRef.current.name, dir: themes?.dir ?? "themes" } } : {}),
-      signals: signalsChoiceOf(v.views?.signals, tabLayout(heldRef.current, uiRef.current.tab).tab.name, signalsFold(v)),
+      signals: signalsChoiceOf(v.views?.signals, tabAt().tab.name, signalsFold(v)),
       chain: { current: v.views?.chain ?? null, chains: chainsInUse(v.portfolio) },
       // The status topic's window first: the `pnl` topic is held only while a P&L pane is on screen, so it can be stale.
       ...(v.status?.pnl?.window ? { pnlWindow: v.status.pnl.window } : v.pnl ? { pnlWindow: v.pnl.window } : {}),
@@ -972,6 +992,7 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
   }
 
   const applyLayout = (op: LayoutOp) => {
+    if (onWalletTab()) return say(WALLET_LAYOUT_KEPT)
     const { tab, layout: current } = onScreen()
     const area = bodyRef.current
     // The person's own edit to the agent's preview keeps it, with their change; showing another layout discards it.
@@ -1027,7 +1048,7 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
         const file = heldRef.current.file
         if (file.problems.length) return say(`layouts.toml has a problem (${file.problems[0]}): fix it and reload from the layout menu before the Candle Harness writes it, or what it couldn't read would be lost.`, "error")
         // A new tab starts on the layout this one shows, as saved (never the agent's preview).
-        const next = op.kind === "addTab" ? tabAdded(file, op.name, tabLayout(heldRef.current, uiRef.current.tab).layout.name) : op.kind === "renameTab" ? tabRenamed(file, tab.name, op.name) : tabRemoved(file, tab.name)
+        const next = op.kind === "addTab" ? tabAdded(file, op.name, tabAt().layout.name) : op.kind === "renameTab" ? tabRenamed(file, tab.name, op.name) : tabRemoved(file, tab.name)
         if ("refused" in next) return say(next.refused, "error")
         const renamed = op.kind === "renameTab" ? { from: tab.name, to: op.name.trim() } : undefined
         const problem = writeTabs(next, renamed, op.kind === "removeTab" ? tab.name : undefined, op.kind === "addTab" ? next.tabs.length - 1 : undefined)
@@ -1118,7 +1139,7 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
     } catch (error) {
       return `layouts.toml couldn't be written: ${message(error)}`
     }
-    const was = tabLayout(heldRef.current, uiRef.current.tab).tab.name
+    const was = tabAt().tab.name
     let choices = heldRef.current.choices
     if (renamed && Object.hasOwn(choices, renamed.from)) {
       const { [renamed.from]: choice, ...rest } = choices
@@ -1159,6 +1180,7 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
   const dragRef = useRef<{ pane: PaneId; axis: "row" | "column"; side: "after" | "before"; from: number; base: Layout } | undefined>(undefined)
   const edges = (pane: PaneId): PaneEdges => ({
     down(edge: Edge, x: number, y: number) {
+      if (onWalletTab()) return
       const axis = edge === "left" || edge === "right" ? "row" : "column"
       dragRef.current = { pane, axis, side: edge === "right" || edge === "bottom" ? "after" : "before", from: axis === "row" ? x : y, base: onScreen().layout }
     },
@@ -1177,7 +1199,7 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
       const next = previewRef.current
       setPreview(undefined)
       if (!d || !next) return
-      const tabName = tabLayout(heldRef.current, uiRef.current.tab).tab.name
+      const tabName = tabAt().tab.name
       const agentPreview = previewsRef.current[tabName]
       const before = { file: heldRef.current.file, choices: heldRef.current.choices, adjusted: heldRef.current.adjusted }
       const kept = keep(next, tabName)
@@ -1384,7 +1406,7 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
   const barOffer = (hasAgent: boolean): TabOffer | undefined => {
     const agents = tabOffer()
     if (agents && !hasAgent) return agents
-    const t = tabLayout(heldRef.current, uiRef.current.tab)
+    const t = tabAt()
     if (t.adjusted) {
       const own = !isPreset(t.layout.name)
       return {
@@ -1443,7 +1465,7 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
 
   /** What the tab bar offers for the agent's change: the preview on the tab on screen first, else the last other one. */
   const tabOffer = (): TabOffer | undefined => {
-    const tabName = tabLayout(heldRef.current, uiRef.current.tab).tab.name
+    const tabName = tabAt().tab.name
     const p = previewsRef.current[tabName]
     if (p) {
       return {
@@ -1735,7 +1757,7 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
       case "layout":
         return applyLayout(effect.op)
       case "signals":
-        return setSignals(tabLayout(heldRef.current, uiRef.current.tab).tab.name, effect.change)
+        return setSignals(tabAt().tab.name, effect.change)
       case "chain":
         return setChainFilter(effect.chain)
       case "autonomy": {
@@ -1817,7 +1839,7 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
         })
       case "pin": {
         // The palette's pin row, as the token pane's chip.
-        const tabName = tabLayout(heldRef.current, uiRef.current.tab).tab.name
+        const tabName = tabAt().tab.name
         const pinned = viewRef.current.views?.pins.some((p) => p.at === tabName && pinPane(p) === "token") === true
         return pinned === effect.on ? undefined : togglePin(tabName)
       }
@@ -1858,6 +1880,14 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
       }
       case "popOut":
         return popOutPane(effect.pane)
+      case "vaultBalances":
+        return void call<unknown>(VAULT_BALANCES_METHOD, { on: effect.on }, (home) => {
+          if (isWalletHome(home)) {
+            viewRef.current = { ...viewRef.current, walletHome: { home } }
+            setView(viewRef.current)
+          }
+          return effect.on ? "The vault keys' balances are read over your RPC, and counted in the total." : "The vault keys' balances are off."
+        })
       case "openConnect": {
         setConnectModal(true)
         setOb((was) => ({ ...was, sel: 0 }))
@@ -2494,6 +2524,8 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
     if (a === "bot") return dispatch({ type: "botAct", ref: cardId, now: at })
     // The Build tab's chips: the pane's own screens, the bots folder's and the test run's. Their line carries what each does.
     if (a === "build") return build.act(cardId)
+    // The Wallet tab's chips, as its keys: its line or chip carries which.
+    if (a === "wallet") return dispatch({ type: "walletAct", act: cardId, now: at })
     // Signals' `clear filters`, under a filter that matches nothing.
     if (a === "signals") return dispatch({ type: "clearSignals", now: at })
     // A span chip on the P&L chart: its line carries the span.
@@ -2541,6 +2573,7 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
         market={ui.market}
         onMarket={() => dispatch({ type: "clickMarket", now: now() })}
         safetyChip={status?.activeAgent ? "key & safety ▾" : "Connect Candle"}
+        {...(signedIn && balanceChipWords(view.walletHome?.home) ? { balance: balanceChipWords(view.walletHome?.home)!, onBalance: () => dispatch({ type: "clickTab", tab: held.file.tabs.length, now: now() }) } : {})}
         onSafety={() => dispatch({ type: "clickSafety", now: now() })}
         onAgent={() => dispatch({ type: "clickAgent", now: now() })}
         {...(chainsInUse(view.portfolio).length > 1 ? { chain: chainChipLabel(view.views?.chain ?? null), onChain: (x: number) => dispatch({ type: "clickChain", x, now: now() }) } : {})}
@@ -2553,8 +2586,8 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
       />
       <Tabs
         width={width}
-        tabs={held.file.tabs.map((t) => t.name)}
-        previewed={held.file.tabs.map((t) => previews[t.name] !== undefined)}
+        tabs={tabNames(held)}
+        previewed={tabNames(held).map((t) => previews[t] !== undefined)}
         {...(barOffer(hasAgent) ? { offer: barOffer(hasAgent)! } : {})}
         tab={shown.at}
         focused={ui.focus === "tabs"}
@@ -2679,7 +2712,7 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
       {ui.overlay?.kind === "tour" && !obShown ? (
         <TourOverlay
           step={ui.overlay.step}
-          frame={{ width, height, placed, settingsX: settingsColumn(held.file.tabs.map((t) => t.name), shown.at, width, held.file.tabs.map((t) => previews[t.name] !== undefined)), input: { x: lineAt.x, y: inputTop, w: lineAt.w, h: 1 } }}
+          frame={{ width, height, placed, settingsX: settingsColumn(tabNames(held), shown.at, width, tabNames(held).map((t) => previews[t] !== undefined)), input: { x: lineAt.x, y: inputTop, w: lineAt.w, h: 1 } }}
           agent={status?.activeAgent ?? "your agent"}
           now={clock}
           onNext={() => dispatch({ type: "tourNext", now: now() })}
@@ -2698,7 +2731,7 @@ export function App({ session, onQuit, restartCore, now = Date.now, tickMs = 250
         onPickAgent={(agent) => dispatch({ type: "pickAgent", agent, now: now() })}
         onPickSettings={(index) => dispatch({ type: "pickSettings", index, now: now() })}
         onPickSafety={(index) => dispatch({ type: "pickSafety", index, now: now() })}
-        settingsAt={settingsColumn(held.file.tabs.map((t) => t.name), shown.at, width, held.file.tabs.map((t) => previews[t.name] !== undefined))}
+        settingsAt={settingsColumn(tabNames(held), shown.at, width, tabNames(held).map((t) => previews[t] !== undefined))}
         tabTicks={allTabs(held.file).map((t) => ({ name: t.tab.name, shown: t.shown }))}
         oneAgent={ui.oneAgent}
         onToggleOneAgent={() => dispatch({ type: "toggleOneAgent", now: now() })}

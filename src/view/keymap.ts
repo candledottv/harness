@@ -31,6 +31,7 @@ export type KeyId =
   | "panes"
   | "scroll"
   | "tabDigit"
+  | "walletKeys"
   | "promptPane"
   | "buildPane"
   | "edit"
@@ -54,6 +55,8 @@ export interface Here {
   cardSoon?: true
   /** The tab bar has the keys: there, a digit picks a tab. */
   tabs?: true
+  /** The Wallet tab is on screen: d, m, w and v are its keys, with the line empty. */
+  wallet?: true
   /** The active agent, while it has a turn running or waiting. */
   working?: string
   /** What Enter does with the text on the line: "to agent-a", "runs it", "says why". */
@@ -182,6 +185,14 @@ export const KEYMAP: readonly KeyDef[] = [
     where: "on the tab bar",
     words: "pick a tab: move ↑ until the tab bar has the keys, then its digit; or click it, or find it in the palette (on the line, a digit types)",
     hint: (h) => (h.tabs && h.empty ? "a tab" : undefined),
+  },
+  {
+    id: "walletKeys",
+    chord: "d · m · w · v",
+    keys: [],
+    where: "on the Wallet tab, with the line empty",
+    words: "deposit to the picked wallet (its address, what may be sent, a QR), put a move or a withdrawal from it on the line as today's candle command, or open the vault's card; elsewhere a letter types",
+    hint: (h) => (h.wallet && h.empty ? "deposit, move, withdraw, vault" : undefined),
   },
   {
     id: "promptPane",

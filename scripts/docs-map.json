@@ -459,6 +459,27 @@
       "doctor": ["vault"]
     },
     {
+      "id": "wallet-tab",
+      "name": "The Wallet tab",
+      "page": "wallets",
+      "what": "Signed in, a Wallet tab after your own tabs, whatever their layouts: each wallet by who signs for it (the embedded wallet, Candle signs; agent wallets, capped keys; your vault, only you sign), the total, and the most your agents could still spend today under their caps, or that a key has no cap. The picked wallet shows who can spend from it under which caps. The status bar's balance chip opens it from any tab.",
+      "tabs": ["Wallet"],
+      "panes": ["wallet-home", "wallet-detail"]
+    },
+    {
+      "id": "wallet-keys",
+      "name": "Deposit, move, withdraw, vault",
+      "page": "wallets",
+      "what": "On the Wallet tab, d shows the picked wallet's deposit: its address in full with copy, its chain in words, what may be sent to it, and a QR drawn in the terminal with nothing sent over the network. m and w put today's candle command for a move or a withdrawal from it on the input line; nothing is sent until you press enter. v opens the vault's card.",
+      "keys": ["walletKeys"]
+    },
+    {
+      "id": "vault-card",
+      "name": "The vault card",
+      "page": "wallets",
+      "what": "Read with candle vault status and no unlock: the ways in, the last verified backup and the last backup. The vault keys' balances are off until you show them, since reading them asks your RPC about their addresses; then the total counts them. On Windows the card says why there's no vault."
+    },
+    {
       "id": "harness-limits",
       "name": "Each agent's limits",
       "page": "limits",

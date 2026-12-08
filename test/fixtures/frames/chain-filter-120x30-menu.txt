@@ -1,4 +1,4 @@
- [SOL]|HL  agent-a ▾   all chains ▾  today $12.00 / $100.00  P&L 24h +$3.40  ● 1 card waiting     key ▾  ctrl-x ×2 kill 
+ [SOL]|HL  agent-a ▾   all chains ▾  today $12.00 / $100.00  ● 1 card waiting             $1,964  key ▾  ctrl-x ×2 kill 
  1 Research  2 Build  ╭─ chain ────────────────────────────────────╮                                                    
                       │▸ ✓ all chains every pane shows both        │                                                    
 ╭─ agent-a ───────────│    Solana     every pane shows Solana only │ ─╮ ╭─ Token · JUPF · follows the agent ──── pin ──╮
@@ -30,7 +30,7 @@
 › type a command …  ⏎ approve  tab market   ctrl-k palette    ? help    ╰─ ⇱ ──────────────────────────────────────────╯
 
 --- colours ---
-0: 6cb6ff/16263a×21 959dab/0e0e10×1 6cb6ff/16263a×14 ffffff/0e0e10×1 959dab/0e0e10×6 f6f8fb/0e0e10×6 959dab/0e0e10×10 ffffff/0e0e10×2 959dab/0e0e10×8 32d583/0e0e10×6 ffffff/0e0e10×2 f5a524/0e0e10×16 ffffff/0e0e10×4 6cb6ff/16263a×7 f2536d/3a1619×16
+0: 6cb6ff/16263a×21 959dab/0e0e10×1 6cb6ff/16263a×14 ffffff/0e0e10×1 959dab/0e0e10×6 f6f8fb/0e0e10×6 959dab/0e0e10×10 ffffff/0e0e10×2 f5a524/0e0e10×16 ffffff/0e0e10×12 6cb6ff/16263a×15 f2536d/3a1619×16
 1: ffffff/0a0a0a×1 6cb6ff/0a0a0a×10 ffffff/0a0a0a×2 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 32fe9f/111113×2 f6f8fb/111113×7 32fe9f/111113×37 ffffff/0a0a0a×52
 2: ffffff/0a0a0a×22 32fe9f/111113×1 f6f8fb/1d2430×15 959dab/1d2430×21 ffffff/1d2430×8 32fe9f/111113×1 ffffff/0a0a0a×52
 3: 32fe9f/111113×2 f6f8fb/111113×9 32fe9f/111113×12 6cb6ff/111113×15 959dab/111113×28 ffffff/111113×1 32fe9f/111113×1 6cb6ff/16263a×1 32fe9f/111113×2 ffffff/0a0a0a×1 252a33/111113×2 f6f8fb/111113×34 252a33/111113×4 6cb6ff/16263a×5 252a33/111113×3

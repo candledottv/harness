@@ -1,5 +1,5 @@
  [SOL]|HL  agent-a ▾  today $12.00 / $100.00  ● 1 card waiting   ctrl-x ×2 kill 
- 1 Research  2 Build  3 Live   settings ▾                                       
+ 1 Research  2 Build  3 Live  4 Wallet   settings ▾                             
 ╭─ Build · first open ─────────────────────────────────────────────────────────╮
 │Where should your bots live?                                                  │
 │╭──────────────────────────────────────────────╮                              │
@@ -25,7 +25,7 @@
 
 --- colours ---
 0: 6cb6ff/16263a×21 ffffff/0e0e10×1 959dab/0e0e10×6 f6f8fb/0e0e10×6 959dab/0e0e10×10 ffffff/0e0e10×2 f5a524/0e0e10×16 ffffff/0e0e10×2 f2536d/3a1619×16
-1: ffffff/0a0a0a×1 6cb6ff/0a0a0a×10 ffffff/0a0a0a×2 f6f8fb/0a0a0a+9×7 ffffff/0a0a0a×2 6cb6ff/0a0a0a×6 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×38
+1: ffffff/0a0a0a×1 6cb6ff/0a0a0a×10 ffffff/0a0a0a×2 f6f8fb/0a0a0a+9×7 ffffff/0a0a0a×2 6cb6ff/0a0a0a×6 ffffff/0a0a0a×2 6cb6ff/0a0a0a×8 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×28
 2: 32fe9f/111113×2 f6f8fb/111113×20 32fe9f/111113×58
 3: 32fe9f/111113×1 f6f8fb/111113×28 ffffff/111113×50 32fe9f/111113×1
 4: 32fe9f/111113×49 ffffff/111113×30 32fe9f/111113×1

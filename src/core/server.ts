@@ -142,6 +142,10 @@ export const METHOD_ROLES: Readonly<Record<string, { view: Access; harness: Acce
   // Wallet groups: the person's, from a view. The agent groups them through harness_group_wallets.
   "wallets.group": { view: "yes", harness: "no" },
   "vault.forget": { view: "yes", harness: "no" },
+  // The wallet home and the vault keys' balances switch: the person's, from a view. Every agent, bot and pane is refused:
+  // an agent reads its own wallets and limits through its tools, and the vault is never an agent's to read.
+  "wallet.home": { view: "yes", harness: "no" },
+  "wallet.vaultBalances": { view: "yes", harness: "no" },
   // Onboarding & key management: the person's, from a view (desktop, web, or terminal). Never returns raw keys.
   "auth.startOAuth": { view: "yes", harness: "no" },
   "auth.pollOAuth": { view: "yes", harness: "no" },

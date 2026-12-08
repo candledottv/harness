@@ -1,5 +1,5 @@
- [SOL · Hood] | HL  agent-a ▾  today $12.00 / $100.00  exposure $412.50  P&L 24h +$3.40  ● 1 card waiting    key & safety ▾  PAUSED  resume 
- 1 Research  2 Build  3 Live   settings ▾                                                                                                   
+ [SOL · Hood] | HL  agent-a ▾  today $12.00 / $100.00  P&L 24h +$3.40  ● 1 card waiting              $1,964  key & safety ▾  PAUSED  resume 
+ 1 Research  2 Build  3 Live  4 Wallet   settings ▾                                                                                         
                                                                                                                                             
 ╭─ agent-a ────────────────────────────────────────────── Claude Code · sonnet ▾ ─╮ ╭─ Token · JUPF · follows the agent ──────────── pin ──╮
 │ KILL SWITCH ON · 40s ago · buys paused, the agent's turn stopped                │ │ JUPF  Jupiter Fake                                   │
@@ -40,8 +40,8 @@
 › type a command or ask Quant   ⏎ approve  tab market   ctrl-k palette    ? help    ╰─ ⇱ ──────────────────────────────────────────────────╯
 
 --- colours ---
-0: 0a5fc4/e2efff×30 ffffff/eaecf0×1 5c6470/eaecf0×6 0d1117/eaecf0×6 5c6470/eaecf0×10 ffffff/eaecf0×2 5c6470/eaecf0×9 0d1117/eaecf0×7 ffffff/eaecf0×2 5c6470/eaecf0×8 116329/eaecf0×6 ffffff/eaecf0×2 8a5a00/eaecf0×16 ffffff/eaecf0×3 0a5fc4/e2efff×16 ffffff/c4161c×1 f3f4f7/c4161c×6 ffffff/c4161c×1 0a5fc4/e2efff×8
-1: ffffff/f3f4f7×1 0a5fc4/f3f4f7×10 ffffff/f3f4f7×2 0a5fc4/f3f4f7×7 ffffff/f3f4f7×2 0d1117/f3f4f7+9×6 ffffff/f3f4f7×2 0a5fc4/e2efff×12 ffffff/f3f4f7×98
+0: 0a5fc4/e2efff×30 ffffff/eaecf0×1 5c6470/eaecf0×6 0d1117/eaecf0×6 5c6470/eaecf0×10 ffffff/eaecf0×2 5c6470/eaecf0×8 116329/eaecf0×6 ffffff/eaecf0×2 8a5a00/eaecf0×16 ffffff/eaecf0×13 0a5fc4/e2efff×24 ffffff/c4161c×1 f3f4f7/c4161c×6 ffffff/c4161c×1 0a5fc4/e2efff×8
+1: ffffff/f3f4f7×1 0a5fc4/f3f4f7×10 ffffff/f3f4f7×2 0a5fc4/f3f4f7×7 ffffff/f3f4f7×2 0d1117/f3f4f7+9×6 ffffff/f3f4f7×2 0a5fc4/f3f4f7×8 ffffff/f3f4f7×2 0a5fc4/e2efff×12 ffffff/f3f4f7×88
 2: ffffff/f3f4f7×140
 3: 006b40/ffffff×2 0d1117/ffffff×9 006b40/ffffff×46 0a5fc4/e2efff×24 006b40/ffffff×2 ffffff/f3f4f7×1 cdd3dc/ffffff×2 0d1117/ffffff×34 cdd3dc/ffffff×12 0a5fc4/e2efff×5 cdd3dc/ffffff×3
 4: 006b40/ffffff×1 ffffff/ffffff×1 c4161c/ffffff+1×14 5c6470/ffffff×50 ffffff/ffffff×16 006b40/ffffff×1 ffffff/f3f4f7×1 cdd3dc/ffffff×1 ffffff/ffffff×1 0d1117/ffffff+1×4 5c6470/ffffff×14 ffffff/ffffff×35 cdd3dc/ffffff×1

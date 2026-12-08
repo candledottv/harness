@@ -1,5 +1,5 @@
- [SOL · Hood] | Hyperliquid  agent-a ▾  today $12.00 / $100.00  P&L 24h +$3.40  ● 1 card waiting  ⚡ 4 triggers  3 bots          key & safety ▾  ctrl-x ×2 kill 
- 1 Research  2 Build  3 Live  4 Bots   settings ▾                     6 new tabs are ticked off: Cockpit, Trending, Signals, P&L, Journal and Perps  show them  
+ [SOL · Hood] | Hyperliquid  agent-a ▾  today $12.00 / $100.00  P&L 24h +$3.40  ● 1 card waiting  ⚡ 4 triggers  3 bots  $1,964  key & safety ▾  ctrl-x ×2 kill 
+ 1 Research  2 Build  3 Live  4 Bots  5 Wallet   settings ▾           6 new tabs are ticked off: Cockpit, Trending, Signals, P&L, Journal and Perps  show them  
                                                                                                                                                                 
 ╭─ Bots · 4 on ────────────────────────────────────────╮ ╭─ momentum · agent-a's · code bot ───────────────────────────────────────────────────────────────────╮
 │ ● conf        +$3.86  2 open                         │ │ Runs bun run bot.ts in ~/candle-bots/momentum                                                       │
@@ -45,8 +45,8 @@
 › type a command or ask Quant                                                           ⏎ approve  ctrl-p pop out bots  tab market   ctrl-k palette    ? help   
 
 --- colours ---
-0: 6cb6ff/1f3654×28 6cb6ff/16263a×11 ffffff/0e0e10×1 959dab/0e0e10×6 f6f8fb/0e0e10×6 959dab/0e0e10×10 ffffff/0e0e10×2 959dab/0e0e10×8 32d583/0e0e10×6 ffffff/0e0e10×2 f5a524/0e0e10×16 ffffff/0e0e10×1 6cb6ff/16263a×23 ffffff/0e0e10×8 6cb6ff/16263a×16 f2536d/3a1619×16
-1: ffffff/0a0a0a×1 6cb6ff/0a0a0a×10 ffffff/0a0a0a×2 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 6cb6ff/0a0a0a×6 ffffff/0a0a0a×2 f6f8fb/0a0a0a+9×6 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×20 f5a524/0a0a0a×78 6cb6ff/16263a×11 ffffff/0a0a0a×1
+0: 6cb6ff/1f3654×28 6cb6ff/16263a×11 ffffff/0e0e10×1 959dab/0e0e10×6 f6f8fb/0e0e10×6 959dab/0e0e10×10 ffffff/0e0e10×2 959dab/0e0e10×8 32d583/0e0e10×6 ffffff/0e0e10×2 f5a524/0e0e10×16 ffffff/0e0e10×1 6cb6ff/16263a×47 f2536d/3a1619×16
+1: ffffff/0a0a0a×1 6cb6ff/0a0a0a×10 ffffff/0a0a0a×2 6cb6ff/0a0a0a×7 ffffff/0a0a0a×2 6cb6ff/0a0a0a×6 ffffff/0a0a0a×2 f6f8fb/0a0a0a+9×6 ffffff/0a0a0a×2 6cb6ff/0a0a0a×8 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×10 f5a524/0a0a0a×78 6cb6ff/16263a×11 ffffff/0a0a0a×1
 2: ffffff/0a0a0a×160
 3: 32fe9f/111113×2 f6f8fb/111113×13 32fe9f/111113×41 ffffff/0a0a0a×1 252a33/111113×2 f6f8fb/111113×33 252a33/111113×68
 4: 32fe9f/111113×1 ffffff/111113×1 32d583/111113×2 f6f8fb/111113×9 32d583/111113×9 959dab/111113×8 ffffff/111113×25 32fe9f/111113×1 ffffff/0a0a0a×1 252a33/111113×1 ffffff/111113×1 959dab/111113×5 dde2ea/111113×40 ffffff/111113×55 252a33/111113×1

@@ -6,7 +6,8 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act } from "react"
 import type { CoreEventParams } from "../core/client"
 import { CLOCK, drawScene, freshEvents, MINT } from "../../test/frame-scenes"
-import { AGENT_FIRST, BOTS, BUILD, COCKPIT, JOURNAL, type Layout, PERPS, PNL, panesOf, RESEARCH, SIGNALS, TRENDING } from "./layout"
+import { AGENT_FIRST, BOTS, BUILD, COCKPIT, JOURNAL, type Layout, PERPS, PNL, panesOf, RESEARCH, SIGNALS, TRENDING, WALLET } from "./layout"
+import { freshHome } from "../../test/wallet-home-scene"
 import { journalKey } from "./panes/journal"
 import { activityTape, PANES, paneLines } from "./panes/registry"
 import { tabTip } from "./panes/agent"
@@ -124,7 +125,7 @@ const before = (): CoreView => build([["status", { agents: [{ name: "agent-a", c
 /** A fresh install, read: nothing traded, nothing recorded. */
 const fresh = (): CoreView => {
   const v = build([...freshEvents(), ["away", { summary: null, firstRun: true }], ["bots", { bots: [], problems: [] }]])
-  return { ...v, journal: { key: journalKey(undefined), entries: [] }, pnlSeries: { span: "window", from: CLOCK - 86_400_000, at: CLOCK, points: [] }, research: { token: null } }
+  return { ...v, journal: { key: journalKey(undefined), entries: [] }, pnlSeries: { span: "window", from: CLOCK - 86_400_000, at: CLOCK, points: [] }, research: { token: null }, walletHome: { home: freshHome() } }
 }
 
 /** A quiet gap whose reads at start all failed: the Away pane says each, never "nothing happened" alone. */
@@ -157,12 +158,13 @@ const failed = (): CoreView => {
   return {
     ...v,
     journal: { key: journalKey(undefined), entries: [], failed: WORDS },
+    walletHome: { failed: WORDS },
     pnlSeries: { span: "window", from: CLOCK - 86_400_000, at: CLOCK, points: [], failed: WORDS },
     research: { token, check: { candle: failedPart, hacc: failedPart }, traders: failedPart, signals: failedPart, mentions: failedPart },
   } as CoreView
 }
 
-const LAYOUTS: Layout[] = [AGENT_FIRST, COCKPIT, TRENDING, SIGNALS, PNL, RESEARCH, JOURNAL, PERPS, BOTS, BUILD]
+const LAYOUTS: Layout[] = [AGENT_FIRST, COCKPIT, TRENDING, SIGNALS, PNL, RESEARCH, JOURNAL, PERPS, BOTS, BUILD, WALLET]
 /** Each pane's tabs: every preset it's on, and alone, as popped out. */
 const contexts = (id: PaneId): (readonly PaneId[])[] => [...LAYOUTS.map((l) => panesOf(l.root)).filter((p) => p.includes(id)), [id]]
 

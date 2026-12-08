@@ -7,6 +7,7 @@ import { join } from "node:path"
 import { testRender } from "@opentui/react/test-utils"
 import { act } from "react"
 import { CLOCK, SceneSession } from "../../test/frame-scenes"
+import { freshHome } from "../../test/wallet-home-scene"
 import type { AutonomyTopic } from "../core/autonomy"
 import { INITIAL_UI, step, type UiContext } from "./keys"
 import { memoryStore } from "./layouts-store"
@@ -47,7 +48,9 @@ const AUTONOMY = { wallets: [{ wallet: EMBEDDED, name: "main", kind: "embedded",
 const PORTFOLIO = { readAt: CLOCK, wallets: [{ address: EMBEDDED, chain: "solana", kind: "embedded", name: "main", agents: ["agent-a"], active: true, nativeSymbol: "SOL", native: null, tokens: [] }], readOnly: [], paper: [] }
 
 /** A session that answers onboarding's methods as a core would, and keeps what it was asked. */
-class SetupSession extends SceneSession {}
+class SetupSession extends SceneSession {
+  override home = freshHome()
+}
 
 async function draw(width: number, height: number, opts: { store?: ReturnType<typeof memoryStore> } = {}) {
   const session = new SetupSession()

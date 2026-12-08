@@ -1,5 +1,5 @@
  [SOL]|HL  agent-a ▾  ● 1 card waiting  ⚡ 4 triggers  3 bots    ctrl-x ×2 kill 
- 1 Res  2 Bui  3 Live  4 Coc  5 Tre  6 Sig  7 P&L  8 Jou  9 Per   settings ▾    
+ 1  2  3 Live  4  5  6  7  8  9  W   settings ▾  A new tab is tick…  show them  
 ╭─╭─ bots ───────────────────────────────────────────────────────────────────╮─╮
 │ │ bots                                                                2 on │ │
 │ │                                                                          │ │
@@ -25,7 +25,7 @@
 
 --- colours ---
 0: 6cb6ff/16263a×21 ffffff/0e0e10×1 f5a524/0e0e10×16 ffffff/0e0e10×1 6cb6ff/16263a×23 ffffff/0e0e10×2 f2536d/3a1619×16
-1: ffffff/0a0a0a×1 6cb6ff/0a0a0a×5 ffffff/0a0a0a×2 6cb6ff/0a0a0a×5 ffffff/0a0a0a×2 f6f8fb/0a0a0a+9×6 ffffff/0a0a0a×2 6cb6ff/0a0a0a×5 ffffff/0a0a0a×2 6cb6ff/0a0a0a×5 ffffff/0a0a0a×2 6cb6ff/0a0a0a×5 ffffff/0a0a0a×2 6cb6ff/0a0a0a×5 ffffff/0a0a0a×2 6cb6ff/0a0a0a×5 ffffff/0a0a0a×2 6cb6ff/0a0a0a×5 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×3
+1: ffffff/0a0a0a×1 6cb6ff/0a0a0a×1 ffffff/0a0a0a×2 6cb6ff/0a0a0a×1 ffffff/0a0a0a×2 f6f8fb/0a0a0a+9×6 ffffff/0a0a0a×2 6cb6ff/0a0a0a×1 ffffff/0a0a0a×2 6cb6ff/0a0a0a×1 ffffff/0a0a0a×2 6cb6ff/0a0a0a×1 ffffff/0a0a0a×2 6cb6ff/0a0a0a×1 ffffff/0a0a0a×2 6cb6ff/0a0a0a×1 ffffff/0a0a0a×2 6cb6ff/0a0a0a×1 ffffff/0a0a0a×2 6cb6ff/0a0a0a×1 ffffff/0a0a0a×2 6cb6ff/16263a×12 ffffff/0a0a0a×1 f5a524/0a0a0a×19 6cb6ff/16263a×11 ffffff/0a0a0a×1
 2: 32fe9f/111113×4 f6f8fb/111113×6 32fe9f/111113×68 252a33/111113×2
 3: 32fe9f/111113×1 ffffff/111113×1 32fe9f/111113×1 ffffff/111113×1 f6f8fb/111113×4 dde2ea/111113×64 959dab/111113×4 ffffff/111113×1 32fe9f/111113×1 ffffff/111113×1 252a33/111113×1
 4: 32fe9f/111113×1 dde2ea/111113×1 32fe9f/111113×1 ffffff/111113×74 32fe9f/111113×1 ffffff/111113×1 252a33/111113×1

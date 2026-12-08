@@ -101,6 +101,7 @@ test("amber means look at this, and appears only where that's what it says", () 
     "panes/every-wallet.tsx": "a name that breaks the Candle Harness's rules, taken by address only",
     "panes/approvals.tsx": "a wallet being turned on, and a key Candle doesn't cap, where only the Candle Harness's limits hold",
     "panes/triggers.tsx": "keep-awake that failed to start",
+    "panes/wallet-home.ts": "a key with no cap, a vault with one way in or no verified backup, a vault or wallets read that failed",
     "triggers-view.ts": "a trigger whose firings wait for you, one held, a card nobody pressed, and remove's question",
     "build-view.ts": "a paper test that isn't connected, and an alert the bot raises about itself",
     "bots-view.ts": "a bot paused or held, a slippage bound looser than its route's, what can't run live, the armed trailing level, and flatten's and remove's question",
