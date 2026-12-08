@@ -173,7 +173,7 @@ describe("the vault's guided steps", () => {
     const removed = await runFlow(s, { flow: "factor-remove", envelope: "fake-envelopeId-2" })
     expect(removed.outcome.kind).toBe("finished")
     expect((await runFlow(s, { flow: "backup", path: "icloud" })).shown.some((st) => st.text.includes("Steps all 8 passed"))).toBe(true)
-    expect((await runFlow(s, { flow: "verify-backup", path: "/home/me/vault-2026.candlevault" })).outcome.kind).toBe("finished")
+    expect((await runFlow(s, { flow: "verify-backup", path: "/backups/vault-2026.candlevault" })).outcome.kind).toBe("finished")
     const phrase = await runFlow(s, { flow: "phrase-show" })
     expect(phrase.shown.filter((st) => st.kind === "confirm").map((st) => st.kind === "confirm" && st.word)).toEqual(["understood"])
     expect(phrase.shown.filter((st) => st.kind === "clear")).toHaveLength(2)
