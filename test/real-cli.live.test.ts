@@ -201,6 +201,7 @@ function pairing(temp: string): void {
   const shown = { phrase: [] as string[], rows: [] as string[], added: "" }
   let cold = ""
   let warm = ""
+  let hood = ""
 
   /** The vault as the core reads `vault status --json` now, for the views. */
   async function vaultNow(view: TestClient): Promise<VaultState> {
@@ -264,6 +265,14 @@ function pairing(temp: string): void {
       warm = /Address\s+([1-9A-HJ-NP-Za-km-z]{32,44})/.exec(shownOf(d.shown))?.[1] ?? ""
       expect(warm).not.toBe("")
       expect(warm).not.toBe(cold)
+    }, 120_000)
+
+    test(FLOWS.newKeyEvm, async () => {
+      const { view } = await pairedCore(configA)
+      const d = await paired(FLOWS.newKeyEvm, view, () => startFlow(view, { flow: "new-key", chain: "evm", label: "hood" }), made)
+      expect(d.outcome.kind).toBe("finished")
+      hood = /Address\s+(0x[0-9a-fA-F]{40})\b/.exec(shownOf(d.shown))?.[1] ?? ""
+      expect(hood).not.toBe("")
     }, 120_000)
 
     test(FLOWS.sendDeclined, async () => {
@@ -334,15 +343,18 @@ function pairing(temp: string): void {
       const d = await paired(FLOWS.restore, view, () => startFlow(view, { flow: "restore", counts: RESTORE_ASKED }), { own: ownRestored, passphrase: ownRestored, phrase: shown.phrase })
       // No API key is stored on the runner, so no exposure is read: exit 3, in the restore's own words.
       expect(d.outcome).toMatchObject({ kind: "pending", exitCode: 3, words: rowFor("vault restore")!.pane!.exit3 })
-      // Both keys the vault had come back at their own paths, and as many as were asked for on each branch.
+      // Every key the vault had comes back at its own path, Robinhood Chain's too, and as many as were asked for on each branch.
       const keys = [...shownOf(d.shown).matchAll(/Address\s+(\S+)\n\s+Derivation\s+(\S+)/g)].map(([, address, path]) => ({ address: address!, path: path! }))
       expect(keys.filter((k) => k.path.endsWith("/0'")).map((k) => k.path).sort()).toEqual(["m/44'/501'/0'/0'", "m/44'/501'/1'/0'", "m/44'/501'/2'/0'"])
+      expect(keys.filter((k) => k.path.startsWith("m/44'/60'/")).map((k) => k.path).sort()).toEqual(["m/44'/60'/0'/0/0", "m/44'/60'/1'/0/0"])
       expect(["m/44'/501'/0'/0'", "m/44'/501'/1'/0'"].map((p) => keys.find((k) => k.path === p)?.address)).toEqual([cold, warm])
-      expect(keys).toHaveLength(RESTORE_ASKED.vault + RESTORE_ASKED.tee + 1)
+      expect(keys.find((k) => k.path === "m/44'/60'/0'/0/0")?.address.toLowerCase()).toBe(hood.toLowerCase())
+      expect(keys).toHaveLength(RESTORE_ASKED.vault + RESTORE_ASKED.tee + 1 + RESTORE_ASKED.evm)
       // The view keeps the CLI's closing notes once it ends, its hint for the branch left at 1 too, and no secret.
       const run = d.events.reduce(runEvent, newRun({ ceremonyId: d.ceremonyId, command: "candle vault restore", notes: [], sensitive: true }))
       const kept = runLines(run, "", 200, "flow").map((l) => l.segs.map((s) => s.text).join("")).join("\n")
-      for (const note of ["This vault does not allocate.", "solanaExternal: index 0 only.", "A gap scan runs only with --rpc-url on this command;", cold, warm]) expect(kept).toContain(note)
+      for (const note of ["This vault does not allocate.", "solanaExternal: index 0 only.", "A gap scan runs only with --rpc-url on this command;", "indices 0 to 1, on m/44'/60'/n'/0/0", cold, warm]) expect(kept).toContain(note)
+      expect(kept.toLowerCase()).toContain(hood.toLowerCase())
       for (const s of secretsOf(own, made.passphrase!, shown.phrase, shown.rows, shown.added, ownRestored, keyring)) expect({ what: s.what, kept: kept.includes(s.text) }).toEqual({ what: s.what, kept: false })
       expect(existsSync(join(configC, "vault.enc"))).toBe(true)
     }, 120_000)

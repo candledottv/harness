@@ -68,6 +68,7 @@ export const FLOWS = {
   phraseStopped: "phrase-show, stopped once the words were shown",
   newKey: "new-key on Solana",
   newKeySecond: "new-key on Solana, a second, for a restore to find again",
+  newKeyEvm: "new-key on Robinhood Chain, for a restore to find again",
   sendDeclined: "vault transfer, answered no at the typed confirm",
   sendCancelled: "vault transfer, cancelled at the typed confirm",
   factorAdd: "factor-add passphrase: a second passphrase it makes, typed back",
@@ -75,11 +76,11 @@ export const FLOWS = {
   verifyBackup: "verify-backup of that file",
   factorRemove: "factor-remove: the second passphrase taken off",
   setupOwn: "setup: a passphrase chosen and typed twice, the recovery phrase skipped",
-  restore: "restore from the 24 words into a new vault, a passphrase chosen, three vault keys and two agent wallets asked for",
+  restore: "restore from the 24 words into a new vault, a passphrase chosen, three Solana vault keys, two agent wallets and two Robinhood Chain keys asked for",
 } as const
 
-/** What the restore asks for: more vault keys than the vault had, and the external count left to the CLI's own 1. */
-export const RESTORE_ASKED = { vault: 3, tee: 2 } as const
+/** What the restore asks for: more keys on each chain than the vault had, and the external count left to the CLI's own 1. */
+export const RESTORE_ASKED = { vault: 3, tee: 2, evm: 2 } as const
 
 /** A destination no one holds a key to: the send never gets past its typed confirm. */
 export const NOWHERE = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"

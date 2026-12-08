@@ -137,21 +137,25 @@ export interface VaultFlowRequest {
   from?: string
   /** `promote`: the agent whose key it's bound to. */
   agent?: string
-  /** `restore`: how many of each the person had. One left out is the CLI's own 1. */
+  /** `restore`: how many of each the person had. One left out is the CLI's own default, its `empty`. */
   counts?: Partial<Record<RestoreCount, number>>
 }
 
-export type RestoreCount = "vault" | "tee" | "external"
-/** The CLI's bounds on each branch it derives (commands/vault-restore.ts), in the order its flags go. */
-export const RESTORE_COUNTS: Readonly<Record<RestoreCount, { flag: string; field: string }>> = {
-  vault: { flag: "--count", field: "Your vault keys" },
-  tee: { flag: "--tee-count", field: "Agent wallets" },
-  external: { flag: "--external-count", field: "External keys" },
+export type RestoreCount = "vault" | "tee" | "external" | "evm"
+/**
+ * Each branch the CLI derives (commands/vault-restore.ts), in the order its flags go, with what it derives when the
+ * count is left out: 1 on each Solana branch, none on Robinhood Chain's.
+ */
+export const RESTORE_COUNTS: Readonly<Record<RestoreCount, { flag: string; field: string; empty: number }>> = {
+  vault: { flag: "--count", field: "Solana vault keys", empty: 1 },
+  tee: { flag: "--tee-count", field: "Solana agent wallets", empty: 1 },
+  external: { flag: "--external-count", field: "Solana external keys", empty: 1 },
+  evm: { flag: "--evm-count", field: "Robinhood Chain vault keys", empty: 0 },
 }
 /** The CLI takes any whole number from 0; its own gap scan stops at 500 (SCAN_CEILING), and so does this. */
 export const RESTORE_COUNT_MAX = 500
 export const RESTORE_COUNTS_HELP =
-  "How many vault keys, agent wallets and external keys (candle external new) you had, if more than one. The CLI derives each from 0 up to that number from your words and never makes a new key, so a larger number is safe: it only finds addresses your words already hold. One left empty is 1."
+  "How many of each kind of key you had; external keys are those candle external new made. The CLI derives each kind from 0 up to that number from your words and never makes a new key, so a larger number is safe: it only finds addresses your words already hold. A Solana count left empty is 1, and Robinhood Chain's is 0."
 
 export interface VaultFlowStart {
   state: "started"

@@ -562,6 +562,9 @@ if (script.vault && argv[0] === "vault" && argv[1] === "restore") {
   const branches = [["solanaVault", "--count", "vault"], ["solanaTee", "--tee-count", "vault"], ["solanaExternal", "--external-count", "external"]] as const
   const counts = branches.map(([, flag]) => Number(flagOf(flag) ?? 1))
   const keys = branches.flatMap(([, , role], b) => Array.from({ length: counts[b]! }, (_, n) => ({ address: `Rest${"VTE"[b]}${INDEX_LETTERS[n]}${"r".repeat(37)}`, path: `m/44'/501'/${n}'/${b}'`, role })))
+  // Robinhood Chain's vault keys after them, from 0 up to --evm-count, none when it is left out.
+  const evm = Number(flagOf("--evm-count") ?? 0)
+  for (let n = 0; n < evm; n++) keys.push({ address: `0x${"cd".repeat(19)}${n.toString(16).padStart(2, "0")}`, path: `m/44'/60'/${n}'/0/0`, role: "vault" })
   process.stdout.write(`ok Recovered ${keys.length} address(es) from the phrase.\n`)
   writeFields(keys.flatMap((k): [string, string][] => [["Address", k.address], ["Derivation", k.path], ["Role", k.role], ["This account imported it", "not observed"]]))
   notice("warning", "Every one of them is recorded with an unknown history and stays that way: this phrase may have been restored under another account, under another deployment, or outside Candle entirely, and no read can rule that out.")
@@ -569,7 +572,8 @@ if (script.vault && argv[0] === "vault" && argv[1] === "restore") {
   notice("note", "The Phase 1 TEE wallet store was not read, and no migrated-tee entry was restored: the phrase does not restore those keys, and the vault file plus a factor does.")
   for (const [b, [branch]] of branches.entries()) if (counts[b]! <= 1) notice("note", `  ${branch}: index 0 only. If you derived more, re-run with --count/--tee-count/--external-count, or with --rpc-url to gap-scan.`.trim())
   if (counts.some((n) => n <= 1) && process.env.CANDLE_SOLANA_RPC_URL) notice("note", "A gap scan runs only with --rpc-url on this command; CANDLE_SOLANA_RPC_URL and profile settings are not used for it.")
-  notice("warning", "evm: none. If this root has EVM keys, re-run with --evm-count <n>; the EVM branch is never gap-scanned.")
+  if (evm === 0) notice("warning", "evm: none. If this root has EVM keys, re-run with --evm-count <n>; the EVM branch is never gap-scanned.")
+  else writeFields([["EVM", `indices 0 to ${evm - 1}, on m/44'/60'/n'/0/0`]])
   notice("warning", "No exposure was recorded: no API key is stored, so no exposure could be read.")
   notice("note", "A partial list that happened to be empty would read as good news, so nothing was flagged at all. Run `candle vault reconcile-exposure` once the read succeeds.")
   process.exit(3)

@@ -19,7 +19,7 @@ const FIELDS: Readonly<Record<VaultFlowId, readonly Field[]>> = {
   backup: ["path"],
   "verify-backup": ["path"],
   "phrase-show": [],
-  restore: ["vault", "tee", "external"],
+  restore: ["vault", "tee", "external", "evm"],
   "new-key": ["chain", "label"],
   promote: ["from", "agent", "label"],
 }
@@ -37,7 +37,7 @@ export interface VaultFlowState {
   label: string
   from: number
   agent: number
-  /** `restore`: each count as typed, digits only; empty is the CLI's own 1. */
+  /** `restore`: each count as typed, digits only; empty is the CLI's own default. */
   counts: Record<RestoreCount, string>
   problem?: string
   starting?: true
@@ -66,7 +66,7 @@ const vaultKeysOf = (home: WalletHome | undefined): (HomeWallet & { label: strin
 const agentsOf = (home: WalletHome | undefined): string[] => home?.agents.keys.map((k) => k.agent) ?? []
 
 export function openVaultFlow(flow: VaultFlowId): VaultFlowState {
-  return { kind: "vaultFlow", flow, stage: "intro", field: 0, factor: 0, envelope: 0, path: "", chain: "solana", label: "", from: 0, agent: 0, counts: { vault: "", tee: "", external: "" }, answer: "" }
+  return { kind: "vaultFlow", flow, stage: "intro", field: 0, factor: 0, envelope: 0, path: "", chain: "solana", label: "", from: 0, agent: 0, counts: { vault: "", tee: "", external: "", evm: "" }, answer: "" }
 }
 
 /** What goes to the core: the flow and its fields, never a command line; or why it can't go yet. */
@@ -208,6 +208,7 @@ const FIELD_NAME: Readonly<Record<Field, string>> = {
   vault: RESTORE_COUNTS.vault.field,
   tee: RESTORE_COUNTS.tee.field,
   external: RESTORE_COUNTS.external.field,
+  evm: RESTORE_COUNTS.evm.field,
 }
 
 function fieldLine(s: VaultFlowState, f: Field, i: number, text: string, opts: { cycles?: boolean; typed?: boolean }): Line {
@@ -234,7 +235,7 @@ function fieldLines(s: VaultFlowState, home: WalletHome | undefined): Line[] {
       return fieldLine(s, f, i, key ? `${key.label} (${short(key.address)})` : "(unlock to list your vault keys)", { cycles: true })
     }
     if (f === "agent") return fieldLine(s, f, i, agentsOf(home)[s.agent] ?? "(no agent has a key here)", { cycles: true })
-    if (isCount(f)) return fieldLine(s, f, i, s.counts[f] || "(1)", { typed: true })
+    if (isCount(f)) return fieldLine(s, f, i, s.counts[f] || `(${RESTORE_COUNTS[f].empty})`, { typed: true })
     const agent = agentsOf(home)[s.agent]
     return fieldLine(s, f, i, s.label || (s.flow === "promote" && agent ? `(${agent}-tee)` : "(letters, digits, dot, dash)"), { typed: true })
   })

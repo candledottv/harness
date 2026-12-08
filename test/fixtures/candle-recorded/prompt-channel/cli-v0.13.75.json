@@ -66,6 +66,24 @@
         "Removing a factor is not revocation."
       ]
     },
+    "new-key on Robinhood Chain, for a restore to find again": {
+      "steps": [
+        {
+          "kind": "secret",
+          "text": "Vault passphrase (input hidden): ",
+          "then": "answer"
+        },
+        {
+          "kind": "show"
+        }
+      ],
+      "exitCode": 0,
+      "outcome": "finished",
+      "said": [
+        "Key created",
+        "Derivation  m/44'/60'/0'/0/0"
+      ]
+    },
     "new-key on Solana": {
       "steps": [
         {
@@ -210,7 +228,7 @@
         "Read-back matched."
       ]
     },
-    "restore from the 24 words into a new vault, a passphrase chosen, three vault keys and two agent wallets asked for": {
+    "restore from the 24 words into a new vault, a passphrase chosen, three Solana vault keys, two agent wallets and two Robinhood Chain keys asked for": {
       "steps": [
         {
           "kind": "show"
@@ -246,11 +264,11 @@
       "said": [
         "This builds a NEW vault from your 24 words",
         "No API key is stored for this profile, so this restore read no exposure at all.",
-        "Recovered 6 address(es) from the phrase.",
+        "Recovered 8 address(es) from the phrase.",
         "This vault does not allocate.",
         "solanaExternal: index 0 only.",
         "A gap scan runs only with --rpc-url on this command;",
-        "evm: none."
+        "indices 0 to 1, on m/44'/60'/n'/0/0"
       ]
     },
     "setup: a passphrase chosen and typed twice, the recovery phrase skipped": {
