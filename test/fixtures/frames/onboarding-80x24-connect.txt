@@ -13,8 +13,8 @@
  │    3. Explore 1 Research        Esc · browse signals first without a key   │ 
  │    ▸  Connect Claude Code / Codex              optional BYO coding agent   │ 
  │                                                                            │ 
- │  Vault & TEE wallets are optional in Pro / Settings. Keys save 0600        │ 
- │  locally.                                                                  │ 
+ │  A vault and TEE wallets are optional, later on the Wallet tab (TEE        │ 
+ │  wallets: Pro or Max). Keys save 0600 locally.                             │ 
  │                                                                            │ 
  │                                                                            │ 
  │                                                                            │ 
@@ -40,7 +40,7 @@
 13: ffffff/0a0a0a×1 32fe9f/111113×1 ffffff/111113×2 32fe9f/111113×2 959dab/111113×30 ffffff/111113×14 959dab/111113×26 ffffff/111113×2 32fe9f/111113×1 ffffff/0a0a0a×1
 14: ffffff/0a0a0a×1 32fe9f/111113×1 ffffff/111113×76 32fe9f/111113×1 ffffff/0a0a0a×1
 15: ffffff/0a0a0a×1 32fe9f/111113×1 ffffff/111113×2 959dab/111113×66 ffffff/111113×8 32fe9f/111113×1 ffffff/0a0a0a×1
-16: ffffff/0a0a0a×1 32fe9f/111113×1 ffffff/111113×2 959dab/111113×8 ffffff/111113×66 32fe9f/111113×1 ffffff/0a0a0a×1
+16: ffffff/0a0a0a×1 32fe9f/111113×1 ffffff/111113×2 959dab/111113×45 ffffff/111113×29 32fe9f/111113×1 ffffff/0a0a0a×1
 17: ffffff/0a0a0a×1 32fe9f/111113×1 ffffff/111113×76 32fe9f/111113×1 ffffff/0a0a0a×1
 18: ffffff/0a0a0a×1 32fe9f/111113×1 ffffff/111113×76 32fe9f/111113×1 ffffff/0a0a0a×1
 19: ffffff/0a0a0a×1 32fe9f/111113×1 ffffff/111113×76 32fe9f/111113×1 ffffff/0a0a0a×1

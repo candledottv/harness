@@ -312,7 +312,7 @@ export class BotsTool {
       ...(topic.problems.length ? { problems: topic.problems } : {}),
       book: "Each bot's book is the Candle Harness's count from its own fills, apart from Candle's books for the key.",
       changing:
-        "propose makes a card for a new rules bot, a wider change or taking one live; with replace, a change that only narrows it happens at once. pause pauses one or all of yours at once. narrow lowers a code bot's figures at once. flatten is a card. Only the person resumes or stops a bot, in the main window; a code bot is made, and its figures raised, from the Build tab on the person's card.",
+        "propose makes a card for a new rules bot or a wider change; with replace, a change that only narrows it happens at once. pause pauses one or all of yours at once. narrow lowers a code bot's figures at once. flatten is a card. Only the person resumes or stops a bot, in the main window; a code bot is made, and its figures raised, from the Build tab on the person's card.",
     }
   }
 

@@ -101,6 +101,10 @@ test("a config with a problem is still refused, says what to do, and starts no c
     const setup = capture()
     expect(await main(["setup", "--nope"], setup.io)).toBe(2)
     expect(setup.err.join("")).toContain("Usage: candle-harness setup [--straight-in]")
+    // Nothing reads --straight-in now, and nothing opens the tour after setup: the help says the flag does nothing.
+    const help = capture()
+    expect(await main(["help"], help.io)).toBe(0)
+    expect(help.out.join("")).toContain("(--straight-in: accepted, does nothing now)")
     expect(existsSync(join(home, "state", "core.sock"))).toBe(false)
   } finally {
     if (saved === undefined) delete process.env.CANDLE_HARNESS_HOME
