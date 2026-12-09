@@ -29,7 +29,6 @@ interface Script {
   channelProtocol?: number
   transfer?: "sent" | "owner-not-yet" | "browser"
   transferConfirm?: "denied" | "expired"
-  embeddedWallet?: string
   securityKeyMs?: number
 }
 
@@ -198,13 +197,14 @@ describe("moving money over the CLI's prompt channel", () => {
   }, 60_000)
 
   // The owner's withdrawal from the embedded wallet needs an account, so no runner pairs it with the real CLI: the fake
-  // says it in CLI 0.13.78's words and order, from candle-monorepo 51db76b38 (packages/cli/src/commands/transfer.ts
-  // embeddedTransfer, owner-confirm.ts cliOwnerConfirmHooks, client.ts apiRequest, and their tests).
-  describe("the embedded wallet's own rail, as CLI 0.13.78 runs it for a profile with no Withdraw key", () => {
+  // says it in CLI 0.13.79's words and order, from candle-monorepo 51db76b38 (packages/cli/src/commands/transfer.ts
+  // embeddedTransfer, owner-confirm.ts cliOwnerConfirmHooks, client.ts apiRequest, and their tests) and 8b6e3d000
+  // (trading.ts namesEmbeddedWallet: `--wallet embedded` names the embedded wallet for a Withdraw key too).
+  describe("the embedded wallet's own rail, as CLI 0.13.79 runs it", () => {
+    const moveOf = (s: Awaited<ReturnType<typeof setup>>) => ({ rail: "transfer", from: s.home.embedded.wallets.find((w) => w.chain === "solana")!.address, to: TREASURY, asset: "SOL", amount: "0.1" })
     const embeddedMove = async (script: Script) => {
       const s = await setup(script)
-      const embedded = s.home.embedded.wallets.find((w) => w.chain === "solana")!
-      const started = (await s.view.request("ceremony.start", { rail: "transfer", from: embedded.address, to: TREASURY, asset: "SOL", amount: "0.1" })).result as Extract<CeremonyStart, { state: "started" }>
+      const started = (await s.view.request("ceremony.start", moveOf(s))).result as Extract<CeremonyStart, { state: "started" }>
       const outcome = await ended(s.view, started.ceremonyId)
       const said = steps(s.view, started.ceremonyId)
       // Nothing is asked at the terminal: the browser approval is the confirm.
@@ -253,11 +253,23 @@ describe("moving money over the CLI's prompt channel", () => {
       expect(outcome).toMatchObject({ kind: "didnt_finish", exitCode: 1 })
     }, 60_000)
 
-    test("a profile holding a Withdraw key: to that key `embedded` names no wallet, so the CLI refuses and sends nothing", async () => {
-      const embedded = "EmbeddedWa11et1111111111111111111111111111"
-      const { outcome, text } = await embeddedMove({ transfer: "sent", embeddedWallet: embedded })
-      expect(text).toBe(`"embedded" is not a wallet this account can pay from. On Solana it can pay from: embedded (${embedded}).\n`)
-      expect(outcome).toMatchObject({ kind: "didnt_finish", exitCode: 1 })
+    test("the Move form's one request: a profile with a Withdraw key sends it once its Proceed is typed y; one without asks the owner's browser", async () => {
+      const keyed = await setup({ transfer: "sent" })
+      const owner = await setup({ transfer: "browser" })
+      expect(moveOf(keyed)).toEqual(moveOf(owner))
+      const sent = (await keyed.view.request("ceremony.start", moveOf(keyed))).result as Extract<CeremonyStart, { state: "started" }>
+      const asked = (await owner.view.request("ceremony.start", moveOf(owner))).result as Extract<CeremonyStart, { state: "started" }>
+      expect(sent.command).toBe(`candle transfer --to ${TREASURY} --asset SOL --amount 0.1 --wallet embedded`)
+      expect(asked.command).toBe(sent.command)
+      const proceed = await waitingOn(keyed.view, sent.ceremonyId, "confirm")
+      expect(proceed).toMatchObject({ kind: "confirm", text: "Proceed? [y/N] ", word: "y" })
+      await keyed.view.request("ceremony.answer", { ceremonyId: sent.ceremonyId, step: proceed.id, text: "y" })
+      expect(await ended(keyed.view, sent.ceremonyId)).toMatchObject({ kind: "finished", exitCode: 0 })
+      const shown = steps(keyed.view, sent.ceremonyId).filter((st) => st.kind === "show").map((st) => st.text).join("").replace(/transfer-[0-9a-f-]{36}/g, "<client id>")
+      expect(shown.startsWith(`Transfer 0.1 SOL from the embedded wallet (solana) to ${TREASURY}\nClient id: <client id> (if the answer is lost, read it with candle transfer status <client id>; do not send again under a new id)\n{\n  "success": true,`)).toBe(true)
+      expect(shown).toContain('"signature": "FakeKeySig1111"')
+      expect(await ended(owner.view, asked.ceremonyId)).toMatchObject({ kind: "finished", exitCode: 0 })
+      expect(steps(owner.view, asked.ceremonyId).map((st) => st.text).join("")).toContain("This needs your approval in the browser as Economic-Brown-Mollusk (Acct…1111)")
     }, 60_000)
   })
 })
