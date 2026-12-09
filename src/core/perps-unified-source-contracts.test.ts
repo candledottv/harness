@@ -8,7 +8,7 @@ import { describe, expect, test } from "bun:test"
 import perps from "../../test/fixtures/candle-perps-source.json"
 import unified from "../../test/fixtures/candle-perps-unified-source.json"
 import tools from "../../test/fixtures/candle-tools.json"
-import { toOutcome } from "./candle-mcp"
+import { toOutcome, versionAtLeast } from "./candle-mcp"
 import { classify, TOOL_CLASSES } from "./classify"
 import { rowFor, SOURCE } from "./cli-table"
 
@@ -27,7 +27,7 @@ const venueTypes = (id: string) =>
     .filter((r) => r.host === "api.hyperliquid.xyz")
     .map((r) => (r.body?.dex ? `${r.body.type}:${r.body.dex}` : String(r.body?.type)))
 
-test("the recording pins the exact published source; the CLI table, tools/list and the other source fixtures have moved on to #4073's merge", () => {
+test("the recording pins the exact published source; tools/list and the other source fixtures have moved on to 5d7a861a, and the CLI table to the pinned CLI", () => {
   expect(unified.source).toMatchObject({
     repo: "candledottv/candle-monorepo",
     commit: "ebd1e50050cddc82d82186a1e6a499cd0ca02e85",
@@ -35,7 +35,8 @@ test("the recording pins the exact published source; the CLI table, tools/list a
   })
   // 0.6.13 re-reads the other source fixtures at #4073's merge (bdf8548b9, CLI 0.13.39); this one stays at the
   // published release (ebd1e5005) with the published-package run that must match it row for row.
-  for (const other of [SOURCE, tools, perps]) expect(other.source.commit).toBe("5d7a861a83bcc5c4f2c3dace9897c325b3525e43")
+  for (const other of [tools, perps]) expect(other.source.commit).toBe("5d7a861a83bcc5c4f2c3dace9897c325b3525e43")
+  expect(versionAtLeast(SOURCE.source.cliVersion, perps.source.versions.cli)).toBe(true)
   // One shared risk engine copied byte-identically into SDK, MCP and CLI.
   expect(unified.source.riskEngine.files).toEqual([
     "packages/sdk/src/hyperliquid-risk.ts",

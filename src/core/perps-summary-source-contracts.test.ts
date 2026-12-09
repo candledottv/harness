@@ -18,7 +18,7 @@ import perps from "../../test/fixtures/candle-perps-source.json"
 import recorded from "../../test/fixtures/candle-perps-summary-source.json"
 import tools from "../../test/fixtures/candle-tools.json"
 import { canonicalJson } from "../shared/canonical-json"
-import { toOutcome } from "./candle-mcp"
+import { toOutcome, versionAtLeast } from "./candle-mcp"
 import { classify, TOOL_CLASSES } from "./classify"
 import { rowFor, SOURCE } from "./cli-table"
 import { resolveCall } from "./cli-tool"
@@ -82,7 +82,7 @@ const EXPECTED: Record<Window, Record<string, number>> = {
 
 test("the recording names the exact source commit and agrees with the other source fixtures", () => {
   expect(recorded.source).toEqual({ repo: "candledottv/candle-monorepo", commit: "5d7a861a83bcc5c4f2c3dace9897c325b3525e43", versions: { cli: "0.13.47", mcp: "0.10.45", sdk: "0.6.39" } })
-  expect(recorded.source.commit).toBe(SOURCE.source.commit)
+  expect(versionAtLeast(SOURCE.source.cliVersion, recorded.source.versions.cli)).toBe(true)
   expect(recorded.source.commit).toBe(tools.source.commit)
   expect(recorded.source.commit).toBe(perps.source.commit)
   // Read from the source's constants: partial past 2 hours, unavailable past 3, and the three windows' lengths.

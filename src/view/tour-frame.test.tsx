@@ -9,7 +9,7 @@ import { act } from "react"
 import { CLOCK, SceneSession } from "../../test/frame-scenes"
 import { freshHome } from "../../test/wallet-home-scene"
 import type { AutonomyTopic } from "../core/autonomy"
-import { INITIAL_UI, step, type UiContext } from "./keys"
+import { INITIAL_UI, SAFETY_MENU, SETTINGS, step, type UiContext } from "./keys"
 import { memoryStore } from "./layouts-store"
 import type { EngineTopic } from "./panes/engines"
 import { AGENT_FIRST, place } from "./layout"
@@ -192,5 +192,13 @@ test("the box sits beside the lit pane where there's room, and never over a lit 
       // The kill switch's box clears the tab bar, so settings ▾ and the tabs stay in sight.
       if (stop.id === "kill") expect(box.y).toBeGreaterThanOrEqual(2)
     }
+  }
+})
+
+test("the settings stop names what settings ▾ holds, and approvals where they are: key & safety ▾", () => {
+  const words = TOUR_STOPS.find((s) => s.id === "settings")!.words
+  for (const item of SETTINGS) expect(`${item.id}: ${words.includes(item.id === "layout" ? "layouts" : item.label)}`).toBe(`${item.id}: true`)
+  for (const row of SAFETY_MENU.filter((r) => words.toLowerCase().includes(r.label))) {
+    expect(`${row.label}: ${words.includes(`${row.label[0]!.toUpperCase()}${row.label.slice(1)} are under key & safety ▾`)}`).toBe(`${row.label}: true`)
   }
 })

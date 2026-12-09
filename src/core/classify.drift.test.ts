@@ -86,6 +86,11 @@ test("the agent is offered Candle's trade tool without the arguments the Candle 
   expect(Object.keys(trade.inputSchema.properties!)).toEqual(expect.arrayContaining(["mint", "side", "amount", "percent", "amountUsd", "wallet", "reason"]))
   expect(trade.description).toContain("In the Candle Harness, where this differs from the above")
   expect(trade.description).toContain("there is no `paper` mode")
+  // Candle's own paragraph on rehearsing with paper: true is left out, since the core refuses one (PAPER_REMOVED).
+  expect(trade.description).not.toContain("paper: true")
+  expect(trade.description).not.toContain("paper buy")
+  expect(trade.description).toContain("Plans: every plan can buy and sell")
+  expect(trade.description).toContain("After the call:")
   const read = offered.find((t) => t.name === "candle_get_operation")!
   expect(read.description).toBe(GET_OPERATION_DESCRIPTION)
   for (const word of ["awaiting_approval", "APPROVAL_REQUIRED", "OPERATION_PENDING", "CARD_REJECTED", "OUTCOME_UNKNOWN", "OPERATION_NOT_HELD"]) expect(read.description).toContain(word)

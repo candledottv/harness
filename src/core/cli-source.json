@@ -1,14 +1,32 @@
 {
-  "about": "Read from the Candle CLI's source by scripts/read-cli-source.ts, as text, never imported or run: the dispatch table, each handler's own parseArgs flags (and flags it lifts out before the parse, as value flags), --json, its identity from what it calls, whether it unlocks the vault and which streams it needs to be a terminal (following its calls into other files), and the access presets' scopes.",
+  "about": "Read from the Candle CLI's source by scripts/read-cli-source.ts, as text, never imported or run: the dispatch table, each handler's own parseArgs flags (and flags it lifts out before the parse, as value flags), --json, its identity from what it calls, whether it unlocks the vault and which streams it needs to be a terminal (following its calls into other files), the access presets' scopes, and the global flags the CLI takes on any command.",
   "source": {
     "repo": "candledottv/candle-monorepo",
     "path": "packages/cli/src",
-    "commit": "5d7a861a83bcc5c4f2c3dace9897c325b3525e43",
-    "cliVersion": "0.13.47"
+    "commit": "8b6e3d0006af6a5ef9c2ba3f92404541483ce075",
+    "cliVersion": "0.13.79"
   },
   "aliases": {
     "wallet": "wallets"
   },
+  "globalFlags": [
+    "--plain",
+    "--no-color",
+    "--full",
+    "--profile",
+    "--api-url",
+    "--json",
+    "--factor",
+    "--device",
+    "--no-verify-account",
+    "--open",
+    "--no-wait",
+    "--prompt-fd",
+    "--help",
+    "-h",
+    "--version",
+    "-v"
+  ],
   "helpTopics": [
     "setup",
     "auth",
@@ -30,6 +48,12 @@
     "quant",
     "lab",
     "signals",
+    "slices",
+    "groups",
+    "pit",
+    "data",
+    "preflight",
+    "intel",
     "plan",
     "plans",
     "keys",
@@ -45,6 +69,7 @@
     "tui",
     "core",
     "update",
+    "updates",
     "verify",
     "completion",
     "help"
@@ -91,7 +116,7 @@
       "summary": "Quote, confirm and swap on Solana or Hood, bridge between them; read an operation by id",
       "rows": [
         {
-          "invocation": "<from> <to> --amount <n>|--percent <n> --wallet <tee> [--to <tee>] [--wait | --wait-sent] [--hide]",
+          "invocation": "<from> <to> --amount <n>|--percent <n> --wallet <tee>|embedded [--to <tee>] [--wait | --wait-sent] [--hide]",
           "description": "Quote, confirm and swap on Solana or Hood, or bridge between them"
         },
         {
@@ -185,7 +210,7 @@
           "description": "OHLCV candles (default 1h, 100); oldest first, directly from Hyperliquid"
         },
         {
-          "invocation": "deposit <amount> <SOL|USDC|ETH|USDG> [--wallet <tee>] [--to <evm tee>] | deposit status <id>",
+          "invocation": "deposit <amount> <SOL|USDC|ETH|USDG> [--wallet <tee>|embedded] [--to <evm tee>] | deposit status <id>",
           "description": "Move funds onto the Hyperliquid account through Relay, from the key's Solana or Hood TEE wallet (swap:write); only configured raw caps and USD limits apply (unset means unlimited, zero still binds); --no-submit is a dry run that holds no wallet and uses no limit; status reads one"
         },
         {
@@ -476,33 +501,41 @@
     },
     "lab": {
       "group": "Account",
-      "summary": "Strategy lab: replay a definition and read measured runners and edges",
+      "summary": "Strategy lab: replay a definition, export datasets, and read measured runners and edges",
       "rows": [
         {
           "invocation": "status",
-          "description": "Plan, admission, replay cap and usage, reset time and active job"
+          "description": "Plan, admission, replay and export allowances with their use and reset, and the active job"
         },
         {
           "invocation": "replay --definition <file|-> --from <iso> --to <iso>",
-          "description": "Submit and wait for a replay; replay get <job-id> reads it; replay cancel <job-id> cancels it"
+          "description": "Submit and wait for a replay: verdict, trades with their held and 24h peaks, and peaks by entry bucket; replay get <job-id> reads it; replay cancel <job-id> cancels it"
         },
         {
           "invocation": "runners [--hours n] [--min-wallets n]",
-          "description": "Measured runners in the window"
+          "description": "Measured runners in the window, and how old the snapshot is"
         },
         {
           "invocation": "edges [--days n] [--min-n n]",
           "description": "Signal edges net of the cost already used by the table"
+        },
+        {
+          "invocation": "export [--days n] [--chain solana|hood] [--pattern <p>] [--alpha|--ledger|--launch-marks]",
+          "description": "Export ledger pages (each row names its wallet_address; filter by wallet, group, slice or --min-max-x), 90-day alpha-mining datasets, or launch marks with outcomes"
         }
       ]
     },
     "signals": {
       "group": "Account",
-      "summary": "hacc's daily scorecard and each signal's measured record, read-only",
+      "summary": "hacc's signal health, scorecard cube, live list/risk/scores/trade-calls/stream/catalog and records",
       "rows": [
         {
-          "invocation": "scorecard [--date YYYY-MM-DD]",
-          "description": "The latest daily scorecard, or one day's"
+          "invocation": "health",
+          "description": "Each pattern's health and the red invariants"
+        },
+        {
+          "invocation": "scorecard [--pattern <p>] [--status <s>] [--horizon <h>] [--chain <c>] [--limit n]",
+          "description": "The scorecard cube: run, trial counts and cells; --daily [--date] reads the daily scorecard"
         },
         {
           "invocation": "records [--source <source>] [--before <id>] [--limit n]",
@@ -511,6 +544,201 @@
         {
           "invocation": "record <source> <source-id>",
           "description": "One signal's record: the signal id for pattern, chain:mint for launch_read"
+        },
+        {
+          "invocation": "list [--chain solana|hood] [--pattern <p>] [--min-score n] [--exclude-flags <f>] [--rank-by wallets_effective] [--limit n]",
+          "description": "Recent signals with server-side filters, or tokens ranked by effective wallets"
+        },
+        {
+          "invocation": "risk [--chain solana|hood] [--pattern <p>] [--severity <lvl>] [--exclude-flags <f>] [--after-id <id>] [--limit n]",
+          "description": "Query negative/abstain risk signals (dev_dumped, sell_route_refused, lp_draining, and more)"
+        },
+        {
+          "invocation": "scores [--chain solana|hood] [--pattern <p>] [--min-score n] [--signal-id <id>] [--limit n]",
+          "description": "Query calibrated ML signal scores with 14d percentiles and quintiles"
+        },
+        {
+          "invocation": "trade-calls [--chain solana|hood] [--status open|consumed|expired] [--side buy|sell] [--limit n]",
+          "description": "Query curated high-conviction analyst trade calls (/v1/trade-signals)"
+        },
+        {
+          "invocation": "catalog [--pattern <p>]",
+          "description": "Read hacc's signal pattern catalog (status, definitions, inputs, delay and coverage)"
+        },
+        {
+          "invocation": "stream [--chain solana|hood] [--pattern <p>] [--min-score n] [--exclude-flags <f>] [--after-id <id>] [--me] [--max-events n]",
+          "description": "Stream live hacc signals over SSE or WebSocket with cursor resume and gap events"
+        }
+      ]
+    },
+    "slices": {
+      "group": "Account",
+      "summary": "Custom wallet slices: create, coverage, scorecard, backtest, live group and stream",
+      "rows": [
+        {
+          "invocation": "create --name <n> --chain solana|hood (--wallets a,b | --wallets-file <path> | --where <json>)",
+          "description": "Create a list or predicate slice; prints its members now and 14-day coverage"
+        },
+        {
+          "invocation": "count --chain solana|hood (--wallets a,b | --wallets-file <path> | --where <json>) [--at <iso>]",
+          "description": "Dry run: members and untracked members a slice would hold; stores nothing, counts no trial"
+        },
+        {
+          "invocation": "list",
+          "description": "Your slices"
+        },
+        {
+          "invocation": "get <id> [--at <iso>]",
+          "description": "One slice and its members, as of now or --at"
+        },
+        {
+          "invocation": "coverage <id> [--from <iso>] [--to <iso>]",
+          "description": "Per-day ingest coverage, up to … days"
+        },
+        {
+          "invocation": "score <id>",
+          "description": "The slice on the scorecard cube, with the trial count it adds"
+        },
+        {
+          "invocation": "backtest <id> --from <iso> --to <iso> --take-profit-pct n --stop-loss-pct n --max-hold-hours n",
+          "description": "Replay the slice's entry rule and print the result with coverage"
+        },
+        {
+          "invocation": "live <id> [--group-name <name>]",
+          "description": "Save as your group, follow its members, and list the members refused with why"
+        },
+        {
+          "invocation": "stream <id> [--chain <c>] [--min-score n] [--max-events n]",
+          "description": "A live slice's signals"
+        },
+        {
+          "invocation": "delete <id>",
+          "description": "Delete a slice"
+        }
+      ]
+    },
+    "groups": {
+      "group": "Account",
+      "summary": "List and read hacc's wallet groups and your own user groups, the names signals and slices filter by",
+      "rows": [
+        {
+          "invocation": "list [--q <text>] [--sort name|recent] [--limit n] [--offset n]",
+          "description": "hacc's shared wallet groups (your user groups are under mine)"
+        },
+        {
+          "invocation": "get <id>",
+          "description": "One group with its stats"
+        },
+        {
+          "invocation": "mine",
+          "description": "Your own user groups, each with its wallets (Pro or Max)"
+        }
+      ]
+    },
+    "pit": {
+      "group": "Account",
+      "summary": "Read a wallet's attributes as hacc knew them at a past moment, and the first-buyer tape",
+      "rows": [
+        {
+          "invocation": "attributes",
+          "description": "The attribute catalogue, slice settings and history reach"
+        },
+        {
+          "invocation": "wallet <address> [--chain …] [--at <iso>]",
+          "description": "One wallet as of a moment (an address of … to … characters)"
+        },
+        {
+          "invocation": "first-buyers (--mint <mint> | --trader <address>) [--at <iso>] [--since <iso>] [--limit n] [--cursor <c>]",
+          "description": "A launch's first 20 buyers, or a trader's first-20 entries, as of a moment"
+        }
+      ]
+    },
+    "data": {
+      "group": "Account",
+      "summary": "List and pull hacc's history files (ledger, alpha, launch marks, first buyers) to train on",
+      "rows": [
+        {
+          "invocation": "list [--dataset <d>] [--chain …]",
+          "description": "The manifest for your plan's window; with --dataset, its columns and known_at"
+        },
+        {
+          "invocation": "pull --dataset <d> --chain … --days n --out <dir>",
+          "description": "Download one dataset's newest days, resuming by sha256"
+        }
+      ]
+    },
+    "preflight": {
+      "group": "Account",
+      "summary": "Run hacc's single-call or batch execution and safety preflight, read-only",
+      "rows": []
+    },
+    "intel": {
+      "group": "Account",
+      "summary": "Direct hacc market, regime, meta-clusters, Hood alpha, launch marks, holder quality and wallet PnL",
+      "rows": [
+        {
+          "invocation": "prices <solana|hood> <addr1,addr2,...>",
+          "description": "Batch token prices (up to … addresses)"
+        },
+        {
+          "invocation": "tokens <solana|hood> <addr1,addr2,...>",
+          "description": "Batch token summaries (up to … addresses)"
+        },
+        {
+          "invocation": "dev-trades <mint> [--chain solana|hood] [--limit n]",
+          "description": "Deployer buys, sells and transfers"
+        },
+        {
+          "invocation": "risk <mint> [--chain solana|hood] [--fresh]",
+          "description": "Cached RugCheck risk and insider report"
+        },
+        {
+          "invocation": "trade-fee <mint> [--chain solana|hood]",
+          "description": "Exact buy, sell and creator fee bps"
+        },
+        {
+          "invocation": "clusters [--chain solana|hood] [--wallet <addr>] [--min-size n] [--limit n]",
+          "description": "Wallet funding-link clusters"
+        },
+        {
+          "invocation": "leaderboard [--chain solana|hood] [--days …] [--sort <key>] [--limit n]",
+          "description": "Snapshot realized and all-in wallet PnL leaderboard (/v1/leaderboard/pnl)"
+        },
+        {
+          "invocation": "token-pnl <address> <wallet1,wallet2,...> [--chain solana|hood]",
+          "description": "Per-token wallet PnL for up to … wallets"
+        },
+        {
+          "invocation": "regime [--chain solana|hood] [--history [--since <iso>] [--until <iso>] [--limit n]]",
+          "description": "Rolling 1h/24h market regime snapshot, or its stored history with --history"
+        },
+        {
+          "invocation": "meta-clusters [--chain solana|hood] [--window 15m|1h|6h] [--min-size n] [--limit n]",
+          "description": "Rolling narrative launch clusters and PvP leader flips"
+        },
+        {
+          "invocation": "hood-equities [--symbol <t>] [--dislocated-only] [--hours n] [--include-history] [--limit n]",
+          "description": "Hood tokenized US equity on-chain spreads and after-hours/weekend dislocations"
+        },
+        {
+          "invocation": "hood-flows [--hours n] [--token <addr>] [--exclude-payer-burst|--include-payer-burst] [--limit n]",
+          "description": "Solana/Hood Relay and Fomo bridge net inflows and cross-chain narrative mirrors"
+        },
+        {
+          "invocation": "hood-venues [--hours n] [--token <addr>] [--venue <v>] [--limit n]",
+          "description": "Hood launchpad venue mix and Uniswap v4 hook safety inspection"
+        },
+        {
+          "invocation": "hood-payer-bursts [--asset <addr>] [--state <s>] [--days n] [--from-day <d>] [--to-day <d>] [--limit n]",
+          "description": "Hood Chain token-day sybil fee-payer burst records"
+        },
+        {
+          "invocation": "launch-marks [<mint>] [--offset-s …] [--pool <p>] [--coverage full|partial] [--limit n]",
+          "description": "Solana launch marks (…), list or single mint"
+        },
+        {
+          "invocation": "holder-quality <mint>",
+          "description": "Factual token holder-quality shares and calibration status"
         }
       ]
     },
@@ -594,8 +822,8 @@
           "description": "Approve (or reject) a key's signer request with the device token; type the full fingerprint the trading machine printed"
         },
         {
-          "invocation": "  move <prefix|label> [--to-key <prefix|label>]",
-          "description": "On the machine holding a wallet's current signer: move every wallet on the key onto its active signer (legacy per-wallet ones too). --to-key moves a revoked key's wallets to a live key (device token). Resumable"
+          "invocation": "  move <prefix|label> [--to-key <prefix|label>] [--dry-run] [--strict]",
+          "description": "On the machine holding a wallet's current signer: move every wallet on the key onto its active signer (legacy per-wallet ones, and wallets lent to another key and returned, too). --to-key moves a revoked key's wallets to a live key (device token). --dry-run lists each wallet as would move, already on the signer, or not on this machine (with its owner), and signs, relays and deletes nothing. --strict exits 1 when any wallet is not on this machine. Resumable"
         },
         {
           "invocation": "wallets <prefix>",
@@ -642,11 +870,11 @@
         },
         {
           "invocation": "allow-launch <label|address|id|prefix*>...",
-          "description": "Deprecated: a key's launch:write decides TEE launches where the server has TEE_LAUNCH_BY_SCOPE_ENABLED on. Otherwise lets TEE wallets pay for a launch (candle launch), after a screen of label, address and bound key (owner only; typed confirm)"
+          "description": "Deprecated: a key's launch:write decides TEE launches. Saves the stored value after a screen of label, address and bound key (owner only; typed confirm)"
         },
         {
           "invocation": "disallow-launch <label|address|id|prefix*>... [--yes]",
-          "description": "Deprecated: where the server has TEE_LAUNCH_BY_SCOPE_ENABLED on it saves the value but cannot stop a launch, and exits 1 with the server's message; pause the key (candle keys stop) instead. Otherwise stops TEE wallets paying for a launch; trading is unchanged (owner only)"
+          "description": "Deprecated: saves the value but cannot stop a launch, and exits 1 with the server's message; pause the key (candle keys stop) instead (owner only)"
         },
         {
           "invocation": "close-empty [--wallet embedded|<tee address|label>] [--keep <mint>]... [--client-trade-id <id>] [--preview] [--yes]",
@@ -808,7 +1036,7 @@
         },
         {
           "invocation": "rebind <wallet...> --to-key <prefix|label> [--label-prefix <p>]",
-          "description": "Move TEE wallets to another key on this account, which is how a key gets TEE wallets. Name them, or --label-prefix for every wallet whose label starts with it (owner only; funds do not move)"
+          "description": "Move TEE wallets to another key on this account, which is how a key gets TEE wallets. Name them, or --label-prefix for every wallet whose label starts with it (owner only; funds do not move). Onto a key with a signer the owner moves with the binding; moving a wallet back to a key without one moves only the binding. See https://docs.candle.tv/developers/cli-custody#lending-wallets-between-keys"
         },
         {
           "invocation": "rebinds [wallet]",
@@ -828,7 +1056,7 @@
         },
         {
           "invocation": "  signer status --key <prefix|label>",
-          "description": "Read the server signer state once without generating a pair or requesting approval. --json prints one value; on the requesting machine it includes the cached code and URL while that request is live"
+          "description": "Read the server signer state once without generating a pair or requesting approval. With the device token (the owner's profile) it reads any key on the account, not only this machine's. --json prints one value; on the requesting machine it includes the cached code and URL while that request is live"
         },
         {
           "invocation": "  signer remove --key <prefix|label>",
@@ -918,6 +1146,11 @@
     "update": {
       "group": "Maintain",
       "summary": "Update the CLI and its security key helper to the latest signed release",
+      "rows": []
+    },
+    "updates": {
+      "group": "Maintain",
+      "summary": "Show recent Candle product updates from candle.tv/updates.json",
       "rows": []
     },
     "verify": {
@@ -1200,7 +1433,7 @@
         "path": [],
         "pathPositionals": []
       },
-      "identity": "agent",
+      "identity": "both",
       "json": true,
       "unlocks": "never",
       "tty": [
@@ -1250,8 +1483,15 @@
           "--quote",
           "--quote-asset",
           "--rpc-url",
+          "--snipe-exempt",
+          "--snipe-fee-decay",
+          "--snipe-fee-start-bps",
           "--staker-allocation-bps",
           "--symbol",
+          "--team-cliff-days",
+          "--team-percent",
+          "--team-recipient",
+          "--team-vesting-days",
           "--telegram",
           "--visibility",
           "--wallet",
@@ -2111,6 +2351,7 @@
           "--definition",
           "--fee-bps",
           "--from",
+          "--pay",
           "--slippage-bps",
           "--to"
         ],
@@ -2172,15 +2413,86 @@
       "tty": []
     },
     {
+      "command": "lab",
+      "subcommand": "export",
+      "handler": "labExport",
+      "file": "commands/lab.ts",
+      "flags": {
+        "value": [
+          "--addresses",
+          "--after-at",
+          "--after-key",
+          "--after-mint",
+          "--chain",
+          "--days",
+          "--format",
+          "--group",
+          "--limit",
+          "--min-max-x",
+          "--min-score",
+          "--out",
+          "--pattern",
+          "--pay",
+          "--since",
+          "--slice",
+          "--source-kind",
+          "--until",
+          "--wallet-ids"
+        ],
+        "boolean": [
+          "--alpha",
+          "--launch-marks",
+          "--ledger"
+        ],
+        "path": [
+          "--out"
+        ],
+        "pathPositionals": []
+      },
+      "identity": "none",
+      "json": true,
+      "unlocks": "never",
+      "tty": []
+    },
+    {
+      "command": "signals",
+      "subcommand": "health",
+      "handler": "signalsHealth",
+      "file": "commands/signals.ts",
+      "flags": {
+        "value": [],
+        "boolean": [],
+        "path": [],
+        "pathPositionals": []
+      },
+      "identity": "none",
+      "json": true,
+      "unlocks": "never",
+      "tty": []
+    },
+    {
       "command": "signals",
       "subcommand": "scorecard",
       "handler": "signalsScorecard",
       "file": "commands/signals.ts",
       "flags": {
         "value": [
-          "--date"
+          "--age-band",
+          "--chain",
+          "--date",
+          "--entry",
+          "--horizon",
+          "--limit",
+          "--mcap-band",
+          "--measure",
+          "--offset",
+          "--pattern",
+          "--status",
+          "--wallet-group"
         ],
-        "boolean": [],
+        "boolean": [
+          "--daily"
+        ],
         "path": [],
         "pathPositionals": []
       },
@@ -2221,6 +2533,853 @@
         "pathPositionals": []
       },
       "identity": "agent",
+      "json": true,
+      "unlocks": "never",
+      "tty": []
+    },
+    {
+      "command": "signals",
+      "subcommand": "list",
+      "handler": "signalsList",
+      "file": "commands/signals.ts",
+      "flags": {
+        "value": [
+          "--after-id",
+          "--asset",
+          "--chain",
+          "--exclude-flags",
+          "--group",
+          "--group-by",
+          "--limit",
+          "--min-score",
+          "--pattern",
+          "--rank-by",
+          "--since",
+          "--until"
+        ],
+        "boolean": [],
+        "path": [],
+        "pathPositionals": []
+      },
+      "identity": "none",
+      "json": true,
+      "unlocks": "never",
+      "tty": []
+    },
+    {
+      "command": "signals",
+      "subcommand": "risk",
+      "handler": "signalsRisk",
+      "file": "commands/signals.ts",
+      "flags": {
+        "value": [
+          "--after-id",
+          "--asset",
+          "--chain",
+          "--exclude-flags",
+          "--limit",
+          "--pattern",
+          "--severity"
+        ],
+        "boolean": [],
+        "path": [],
+        "pathPositionals": []
+      },
+      "identity": "none",
+      "json": true,
+      "unlocks": "never",
+      "tty": []
+    },
+    {
+      "command": "signals",
+      "subcommand": "scores",
+      "handler": "signalsScores",
+      "file": "commands/signals.ts",
+      "flags": {
+        "value": [
+          "--chain",
+          "--limit",
+          "--min-score",
+          "--model-version",
+          "--pattern",
+          "--signal-id",
+          "--since",
+          "--until"
+        ],
+        "boolean": [],
+        "path": [],
+        "pathPositionals": []
+      },
+      "identity": "none",
+      "json": true,
+      "unlocks": "never",
+      "tty": []
+    },
+    {
+      "command": "signals",
+      "subcommand": "trade-calls",
+      "handler": "signalsTradeCalls",
+      "file": "commands/signals.ts",
+      "flags": {
+        "value": [
+          "--asset",
+          "--chain",
+          "--limit",
+          "--side",
+          "--since",
+          "--source-agent",
+          "--status"
+        ],
+        "boolean": [],
+        "path": [],
+        "pathPositionals": []
+      },
+      "identity": "none",
+      "json": true,
+      "unlocks": "never",
+      "tty": []
+    },
+    {
+      "command": "signals",
+      "subcommand": "catalog",
+      "handler": "signalsCatalog",
+      "file": "commands/signals.ts",
+      "flags": {
+        "value": [
+          "--pattern"
+        ],
+        "boolean": [],
+        "path": [],
+        "pathPositionals": []
+      },
+      "identity": "none",
+      "json": true,
+      "unlocks": "never",
+      "tty": []
+    },
+    {
+      "command": "signals",
+      "subcommand": "stream",
+      "handler": "signalsStream",
+      "file": "commands/signals.ts",
+      "flags": {
+        "value": [
+          "--after-id",
+          "--asset",
+          "--chain",
+          "--exclude-flags",
+          "--group",
+          "--max-events",
+          "--min-score",
+          "--pattern",
+          "--transport"
+        ],
+        "boolean": [
+          "--me"
+        ],
+        "path": [],
+        "pathPositionals": []
+      },
+      "identity": "none",
+      "json": true,
+      "unlocks": "never",
+      "tty": []
+    },
+    {
+      "command": "slices",
+      "subcommand": "create",
+      "handler": "slicesCreate",
+      "file": "commands/slices.ts",
+      "flags": {
+        "value": [
+          "--chain",
+          "--name",
+          "--wallets",
+          "--wallets-file",
+          "--where"
+        ],
+        "boolean": [],
+        "path": [
+          "--wallets-file"
+        ],
+        "pathPositionals": []
+      },
+      "identity": "none",
+      "json": true,
+      "unlocks": "never",
+      "tty": []
+    },
+    {
+      "command": "slices",
+      "subcommand": "count",
+      "handler": "slicesCount",
+      "file": "commands/slices.ts",
+      "flags": {
+        "value": [
+          "--at",
+          "--chain",
+          "--wallets",
+          "--wallets-file",
+          "--where"
+        ],
+        "boolean": [],
+        "path": [
+          "--wallets-file"
+        ],
+        "pathPositionals": []
+      },
+      "identity": "none",
+      "json": true,
+      "unlocks": "never",
+      "tty": []
+    },
+    {
+      "command": "slices",
+      "subcommand": "list",
+      "handler": "slicesList",
+      "file": "commands/slices.ts",
+      "flags": {
+        "value": [],
+        "boolean": [],
+        "path": [],
+        "pathPositionals": []
+      },
+      "identity": "none",
+      "json": true,
+      "unlocks": "never",
+      "tty": []
+    },
+    {
+      "command": "slices",
+      "subcommand": "get",
+      "handler": "slicesGet",
+      "file": "commands/slices.ts",
+      "flags": {
+        "value": [
+          "--at"
+        ],
+        "boolean": [],
+        "path": [],
+        "pathPositionals": []
+      },
+      "identity": "none",
+      "json": true,
+      "unlocks": "never",
+      "tty": []
+    },
+    {
+      "command": "slices",
+      "subcommand": "coverage",
+      "handler": "slicesCoverage",
+      "file": "commands/slices.ts",
+      "flags": {
+        "value": [
+          "--from",
+          "--to"
+        ],
+        "boolean": [],
+        "path": [],
+        "pathPositionals": []
+      },
+      "identity": "none",
+      "json": true,
+      "unlocks": "never",
+      "tty": []
+    },
+    {
+      "command": "slices",
+      "subcommand": "score",
+      "handler": "slicesScore",
+      "file": "commands/slices.ts",
+      "flags": {
+        "value": [],
+        "boolean": [],
+        "path": [],
+        "pathPositionals": []
+      },
+      "identity": "none",
+      "json": true,
+      "unlocks": "never",
+      "tty": []
+    },
+    {
+      "command": "slices",
+      "subcommand": "backtest",
+      "handler": "slicesBacktest",
+      "file": "commands/slices.ts",
+      "flags": {
+        "value": [
+          "--entry",
+          "--exit",
+          "--fee-bps",
+          "--from",
+          "--max-concurrent",
+          "--max-hold-hours",
+          "--pay",
+          "--slippage-bps",
+          "--stop-loss-pct",
+          "--take-profit-pct",
+          "--to",
+          "--usd-per-trade"
+        ],
+        "boolean": [
+          "--no-wait"
+        ],
+        "path": [],
+        "pathPositionals": []
+      },
+      "identity": "none",
+      "json": true,
+      "unlocks": "never",
+      "tty": []
+    },
+    {
+      "command": "slices",
+      "subcommand": "live",
+      "handler": "slicesLive",
+      "file": "commands/slices.ts",
+      "flags": {
+        "value": [
+          "--group-name"
+        ],
+        "boolean": [],
+        "path": [],
+        "pathPositionals": []
+      },
+      "identity": "none",
+      "json": true,
+      "unlocks": "never",
+      "tty": []
+    },
+    {
+      "command": "slices",
+      "subcommand": "stream",
+      "handler": "slicesStream",
+      "file": "commands/slices.ts",
+      "flags": {
+        "value": [
+          "--after-id",
+          "--chain",
+          "--max-events",
+          "--min-score"
+        ],
+        "boolean": [],
+        "path": [],
+        "pathPositionals": []
+      },
+      "identity": "none",
+      "json": true,
+      "unlocks": "never",
+      "tty": []
+    },
+    {
+      "command": "slices",
+      "subcommand": "delete",
+      "handler": "slicesDelete",
+      "file": "commands/slices.ts",
+      "flags": {
+        "value": [],
+        "boolean": [],
+        "path": [],
+        "pathPositionals": []
+      },
+      "identity": "none",
+      "json": true,
+      "unlocks": "never",
+      "tty": []
+    },
+    {
+      "command": "groups",
+      "subcommand": "list",
+      "handler": "groupsList",
+      "file": "commands/slices.ts",
+      "flags": {
+        "value": [
+          "--limit",
+          "--offset",
+          "--q",
+          "--sort"
+        ],
+        "boolean": [],
+        "path": [],
+        "pathPositionals": []
+      },
+      "identity": "none",
+      "json": true,
+      "unlocks": "never",
+      "tty": []
+    },
+    {
+      "command": "groups",
+      "subcommand": "get",
+      "handler": "groupsGet",
+      "file": "commands/slices.ts",
+      "flags": {
+        "value": [],
+        "boolean": [],
+        "path": [],
+        "pathPositionals": []
+      },
+      "identity": "none",
+      "json": true,
+      "unlocks": "never",
+      "tty": []
+    },
+    {
+      "command": "groups",
+      "subcommand": "mine",
+      "handler": "groupsMine",
+      "file": "commands/slices.ts",
+      "flags": {
+        "value": [],
+        "boolean": [],
+        "path": [],
+        "pathPositionals": []
+      },
+      "identity": "none",
+      "json": true,
+      "unlocks": "never",
+      "tty": []
+    },
+    {
+      "command": "pit",
+      "subcommand": "attributes",
+      "handler": "pitAttributes",
+      "file": "commands/pit.ts",
+      "flags": {
+        "value": [],
+        "boolean": [],
+        "path": [],
+        "pathPositionals": []
+      },
+      "identity": "none",
+      "json": true,
+      "unlocks": "never",
+      "tty": []
+    },
+    {
+      "command": "pit",
+      "subcommand": "wallet",
+      "handler": "pitWallet",
+      "file": "commands/pit.ts",
+      "flags": {
+        "value": [
+          "--at",
+          "--chain"
+        ],
+        "boolean": [],
+        "path": [],
+        "pathPositionals": []
+      },
+      "identity": "none",
+      "json": true,
+      "unlocks": "never",
+      "tty": []
+    },
+    {
+      "command": "pit",
+      "subcommand": "first-buyers",
+      "handler": "pitFirstBuyers",
+      "file": "commands/pit.ts",
+      "flags": {
+        "value": [
+          "--at",
+          "--chain",
+          "--cursor",
+          "--limit",
+          "--mint",
+          "--since",
+          "--trader"
+        ],
+        "boolean": [],
+        "path": [],
+        "pathPositionals": []
+      },
+      "identity": "none",
+      "json": true,
+      "unlocks": "never",
+      "tty": []
+    },
+    {
+      "command": "data",
+      "subcommand": "list",
+      "handler": "dataList",
+      "file": "commands/data.ts",
+      "flags": {
+        "value": [
+          "--chain",
+          "--dataset"
+        ],
+        "boolean": [],
+        "path": [],
+        "pathPositionals": []
+      },
+      "identity": "none",
+      "json": true,
+      "unlocks": "never",
+      "tty": []
+    },
+    {
+      "command": "data",
+      "subcommand": "pull",
+      "handler": "dataPull",
+      "file": "commands/data.ts",
+      "flags": {
+        "value": [
+          "--chain",
+          "--dataset",
+          "--days",
+          "--out"
+        ],
+        "boolean": [],
+        "path": [],
+        "pathPositionals": []
+      },
+      "identity": "none",
+      "json": true,
+      "unlocks": "never",
+      "tty": []
+    },
+    {
+      "command": "preflight",
+      "subcommand": null,
+      "handler": "preflight",
+      "file": "commands/preflight.ts",
+      "flags": {
+        "value": [
+          "--batch",
+          "--pay",
+          "--usd"
+        ],
+        "boolean": [
+          "--fresh"
+        ],
+        "path": [
+          "--batch"
+        ],
+        "pathPositionals": []
+      },
+      "identity": "none",
+      "json": true,
+      "unlocks": "never",
+      "tty": []
+    },
+    {
+      "command": "intel",
+      "subcommand": "prices",
+      "handler": "intelPrices",
+      "file": "commands/intel.ts",
+      "flags": {
+        "value": [],
+        "boolean": [],
+        "path": [],
+        "pathPositionals": []
+      },
+      "identity": "none",
+      "json": true,
+      "unlocks": "never",
+      "tty": []
+    },
+    {
+      "command": "intel",
+      "subcommand": "tokens",
+      "handler": "intelTokens",
+      "file": "commands/intel.ts",
+      "flags": {
+        "value": [],
+        "boolean": [],
+        "path": [],
+        "pathPositionals": []
+      },
+      "identity": "none",
+      "json": true,
+      "unlocks": "never",
+      "tty": []
+    },
+    {
+      "command": "intel",
+      "subcommand": "dev-trades",
+      "handler": "intelDevTrades",
+      "file": "commands/intel.ts",
+      "flags": {
+        "value": [
+          "--chain",
+          "--limit"
+        ],
+        "boolean": [],
+        "path": [],
+        "pathPositionals": []
+      },
+      "identity": "none",
+      "json": true,
+      "unlocks": "never",
+      "tty": []
+    },
+    {
+      "command": "intel",
+      "subcommand": "risk",
+      "handler": "intelRisk",
+      "file": "commands/intel.ts",
+      "flags": {
+        "value": [
+          "--chain"
+        ],
+        "boolean": [
+          "--fresh"
+        ],
+        "path": [],
+        "pathPositionals": []
+      },
+      "identity": "none",
+      "json": true,
+      "unlocks": "never",
+      "tty": []
+    },
+    {
+      "command": "intel",
+      "subcommand": "trade-fee",
+      "handler": "intelTradeFee",
+      "file": "commands/intel.ts",
+      "flags": {
+        "value": [
+          "--chain"
+        ],
+        "boolean": [],
+        "path": [],
+        "pathPositionals": []
+      },
+      "identity": "none",
+      "json": true,
+      "unlocks": "never",
+      "tty": []
+    },
+    {
+      "command": "intel",
+      "subcommand": "clusters",
+      "handler": "intelClusters",
+      "file": "commands/intel.ts",
+      "flags": {
+        "value": [
+          "--chain",
+          "--limit",
+          "--min-size",
+          "--wallet"
+        ],
+        "boolean": [],
+        "path": [],
+        "pathPositionals": []
+      },
+      "identity": "none",
+      "json": true,
+      "unlocks": "never",
+      "tty": []
+    },
+    {
+      "command": "intel",
+      "subcommand": "leaderboard",
+      "handler": "intelLeaderboard",
+      "file": "commands/intel.ts",
+      "flags": {
+        "value": [
+          "--chain",
+          "--days",
+          "--limit",
+          "--sort"
+        ],
+        "boolean": [],
+        "path": [],
+        "pathPositionals": []
+      },
+      "identity": "none",
+      "json": true,
+      "unlocks": "never",
+      "tty": []
+    },
+    {
+      "command": "intel",
+      "subcommand": "token-pnl",
+      "handler": "intelTokenPnl",
+      "file": "commands/intel.ts",
+      "flags": {
+        "value": [
+          "--chain"
+        ],
+        "boolean": [],
+        "path": [],
+        "pathPositionals": []
+      },
+      "identity": "none",
+      "json": true,
+      "unlocks": "never",
+      "tty": []
+    },
+    {
+      "command": "intel",
+      "subcommand": "regime",
+      "handler": "intelRegime",
+      "file": "commands/intel.ts",
+      "flags": {
+        "value": [
+          "--chain",
+          "--limit",
+          "--since",
+          "--until"
+        ],
+        "boolean": [
+          "--history"
+        ],
+        "path": [],
+        "pathPositionals": []
+      },
+      "identity": "none",
+      "json": true,
+      "unlocks": "never",
+      "tty": []
+    },
+    {
+      "command": "intel",
+      "subcommand": "meta-clusters",
+      "handler": "intelMetaClusters",
+      "file": "commands/intel.ts",
+      "flags": {
+        "value": [
+          "--chain",
+          "--limit",
+          "--min-size",
+          "--window"
+        ],
+        "boolean": [],
+        "path": [],
+        "pathPositionals": []
+      },
+      "identity": "none",
+      "json": true,
+      "unlocks": "never",
+      "tty": []
+    },
+    {
+      "command": "intel",
+      "subcommand": "hood-equities",
+      "handler": "intelHoodEquities",
+      "file": "commands/intel.ts",
+      "flags": {
+        "value": [
+          "--hours",
+          "--limit",
+          "--symbol"
+        ],
+        "boolean": [
+          "--dislocated-only",
+          "--include-history"
+        ],
+        "path": [],
+        "pathPositionals": []
+      },
+      "identity": "none",
+      "json": true,
+      "unlocks": "never",
+      "tty": []
+    },
+    {
+      "command": "intel",
+      "subcommand": "hood-flows",
+      "handler": "intelHoodFlows",
+      "file": "commands/intel.ts",
+      "flags": {
+        "value": [
+          "--hours",
+          "--limit",
+          "--token"
+        ],
+        "boolean": [
+          "--exclude-payer-burst",
+          "--include-payer-burst"
+        ],
+        "path": [],
+        "pathPositionals": []
+      },
+      "identity": "none",
+      "json": true,
+      "unlocks": "never",
+      "tty": []
+    },
+    {
+      "command": "intel",
+      "subcommand": "hood-venues",
+      "handler": "intelHoodVenues",
+      "file": "commands/intel.ts",
+      "flags": {
+        "value": [
+          "--hours",
+          "--limit",
+          "--token",
+          "--venue"
+        ],
+        "boolean": [],
+        "path": [],
+        "pathPositionals": []
+      },
+      "identity": "none",
+      "json": true,
+      "unlocks": "never",
+      "tty": []
+    },
+    {
+      "command": "intel",
+      "subcommand": "hood-payer-bursts",
+      "handler": "intelHoodPayerBursts",
+      "file": "commands/intel.ts",
+      "flags": {
+        "value": [
+          "--asset",
+          "--days",
+          "--from-day",
+          "--limit",
+          "--state",
+          "--to-day"
+        ],
+        "boolean": [],
+        "path": [],
+        "pathPositionals": []
+      },
+      "identity": "none",
+      "json": true,
+      "unlocks": "never",
+      "tty": []
+    },
+    {
+      "command": "intel",
+      "subcommand": "launch-marks",
+      "handler": "intelLaunchMarks",
+      "file": "commands/intel.ts",
+      "flags": {
+        "value": [
+          "--coverage",
+          "--limit",
+          "--offset-s",
+          "--pool"
+        ],
+        "boolean": [],
+        "path": [],
+        "pathPositionals": []
+      },
+      "identity": "none",
+      "json": true,
+      "unlocks": "never",
+      "tty": []
+    },
+    {
+      "command": "intel",
+      "subcommand": "holder-quality",
+      "handler": "intelHolderQuality",
+      "file": "commands/intel.ts",
+      "flags": {
+        "value": [],
+        "boolean": [],
+        "path": [],
+        "pathPositionals": []
+      },
+      "identity": "none",
       "json": true,
       "unlocks": "never",
       "tty": []
@@ -3490,7 +4649,9 @@
           "--to-key"
         ],
         "boolean": [
-          "--reject"
+          "--dry-run",
+          "--reject",
+          "--strict"
         ],
         "path": [],
         "pathPositionals": [],
@@ -5080,6 +6241,25 @@
         "boolean": [
           "--check"
         ],
+        "path": [],
+        "pathPositionals": []
+      },
+      "identity": "none",
+      "json": true,
+      "unlocks": "never",
+      "tty": []
+    },
+    {
+      "command": "updates",
+      "subcommand": null,
+      "handler": "updates",
+      "file": "commands/updates.ts",
+      "flags": {
+        "value": [
+          "--limit",
+          "--surface"
+        ],
+        "boolean": [],
         "path": [],
         "pathPositionals": []
       },

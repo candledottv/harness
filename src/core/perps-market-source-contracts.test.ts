@@ -7,7 +7,7 @@ import { describe, expect, test } from "bun:test"
 import market from "../../test/fixtures/candle-perps-market-source.json"
 import perps from "../../test/fixtures/candle-perps-source.json"
 import tools from "../../test/fixtures/candle-tools.json"
-import { toOutcome } from "./candle-mcp"
+import { toOutcome, versionAtLeast } from "./candle-mcp"
 import { classify, TOOL_CLASSES } from "./classify"
 import { rowFor, SOURCE } from "./cli-table"
 import { resolveCall } from "./cli-tool"
@@ -31,9 +31,9 @@ const M = 60_000
 const path = (coin: string) => `/api/v1/agent/perps-markets/${encodeURIComponent(coin)}`
 const COPY = "Measured record, not a forecast. Past results do not predict future results."
 
-test("the recording names the exact merged source, the same commit as the CLI table, tools/list and the other perps fixtures", () => {
+test("the recording names the exact merged source, the same commit as tools/list and the other perps fixtures, and a CLI table read at its CLI or later", () => {
   expect(market.source).toEqual({ repo: "candledottv/candle-monorepo", commit: "5d7a861a83bcc5c4f2c3dace9897c325b3525e43", versions: { cli: "0.13.47", mcp: "0.10.45", sdk: "0.6.39" } })
-  expect(market.source.commit).toBe(SOURCE.source.commit)
+  expect(versionAtLeast(SOURCE.source.cliVersion, market.source.versions.cli)).toBe(true)
   expect(market.source.commit).toBe(tools.source.commit)
   expect(market.source.commit).toBe(perps.source.commit)
   // Read from the source's constants: at most 500 agents gated per market, the 20 newest closed rounds.

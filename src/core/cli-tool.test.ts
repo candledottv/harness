@@ -5,6 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { join } from "node:path"
 import { AGENT_KEY, cleanupHomes, fakeCandle, prefixedKey, startTestCore, type TestCore, until } from "../../test/core-fixture"
 import { describeTool, resolveCall } from "./cli-tool"
+import { SOURCE } from "./cli-table"
 import { TMP } from "../../test/tmp"
 
 const ctx = { defaultAgent: "momentum", agents: new Set(["momentum", "swing"]) }
@@ -47,7 +48,7 @@ describe("refusals", () => {
   test("a word given as the subcommand of a command that has none says to put it in args (help keys)", () => {
     expect(resolve("help", "keys")).toEqual({ ok: false, code: "NOT_IN_MAP", message: 'candle help has no subcommands: pass "keys" in args instead (candle help keys).' })
     expect(resolve("help", undefined, ["keys"])).toMatchObject({ ok: true })
-    expect(resolve("rm", "rf")).toMatchObject({ ok: false, code: "NOT_IN_MAP", message: "candle rm isn't a command in candle 0.13.47, the CLI the Candle Harness was checked against." })
+    expect(resolve("rm", "rf")).toMatchObject({ ok: false, code: "NOT_IN_MAP", message: `candle rm isn't a command in candle ${SOURCE.source.cliVersion}, the CLI the Candle Harness was checked against.` })
   })
 
   test("flags that change who or where it runs, --yes and --rpc-url are refused, even where the command declares them", () => {

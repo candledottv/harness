@@ -255,7 +255,7 @@ export function describeTool(perpsWrites = false): string {
   const PANE = "a card, then a terminal pane you can't see"
   const lines = [
     "Runs Candle CLI without a shell where MCP can't. Give command, subcommand and args; --json and the RPC URL are added.",
-    `Runs at once (read): ${parents(group((r) => r.rule === "read" && r.route === "cli" && !r.pane?.needsPrompt)).join(", ")}.`,
+    `Runs at once (read): ${siblings(parents(group((r) => r.rule === "read" && r.route === "cli" && !r.pane?.needsPrompt))).join(", ")}.`,
     `One-press card (narrows access): ${group((r) => r.rule === "less-access" && r.route === "cli" && !r.pane?.needsPrompt && !heldNow(r, perpsWrites)).join(", ")}. Also keys access --access read, keys update --embedded-wallet deny, keys wallets scope --scope selected.`,
     `Asks for the user's vault passphrase at the CLI's own prompt, so it becomes ${PANE}: ${group((r) => r.pane?.needsPrompt !== undefined).join(", ")}. From any pane you learn only how it ended. Pass the TEE wallet's address, not its label.`,
     `Owner steps: propose only when the user asks. Each becomes ${PANE}, for the user's vault factor and CLI prompts: ${group((r) => r.rule === "owner" && paneRowNow(r.rule, r.route)).join(", ")}. Also keys access widening, keys update --embedded-wallet allow, tee status --verify.`,

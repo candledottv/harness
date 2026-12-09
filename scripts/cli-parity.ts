@@ -6,7 +6,7 @@
 //
 //   bun scripts/cli-parity.ts            lists what's out of step, and exits 1 if anything is
 import { CATALOGUE, type CatalogueEntry, dispatchedWord, helpLine } from "../src/core/cli-catalogue"
-import { CLI_ROWS, type HelpTopic, SOURCE, type SourceEntry } from "../src/core/cli-table"
+import { CLI_ROWS, type HelpTopic, PROMPT_CHANNEL_FLAGS, SOURCE, type SourceEntry } from "../src/core/cli-table"
 
 const PAGE = "the docs page"
 
@@ -77,7 +77,7 @@ export function parityBody(): string {
     "",
     "**now:** the agent can do it today. **coming:** it's on the way, and until then the agent says so.",
     "",
-    "Whatever the rule, the agent never sees a passphrase, a recovery phrase or a key. It can't pass the flags that change who or where a command runs (`--profile`, `--api-url`), point a command at a file (except `candle image upload`, for a file in its own research folder), or chain a second command.",
+    `Whatever the rule, the agent never sees a passphrase, a recovery phrase or a key. It can't pass the flags that change who or where a command runs (\`--profile\`, \`--api-url\`), hand a command's prompts to another program (${PROMPT_CHANNEL_FLAGS.map((f) => `\`${f}\``).join(", ")}, which only the Candle Harness's own wallet steps use, for you to answer), point a command at a file (except \`candle image upload\`, for a file in its own research folder), or chain a second command.`,
   ]
   let group = ""
   for (const e of CATALOGUE) {

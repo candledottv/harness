@@ -39,7 +39,7 @@ const TRANSFER: ToolClass = {
   class: "refused",
   code: "TRANSFER_USER_ONLY",
   // These need a Withdraw key, and the Candle Harness keeps every agent key at Write: funds go out by the owner's routes.
-  reason: "Moving funds out from the embedded wallet needs a Withdraw key, and every agent key in the Candle Harness is Write, which can't move funds. Send from a vault key or a TEE wallet promoted from this machine's vault with candle vault transfer, or sweep a disabled TEE wallet home with candle tee sweep, through candle_cli when the user asks; from the embedded wallet, the user sends on candle.tv.",
+  reason: "Moving funds out from the embedded wallet needs a Withdraw key, and every agent key in the Candle Harness is Write, which can't move funds. Send from a vault key or a TEE wallet promoted from this machine's vault with candle vault transfer, or sweep a disabled TEE wallet home with candle tee sweep, through candle_cli when the user asks; from the embedded wallet, the user sends with the wallet's Move form, confirmed in their browser.",
   listed: false,
 }
 const TOKEN_PAGES: ToolClass = {

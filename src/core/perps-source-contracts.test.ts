@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import perps from "../../test/fixtures/candle-perps-source.json"
 import tools from "../../test/fixtures/candle-tools.json"
-import { toOutcome } from "./candle-mcp"
+import { toOutcome, versionAtLeast } from "./candle-mcp"
 import { classify } from "./classify"
 import { SOURCE } from "./cli-table"
 
@@ -20,7 +20,7 @@ test("builder contracts, CLI flags and MCP schemas name the exact merged source 
   expect(perps.source).toEqual({ repo: "candledottv/candle-monorepo", commit: "5d7a861a83bcc5c4f2c3dace9897c325b3525e43", versions: { cli: "0.13.47", mcp: "0.10.45", sdk: "0.6.39" } })
   expect(rows).toHaveLength(25)
   expect(new Set(rows.map((r) => r.id)).size).toBe(25)
-  expect(perps.source.commit).toBe(SOURCE.source.commit)
+  expect(versionAtLeast(SOURCE.source.cliVersion, perps.source.versions.cli)).toBe(true)
   expect(perps.source.commit).toBe(tools.source.commit)
   expect(SOURCE.commands.find((r) => r.command === "perps" && r.subcommand === "markets")!.flags!.value).toContain("--dex")
   expect(tools.tools.find((t) => t.name === "candle_perps_markets")!.inputSchema.properties).toHaveProperty("dex")

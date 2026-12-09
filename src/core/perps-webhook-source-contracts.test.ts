@@ -8,6 +8,7 @@ import { expect, test } from "bun:test"
 import fixture from "../../test/fixtures/candle-perps-webhook-source.json"
 import { classify, TOOL_CLASSES } from "./classify"
 import { resolveCall } from "./cli-tool"
+import { versionAtLeast } from "./candle-mcp"
 import { rowFor } from "./cli-table"
 import SOURCE from "./cli-source.json"
 import tools from "../../test/fixtures/candle-tools.json"
@@ -24,13 +25,13 @@ const EVENTS = ["perps.position_opened", "perps.position_closed", "perps.liquida
 const PAYLOAD_KEYS = ["schema", "event", "network", "address", "coin", "dex", "side", "dir", "size", "price", "startPosition", "closedPnl", "fee", "fillId", "hash", "fillTime", "source"]
 const ctx = { defaultAgent: "momentum", agents: new Set(["momentum"]) }
 
-test("the recording names the exact merged source, the same commit as the CLI table and tools/list", () => {
+test("the recording names the exact merged source, the same commit as tools/list, and a CLI table read at its CLI or later", () => {
   expect(fixture.source).toMatchObject({
     repo: "candledottv/candle-monorepo",
     commit: "5d7a861a83bcc5c4f2c3dace9897c325b3525e43",
     versions: { cli: "0.13.47", mcp: "0.10.45", sdk: "0.6.39" },
   })
-  expect(fixture.source.commit).toBe(SOURCE.source.commit)
+  expect(versionAtLeast(SOURCE.source.cliVersion, fixture.source.versions.cli)).toBe(true)
   expect(fixture.source.commit).toBe(tools.source.commit)
   expect(rows).toHaveLength(49)
   expect(new Set(rows.map((r) => r.id)).size).toBe(rows.length)
