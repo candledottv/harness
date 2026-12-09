@@ -31,11 +31,11 @@
 //   `vault transfer`, `vault fund`, `tee sweep`, `external sweep` and `vault demote`, which unlock,
 //   print where it goes in groups of four, and take a typed `confirm` naming the send (anything else is
 //   exit 5, nothing sent), then do what `paneOutcome` says; and `vault list --json`, `vaultList` once unlocked
-//   the vault's guided steps with the words CLI 0.13.78 asks in: `vault init`, `vault factor add|remove`, `vault backup`,
+//   the vault's guided steps with the words CLI 0.13.79 asks in: `vault init`, `vault factor add|remove`, `vault backup`,
 //   `vault verify-backup`, `vault phrase show`, `vault restore --phrase`, `vault new-key` and `vault promote`; a made
 //   passphrase is fake-cli.json's `generated`, shown once. Init, phrase show, new-key and a transfer's confirm are held
 //   to the real CLI's own run by test/fake-cli-honest.test.ts
-//   `transfer` from the embedded wallet as CLI 0.13.78 runs it: with no Withdraw key, Candle's browser confirm for that
+//   `transfer` from the embedded wallet as CLI 0.13.79 runs it: with no Withdraw key, Candle's browser confirm for that
 //   exact transfer and how it ended (fake-cli.json's `transfer` and `transferConfirm`), which no runner can pair
 //   agent access: `keys stop|revoke` at once, `keys resume` refused for the web session, `keys rotate` (the prefix typed
 //   back, the browser confirm, the new secret on stdout alone), `keys access|update` (widening: the prefix typed back and
@@ -72,16 +72,14 @@ interface FakeCliScript {
   /** The prompt channel's protocol its hello names (1 unless set). */
   channelProtocol?: number
   /**
-   * `transfer` from the embedded wallet as CLI 0.13.78 runs it with no `CANDLE_API_KEY`. `browser` (the default): the profile
+   * `transfer` from the embedded wallet as CLI 0.13.79 runs it with no `CANDLE_API_KEY`. `browser` (the default): the profile
    * holds no Withdraw key, so the owner approves it in the browser, and it's sent unless `transferConfirm` ends it;
    * `owner-not-yet`: the same, on an API that doesn't serve the owner's route; `sent`: the profile holds a Withdraw key,
-   * which sends after `Proceed? [y/N]` and pays from the embedded wallet at `embeddedWallet`.
+   * which sends after `Proceed? [y/N]`.
    */
   transfer?: "sent" | "owner-not-yet" | "browser"
   /** How the owner's browser confirm for `transfer` ends: approved unless set. */
   transferConfirm?: "denied" | "expired"
-  /** The account's embedded wallet, as a Withdraw key lists it. */
-  embeddedWallet?: string
   /** `--factor security-key` on a funds-out row: the unlock waits on the key for this long. */
   securityKeyMs?: number
   keysList?: unknown
@@ -485,12 +483,12 @@ if (script.vault && FUNDS_OUT.includes(`${argv[0]} ${argv[1]}`)) {
   process.stdout.write(outcome === 0 ? "Sent: FakeSig1111\n" : outcome === 3 ? "Broadcast FakeSig1111, not finalized yet.\n" : "Refused.\n")
   process.exit(outcome === "canary" ? 0 : outcome)
 }
-// `transfer` from the embedded wallet as CLI 0.13.78 runs it, Candle signing (candle-monorepo 51db76b38:
-// commands/transfer.ts payerOrOwner and embeddedTransfer, owner-confirm.ts cliOwnerConfirmHooks, client.ts apiRequest).
-// With no Withdraw key on the profile, the owner's sign-in moves it when `--wallet` is absent or `embedded`: what moves
-// and its client id, Candle's browser confirm for that exact transfer, then how the confirm ended. Any other `--wallet`
-// keeps the key's own refusal. A profile holding a Withdraw key moves it after `Proceed? [y/N]`, and to that key
-// `embedded` names no wallet.
+// `transfer` from the embedded wallet as CLI 0.13.79 runs it, Candle signing (candle-monorepo 51db76b38: commands/transfer.ts
+// payerOrOwner and embeddedTransfer, owner-confirm.ts cliOwnerConfirmHooks, client.ts apiRequest; 8b6e3d000: trading.ts
+// namesEmbeddedWallet). With no Withdraw key on the profile, the owner's sign-in moves it when `--wallet` is absent or
+// `embedded`: what moves and its client id, Candle's browser confirm for that exact transfer, then how the confirm ended.
+// Any other `--wallet` keeps the key's own refusal. A profile holding a Withdraw key moves it after `Proceed? [y/N]`,
+// `embedded` in any case naming the embedded wallet as its address does.
 if (argv[0] === "transfer" && argv[1] !== "status" && process.env.CANDLE_API_KEY === undefined) {
   const to = flagOf("--to")!
   const asset = flagOf("--asset")!
@@ -512,9 +510,6 @@ if (argv[0] === "transfer" && argv[1] !== "status" && process.env.CANDLE_API_KEY
     process.exit(exitCode)
   }
   if (mode === "sent") {
-    if (named?.toLowerCase() === "embedded") {
-      refuse("TEE_WALLET_REQUIRED", `"${named}" is not a wallet this account can pay from. On ${chainName} it can pay from: embedded (${script.embeddedWallet ?? "EmbeddedWa11et1111111111111111111111111111"}).`)
-    }
     lines(`Transfer ${amount} ${asset} from the embedded wallet (${chain}) to ${to}`, `Client id: ${id} (if the answer is lost, read it with candle transfer status ${id}; do not send again under a new id)`)
     if ((await linePrompt("Proceed? [y/N] ")).trim().toLowerCase() !== "y") receipt({ success: true, status: "cancelled", wallet: "embedded", to }, 5)
     receipt({ success: true, chain, signature: "FakeKeySig1111", asset, amountRaw, to, clientTransferId: id }, 0)
