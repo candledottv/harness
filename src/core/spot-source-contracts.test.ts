@@ -6,6 +6,7 @@ import perps from "../../test/fixtures/candle-perps-source.json"
 import spot from "../../test/fixtures/candle-spot-source.json"
 import tools from "../../test/fixtures/candle-tools.json"
 import { catalogueFor } from "./cli-catalogue"
+import { versionAtLeast } from "./candle-mcp"
 import { rowFor, SOURCE, SPOT_LATER, sourceFor } from "./cli-table"
 import { describeTool, resolveCall } from "./cli-tool"
 
@@ -19,9 +20,9 @@ const row = (id: string) => {
 const ctx = { defaultAgent: "momentum", agents: new Set(["momentum"]) }
 const resolve = (args: string[]) => resolveCall({ command: "perps", subcommand: "spot", args }, ctx)
 
-test("the recording names the exact merged source, the same commit as the CLI table and the other source fixtures", () => {
+test("the recording names the exact merged source, the same commit as the other source fixtures, and a CLI table read at its CLI or later", () => {
   expect(spot.source).toMatchObject({ repo: "candledottv/candle-monorepo", commit: "5d7a861a83bcc5c4f2c3dace9897c325b3525e43", versions: { cli: "0.13.47", mcp: "0.10.45", sdk: "0.6.39" } })
-  expect(spot.source.commit).toBe(SOURCE.source.commit)
+  expect(versionAtLeast(SOURCE.source.cliVersion, spot.source.versions.cli)).toBe(true)
   expect(spot.source.commit).toBe(tools.source.commit)
   expect(spot.source.commit).toBe(perps.source.commit)
   // One pre-sign check, copied into the three packages: the recorder refuses to run if they differ.

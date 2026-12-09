@@ -5,6 +5,7 @@ import { join } from "node:path"
 import { cleanupHomes, fakeCandle, until } from "../../test/core-fixture"
 import type { FakeScript } from "../../test/fake-candle-mcp"
 import { candleConfigDir } from "../core/candle-mcp"
+import { SOURCE } from "../core/cli-table"
 import { paths, type Paths } from "../paths"
 import { COMMIT, VERSION } from "../version"
 import { fakeCodex } from "../../test/fake-codex"
@@ -230,7 +231,15 @@ test("the CLI's version against the one the Candle Harness was checked against",
   const check = find(await runDoctor({ env: newer.env, online: false }), "candle", /0\.14\.0/)
   expect(check).toMatchObject({ state: "warn" })
   // The table's version (src/core/cli-source.json), which can be newer than the runtime minimum.
-  expect(check!.text).toBe("the candle CLI is 0.14.0; the Candle Harness was checked against 0.13.47, so commands newer than that are refused")
+  expect(check!.text).toBe(`the candle CLI is 0.14.0; the Candle Harness was checked against ${SOURCE.source.cliVersion}, so commands newer than that are refused`)
+})
+
+test("a fresh install's CLI, the one install.sh pins, is the one the table was read at: the doctor says nothing about a newer CLI", async () => {
+  const pinned = /^CLI_TAG='cli-v([0-9.]+)'$/m.exec(readFileSync(join(import.meta.dir, "../../install.sh"), "utf8"))![1]!
+  const fresh = await setup({ cliVersion: pinned })
+  const checks = (await runDoctor({ env: fresh.env, online: false })).filter((c) => c.area === "candle")
+  expect(find(checks, "candle", new RegExp(`^the candle CLI is ${pinned.replaceAll(".", "\\.")}, the version the Candle Harness was checked against$`))).toMatchObject({ state: "ok" })
+  expect(checks.filter((c) => /newer|checked against \d/.test(c.text))).toEqual([])
 })
 
 test("no config: before setup, says where to start as a warning, with no key in it, and still checks the tools", async () => {

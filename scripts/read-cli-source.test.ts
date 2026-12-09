@@ -24,6 +24,15 @@ export const AGENT_KEY_PRESET_LABELS = {
   read: "Read",
 }`
 
+/** The smallest help.ts the reader reads with nothing unread, with these topics. */
+const HELP_FILE = (topics = "") => `export const GROUPS = ["Trade"]
+export const GLOBAL_FLAGS: Row[] = [
+  { invocation: "--json", description: "One JSON value on stdout" },
+]
+export const HELP: Record<string, Topic> = {
+${topics}}
+`
+
 /** A made-up CLI source: index.ts's dispatch table, help.ts, one file per handler, and other files under src (a presets file by default). */
 function cliSource(handlers: Record<string, string>, other: Record<string, string> = { "agent-key-access.ts": ONE_PRESET }): string {
   const root = mkdtempSync(join(tmpdir(), "chrn-cli-src-"))
@@ -41,7 +50,7 @@ function cliSource(handlers: Record<string, string>, other: Record<string, strin
       "}",
     ].join("\n"),
   )
-  writeFileSync(join(src, "help.ts"), 'export const GROUPS = ["Trade"]\nexport const HELP: Record<string, Topic> = {\n}\n')
+  writeFileSync(join(src, "help.ts"), HELP_FILE())
   for (const [name, body] of Object.entries(handlers)) writeFileSync(join(src, "commands", `${name}.ts`), body)
   for (const [path, body] of Object.entries(other)) {
     mkdirSync(join(src, path, ".."), { recursive: true })
@@ -490,6 +499,46 @@ export const AGENT_KEY_PRESET_LABELS = {
     expect(readCliSource(cliSource({}, {}), "abc123").unread).toEqual(["agent-key-access.ts: not found, so the presets weren't read"])
     const spread = ACCESS.replace('const READ_SCOPES: readonly AgentKeyScope[] = ["account:read"]', "const READ_SCOPES = makeScopes()")
     expect(readCliSource(cliSource({}, { "agent-key-access.ts": spread }), "abc123").unread).toEqual(["agent-key-access.ts: preset read (READ_SCOPES) isn't an explicit list with a label"])
+  })
+})
+
+describe("what may name a file, and the help", () => {
+  test("preflight (0.13.79): a value flag the handler checks for an unexpanded ~, or reads by name, is a path", () => {
+    const src = cliSource({
+      Preflight: `async function itemsOf(raw: string, ctx: Ctx): Promise<string[] | null> {
+  if (raw.includes(":")) return raw.split(",")
+  const tilde = refuseUnexpandedTilde("--batch", raw)
+  return tilde ? null : (await ctx.deps.readFile(raw)).split("\\n")
+}
+export async function Preflight(args: string[], ctx: Ctx): Promise<number> {
+  const parsed = parseArgs(args, { valueFlags: ["--batch", "--usd", "--definition"] })
+  const v = parsed.values
+  const definition = await ctx.deps.readFile(v["--definition"])
+  return (await itemsOf(v["--batch"], ctx)) ? 0 : 2
+}`,
+    })
+    expect(flagsOf(src, "preflight")).toEqual({ flags: { value: ["--batch", "--definition", "--usd"], boolean: [], path: ["--batch", "--definition"], pathPositionals: [] }, unread: [] })
+  })
+
+  test("the global flags are each word of each row, and a help with none is unread", () => {
+    const withGlobals = cliSource({}, { "agent-key-access.ts": ONE_PRESET })
+    writeFileSync(
+      join(withGlobals, "help.ts"),
+      HELP_FILE().replace('{ invocation: "--json", description: "One JSON value on stdout" },', '{ invocation: "--json", description: "x" },\n  { invocation: "--help, -h", description: "x" },\n  { invocation: "--prompt-fd <n>", description: "x" },'),
+    )
+    expect(readCliSource(withGlobals, "abc123")).toMatchObject({ globalFlags: ["--json", "--help", "-h", "--prompt-fd"], unread: [] })
+    const without = cliSource({}, { "agent-key-access.ts": ONE_PRESET })
+    writeFileSync(join(without, "help.ts"), 'export const GROUPS = ["Trade"]\nexport const HELP: Record<string, Topic> = {\n}\n')
+    expect(readCliSource(without, "abc123")).toMatchObject({ globalFlags: [], unread: ["help.ts: no GLOBAL_FLAGS, so the global flags weren't read"] })
+  })
+
+  test("a help line's interpolation ends at its own brace, though it holds a template (intel launch-marks, 0.13.79)", () => {
+    const src = cliSource({}, { "agent-key-access.ts": ONE_PRESET })
+    writeFileSync(
+      join(src, "help.ts"),
+      HELP_FILE('  intel: {\n    group: "Trade",\n    summary: `Reads, up to ${MAX} at once`,\n    rows: [{ invocation: "launch-marks [<mint>]", description: `Launch marks (${OFFSETS.map((s) => `+${s}s`).join("/")}), list or single mint` }],\n  },\n'),
+    )
+    expect(readCliSource(src, "abc123").help.intel).toEqual({ group: "Trade", summary: "Reads, up to … at once", rows: [{ invocation: "launch-marks [<mint>]", description: "Launch marks (…), list or single mint" }] })
   })
 })
 

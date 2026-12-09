@@ -83,7 +83,7 @@ export interface PaneSpec {
   positionals?: number
 }
 
-/** The runtime minimum and command-table target. Signed native bootstrap pins live separately in install.sh. */
+/** The oldest CLI the Candle Harness runs on. The table was read at the CLI install.sh pins (SOURCE.source.cliVersion), and the two are held equal in cli-table.test.ts. */
 export const MIN_CANDLE_CLI = "0.13.28"
 
 /** The rules that run in the prompt pane. */
@@ -170,6 +170,8 @@ export const SOURCE = source as {
   source: { repo: string; commit: string; cliVersion: string }
   /** Command-word aliases the CLI resolves before routing (`wallet` for `wallets`). */
   aliases: Record<string, string>
+  /** The flags the CLI takes before it routes, on any command (help.ts GLOBAL_FLAGS). */
+  globalFlags: string[]
   helpTopics: string[]
   groups: string[]
   help: Record<string, HelpTopic>
@@ -224,6 +226,8 @@ const ADDS_FACTOR = "Adds a factor. It may show a new passphrase."
 const TOKEN_PAGES_HELD = "It writes to a token's public page as the key's account, which needs token-pages:write. No preset has it, so no agent key in the Candle Harness does. Run it in your own terminal with a key made for it."
 const SPEND_NOTE = "The CLI's own log and limits for x402 per-use payments, which the Candle Harness never makes: token forensics and the vamp finder go through Candle's MCP tools, which don't pay. Run it in your own terminal."
 const LAB_NOTE = "Use hacc_lab: the Candle Harness's own strategy lab tool, offered on the plan that has the lab, which follows a replay to the end and says how it ended."
+const STREAM_NOTE = "Give --max-events: without it the stream runs until the Candle Harness's time limit for one command stops it."
+const SLICE_WRITE_HELD = "It changes your own hacc slices or groups, and no card carries that yet: candle slices count shows a slice's members and stores nothing. Run it in your own terminal."
 /** A plan payment's own prompts (commands/plan.ts): the price and the terms, a typed confirm, then the vault key's unlock. */
 const PLAN_CONFIRMS = ["it shows the price and Candle's terms, and you type confirm", "the CLI asks for your vault passphrase itself, to sign the payment"]
 const VAULT_PROMPT = "It finds the wallet's key in this machine's vault (or the older TEE wallet store), so it asks for that passphrase at the CLI's own prompt."
@@ -259,9 +263,10 @@ const ROWS: readonly RowInput[] = [
   r("swap cancel", "owner", "later", "agent", {
     held: "It releases a Hood TEE trade or swap operation this key opened and never signed a leg of: exit 0 released or already ended, 3 a leg may have been signed (don't repeat the trade), 1 any other refusal. Run it in your own terminal.",
   }),
-  // Funds go out by the owner's vault-signed routes only.
+  // Funds go out by the owner's routes only. Without a Withdraw key (0.13.78) the CLI moves the embedded wallet on the
+  // owner's sign-in, confirmed in the browser: the wallet's Move form runs that, never the agent.
   r("transfer", "funds-out", "later", "agent", {
-    held: "It needs a Withdraw key, and every agent key in the Candle Harness is Write, which can't move funds. Send from a TEE wallet whose key is in this machine's vault with candle vault transfer, or sweep a disabled one home with candle tee sweep.",
+    held: "It needs a Withdraw key, and every agent key in the Candle Harness is Write. The embedded wallet sends from the Wallet tab's Move form, which you confirm in your browser; a TEE wallet in this machine's vault sends with candle vault transfer, or sweeps home with candle tee sweep.",
   }),
   // Where one transfer stands, by its id or client id, over the last 24 hours (0.13.19): one read, nothing sent.
   r("transfer status", "read", "cli", "agent", { takes: 1 }),
@@ -291,12 +296,22 @@ const ROWS: readonly RowInput[] = [
   r("lab replay", "mcp", "cli", "agent", { mcpTool: "hacc_lab", note: LAB_NOTE }),
   r("lab runners", "mcp", "cli", "agent", { mcpTool: "hacc_lab", note: LAB_NOTE }),
   r("lab edges", "mcp", "cli", "agent", { mcpTool: "hacc_lab", note: LAB_NOTE }),
+  // hacc's export rows, printed: --out writes a file, which is never the agent's, and --pay x402 only asks hacc for an offer the CLI never pays.
+  r("lab export", "read", "cli", "agent"),
   // The token card for one contract (0.13.5): Candle's candle_token_card, which the Candle Harness reads already.
   mcp("scan", "candle_token_card"),
   // hacc's daily scorecard and each signal's measured record (0.13.24): reads, over the key.
   r("signals scorecard", "read", "cli", "agent"),
   r("signals records", "read", "cli", "agent"),
   r("signals record", "read", "cli", "agent", { takes: 2 }),
+  // hacc's live tape, scores and pattern catalog: reads over the key.
+  r("signals health", "read", "cli", "agent"),
+  r("signals list", "read", "cli", "agent"),
+  r("signals risk", "read", "cli", "agent"),
+  r("signals scores", "read", "cli", "agent"),
+  r("signals trade-calls", "read", "cli", "agent"),
+  r("signals catalog", "read", "cli", "agent"),
+  r("signals stream", "read", "cli", "agent", { note: STREAM_NOTE }),
   r("lp pools", "read", "cli", "agent"),
   r("lp positions", "read", "cli", "agent"),
   // An LP operation's state by its client trade id: it settles one that may still land (exit 3 while it may).
@@ -518,6 +533,44 @@ const ROWS: readonly RowInput[] = [
   r("quant terms", "ceremony", "pane", "agent", {
     pane: { confirms: ["you'll type accept"], shows: "Accepts Quant's terms for your account (docs.candle.tv/terms)." },
   }),
+  // hacc's wallet slices over the key. count is create's dry run and stores nothing; what saves or deletes
+  // a slice or a group changes the account's own data, and no card carries it yet.
+  r("slices create", "card", "later", "agent", { held: SLICE_WRITE_HELD }),
+  r("slices count", "read", "cli", "agent"),
+  r("slices list", "read", "cli", "agent"),
+  r("slices get", "read", "cli", "agent"),
+  r("slices coverage", "read", "cli", "agent"),
+  r("slices score", "read", "cli", "agent"),
+  r("slices backtest", "read", "later", "agent", { held: "It needs --from and --to, which the Candle Harness never takes from the agent, since on other commands they name a key, a destination or a file. Run it in your own terminal." }),
+  r("slices live", "card", "later", "agent", { held: SLICE_WRITE_HELD }),
+  r("slices stream", "read", "cli", "agent", { note: STREAM_NOTE }),
+  r("slices delete", "card", "later", "agent", { held: SLICE_WRITE_HELD }),
+  r("groups list", "read", "cli", "agent"),
+  r("groups get", "read", "cli", "agent"),
+  r("groups mine", "read", "cli", "agent"),
+  r("pit attributes", "read", "cli", "agent"),
+  r("pit wallet", "read", "cli", "agent"),
+  r("pit first-buyers", "read", "cli", "agent"),
+  r("data list", "read", "cli", "agent"),
+  never("data pull", "It downloads hacc's day files into a folder on this machine, which the agent never names. Run it in your own terminal.", "agent"),
+  // One token at a time: --batch may name a file (scripts/read-cli-source.ts reads it as a path), which the agent never gives.
+  r("preflight", "read", "cli", "agent"),
+  r("intel prices", "read", "cli", "agent"),
+  r("intel tokens", "read", "cli", "agent"),
+  r("intel dev-trades", "read", "cli", "agent"),
+  r("intel risk", "read", "cli", "agent"),
+  r("intel trade-fee", "read", "cli", "agent"),
+  r("intel clusters", "read", "cli", "agent"),
+  r("intel leaderboard", "read", "cli", "agent"),
+  r("intel token-pnl", "read", "cli", "agent"),
+  r("intel regime", "read", "cli", "agent"),
+  r("intel meta-clusters", "read", "cli", "agent"),
+  r("intel hood-equities", "read", "cli", "agent"),
+  r("intel hood-flows", "read", "cli", "agent"),
+  r("intel hood-venues", "read", "cli", "agent"),
+  r("intel hood-payer-bursts", "read", "cli", "agent"),
+  r("intel launch-marks", "read", "cli", "agent"),
+  r("intel holder-quality", "read", "cli", "agent"),
   r("profile list", "read", "cli", "owner"),
   // Offline config, with no prompt: an owner step, since `profile use` changes who every later candle runs as.
   r("profile add", "owner", "pane", "owner"),
@@ -655,6 +708,8 @@ const ROWS: readonly RowInput[] = [
   }),
   // It replaces the running candle; exit 0 doesn't mean it updated (`updated` under --json says).
   r("update", "ceremony", "pane", "owner"),
+  // Candle's public product updates (candle.tv/updates.json), keyless.
+  r("updates", "read", "cli", "agent"),
   r("help", "read", "cli", "owner"),
   never("mcp", "The core runs Candle's MCP server itself.", "agent"),
   never("core serve", "The Candle Harness runs its own core: candle-harness core."),
@@ -765,6 +820,12 @@ const REPEATS: Record<string, readonly string[]> = {
 /** Whether a row's command takes this flag more than once. */
 export const repeats = (path: string, flag: string): boolean => REPEATS[path]?.includes(flag) ?? false
 
+/**
+ * The flags that hand a command's prompts to another process (`--prompt-fd`, 0.13.74). Only the core's own
+ * ceremony, vault flow and key change put one on, first, over a socket pair it holds; no row lifts one.
+ */
+export const PROMPT_CHANNEL_FLAGS: readonly string[] = ["--prompt-fd"]
+
 /** Flags never taken from the agent: they change who or where a command runs, or what it reads or writes on disk. */
 export const FORBIDDEN_FLAGS = new Set([
   "--profile",
@@ -793,6 +854,9 @@ export const FORBIDDEN_FLAGS = new Set([
   // A perps write's dry run and its sign-only form: the card runs the write itself, and a signed action is never handed out.
   "--no-submit",
   "--sign-only",
+  // Where a Hood launch's team share vests (0.13.79): a destination, as --to is.
+  "--team-recipient",
+  ...PROMPT_CHANNEL_FLAGS,
 ])
 
 /**
@@ -800,7 +864,8 @@ export const FORBIDDEN_FLAGS = new Set([
  * a table of its own, that action's), less the forbidden (but those the row lifts) and the path flags.
  */
 export function allowedFlags(entry: SourceEntry, action?: string, lifts: readonly string[] = []): { value: Set<string>; boolean: Set<string> } {
-  const ok = (f: string) => (!FORBIDDEN_FLAGS.has(f) || lifts.includes(f)) && !f.startsWith("--accept-") && !(entry.flags?.path ?? []).includes(f) && f.startsWith("-")
+  const liftable = (f: string) => lifts.includes(f) && !PROMPT_CHANNEL_FLAGS.includes(f)
+  const ok = (f: string) => (!FORBIDDEN_FLAGS.has(f) || liftable(f)) && !f.startsWith("--accept-") && !(entry.flags?.path ?? []).includes(f) && f.startsWith("-")
   const values = action !== undefined && entry.flags?.byAction?.[action] !== undefined ? entry.flags.byAction[action]! : (entry.flags?.value ?? [])
   return { value: new Set(values.filter(ok)), boolean: new Set((entry.flags?.boolean ?? []).filter(ok)) }
 }

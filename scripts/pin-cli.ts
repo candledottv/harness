@@ -7,6 +7,8 @@
 // before anything is written, every pinned file is downloaded, its SHA-256 matched to latest.json, and its
 // Sigstore bundle verified with cosign as Candle's release workflow on that tag. It needs cosign on PATH.
 // It keeps Candle's latest.json in test/fixtures/candle-cli-release/, which scripts/install.test.ts holds the pins to.
+// The command table is read at the same CLI: after a pin moves, scripts/read-cli-source.ts at that tag's commit
+// writes src/core/cli-source.json again, and src/core/cli-table.test.ts fails until the two agree.
 import { spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"

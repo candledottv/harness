@@ -705,6 +705,19 @@ function readFlags(file: string, name: string, flags: Flags): void {
   }
   for (const f of liftedFlags(body)) flags.value.add(f)
   for (const f of checkedFlags(body)) if (!flags.value.has(f)) flags.boolean.add(f)
+  for (const f of fileFlags(body)) flags.path.add(f)
+}
+
+/**
+ * Value flags whose value the handler may open as a file though its spec doesn't call them paths: one it
+ * checks for an unexpanded `~` (`refuseUnexpandedTilde("--batch", raw)`, preflight at 0.13.79), or one it
+ * reads or writes by name (`ctx.deps.readFile(v["--definition"])`).
+ */
+function fileFlags(body: string): string[] {
+  const out = new Set<string>()
+  for (const m of body.matchAll(/\brefuseUnexpandedTilde\(\s*"(--[a-z][a-z0-9-]*)"/g)) out.add(m[1]!)
+  for (const m of body.matchAll(/\b(?:readFile|writeFile)\(\s*[\w$.]+\[\s*"(--[a-z][a-z0-9-]*)"\s*\]/g)) out.add(m[1]!)
+  return [...out]
 }
 
 /** Another file's functions a handler returns into with its whole arguments: `return teeSweepEvm(args, ctx)`. */
@@ -846,7 +859,19 @@ export function readCliSource(srcDir: string, commit: string, repo = "candledott
   /** A string literal's value. Interpolations in a template literal become "…": they're computed, not text. */
   function literal(text: string): string {
     if (text.startsWith('"')) return JSON.parse(text) as string
-    const body = text.startsWith("`") ? text.slice(1, -1).replace(/\$\{[^}]*\}/g, "…") : text.slice(1, -1)
+    let body = text.slice(1, -1)
+    if (text.startsWith("`")) {
+      // An interpolation ends at its balancing brace: it can hold braces and templates of its own (`${xs.map((s) => `+${s}s`)}`).
+      let out = ""
+      for (let i = 0; i < body.length; i++) {
+        if (body[i] === "\\") out += body[i]! + (body[++i] ?? "")
+        else if (body[i] === "$" && body[i + 1] === "{") {
+          out += "…"
+          i = skipCode(body, i + 1, "}") - 1
+        } else out += body[i]
+      }
+      body = out
+    }
     return body.replace(/\\(.)/g, "$1")
   }
 
@@ -880,6 +905,14 @@ export function readCliSource(srcDir: string, commit: string, repo = "candledott
 
   // The CLI's own help: its groups, and for each command word the group, summary and rows (subcommand
   // invocations and what each does). The commands pane shows these, grouped as the CLI groups them.
+  // The flags the CLI takes before it routes, on any command (`--profile`, `--prompt-fd`): each row's flag words.
+  const globalsAt = /export const GLOBAL_FLAGS[^=]*=\s*\[/.exec(help)
+  if (!globalsAt) failures.push("help.ts: no GLOBAL_FLAGS, so the global flags weren't read")
+  const globalFlags = globalsAt
+    ? objectsIn(balanced(help, globalsAt.index + globalsAt[0].length - 1), "help GLOBAL_FLAGS").flatMap((row) =>
+        (stringField(row, "invocation") ?? "").split(",").map((part) => part.trim().split(/\s+/)[0]!).filter((word) => word.startsWith("-")),
+      )
+    : []
   const groupsAt = /export const GROUPS\s*=\s*\[/.exec(help)
   const groups = groupsAt ? [...balanced(help, groupsAt.index + groupsAt[0].length - 1).matchAll(/"([^"]+)"/g)].map((m) => m[1]!) : []
   const topics: Record<string, { group: string; display?: string; summary: string; rows: { invocation: string; description: string }[] }> = {}
@@ -945,9 +978,10 @@ export function readCliSource(srcDir: string, commit: string, repo = "candledott
 
   return {
     about:
-      "Read from the Candle CLI's source by scripts/read-cli-source.ts, as text, never imported or run: the dispatch table, each handler's own parseArgs flags (and flags it lifts out before the parse, as value flags), --json, its identity from what it calls, whether it unlocks the vault and which streams it needs to be a terminal (following its calls into other files), and the access presets' scopes.",
+      "Read from the Candle CLI's source by scripts/read-cli-source.ts, as text, never imported or run: the dispatch table, each handler's own parseArgs flags (and flags it lifts out before the parse, as value flags), --json, its identity from what it calls, whether it unlocks the vault and which streams it needs to be a terminal (following its calls into other files), the access presets' scopes, and the global flags the CLI takes on any command.",
     source: { repo, path: "packages/cli/src", commit, cliVersion: JSON.parse(read(join(srcDir, "../package.json"))).version },
     aliases,
+    globalFlags,
     helpTopics,
     groups,
     help: topics,

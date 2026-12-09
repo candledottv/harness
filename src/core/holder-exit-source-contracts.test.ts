@@ -7,7 +7,7 @@ import { describe, expect, test } from "bun:test"
 import exits from "../../test/fixtures/candle-holder-exit-source.json"
 import perps from "../../test/fixtures/candle-perps-source.json"
 import tools from "../../test/fixtures/candle-tools.json"
-import { toOutcome } from "./candle-mcp"
+import { toOutcome, versionAtLeast } from "./candle-mcp"
 import { classify, TOOL_CLASSES } from "./classify"
 import { rowFor, SOURCE } from "./cli-table"
 import { resolveCall } from "./cli-tool"
@@ -33,9 +33,9 @@ const READ = `/api/v1/hood/curves/${CURVE}/holder-exit`
 const AGENT = `/api/v1/agent/hood/holder-exit/${CURVE}`
 const DAY = 86_400
 
-test("the recording names the exact merged source, the same commit as the CLI table, tools/list and the other source fixtures", () => {
+test("the recording names the exact merged source, the same commit as tools/list and the other source fixtures, and a CLI table read at its CLI or later", () => {
   expect(exits.source).toEqual({ repo: "candledottv/candle-monorepo", commit: "5d7a861a83bcc5c4f2c3dace9897c325b3525e43", versions: { cli: "0.13.47", mcp: "0.10.45", sdk: "0.6.39" } })
-  expect(exits.source.commit).toBe(SOURCE.source.commit)
+  expect(versionAtLeast(SOURCE.source.cliVersion, exits.source.versions.cli)).toBe(true)
   expect(exits.source.commit).toBe(tools.source.commit)
   expect(exits.source.commit).toBe(perps.source.commit)
   expect(rows).toHaveLength(90)

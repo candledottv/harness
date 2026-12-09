@@ -8,7 +8,7 @@ import { describe, expect, test } from "bun:test"
 import freshness from "../../test/fixtures/candle-freshness-source.json"
 import perps from "../../test/fixtures/candle-perps-source.json"
 import tools from "../../test/fixtures/candle-tools.json"
-import { toOutcome } from "./candle-mcp"
+import { toOutcome, versionAtLeast } from "./candle-mcp"
 import { classify } from "./classify"
 import { rowFor, SOURCE } from "./cli-table"
 import { resolveCall } from "./cli-tool"
@@ -39,7 +39,7 @@ const PATH = `/api/v1/agent/records/${freshness.profile}/positions`
 
 test("the recording names the exact staging build, agrees with the other source fixtures, and carries Candle's own limits", () => {
   expect(freshness.source).toEqual({ repo: "candledottv/candle-monorepo", commit: "5d7a861a83bcc5c4f2c3dace9897c325b3525e43", versions: { cli: "0.13.47", mcp: "0.10.45", sdk: "0.6.39" } })
-  expect(freshness.source.commit).toBe(SOURCE.source.commit)
+  expect(versionAtLeast(SOURCE.source.cliVersion, freshness.source.versions.cli)).toBe(true)
   expect(freshness.source.commit).toBe(tools.source.commit)
   expect(freshness.source.commit).toBe(perps.source.commit)
   // Read from the source's constants, not written here: partial past 2 hours, unavailable past 3, a provisional

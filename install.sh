@@ -29,7 +29,7 @@ ISSUER='https://token.actions.githubusercontent.com'
 # CANDLE_HARNESS_INSTALL_UNSIGNED_FOR_TESTING instead.
 UNSIGNED_OK=0
 
-# The Candle CLI the Candle Harness's command table was read at (src/setup/doctor.ts MIN_CANDLE_CLI), and the
+# The Candle CLI the Candle Harness's command table was read at (src/core/cli-source.json; src/core/cli-table.test.ts holds the two equal), and the
 # SHA-256 of each of its release files this script may install. scripts/pin-cli.ts writes this block
 # from Candle's own latest.json, and scripts/install.test.ts holds it to the doctor's minimum.
 # BEGIN CLI PINS

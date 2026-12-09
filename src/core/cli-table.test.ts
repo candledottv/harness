@@ -1,6 +1,8 @@
 // Every CLI command with its rule, checked against what was read from the CLI's own source.
 import { describe, expect, test } from "bun:test"
-import { allowedFlags, CLI_ROWS, FORBIDDEN_FLAGS, LP_AGENT_SCOPES, PANE_RULES, repeats, rowFor, runsInPane, SOURCE, sourceFor, unlocksFor } from "./cli-table"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
+import { allowedFlags, CLI_ROWS, FORBIDDEN_FLAGS, LP_AGENT_SCOPES, PANE_RULES, PROMPT_CHANNEL_FLAGS, repeats, rowFor, runsInPane, SOURCE, sourceFor, unlocksFor } from "./cli-table"
 import { resolveCall } from "./cli-tool"
 import { OWNER_STOPS } from "./owner-rows"
 
@@ -11,10 +13,15 @@ const baseOf = (path: string) => {
 
 describe("the table and the source", () => {
   test("it was read from the pinned CLI source", () => {
-    // Source contracts can advance before the separately signed native bootstrap release.
-    expect(SOURCE.source).toMatchObject({ repo: "candledottv/candle-monorepo", commit: "5d7a861a83bcc5c4f2c3dace9897c325b3525e43", cliVersion: "0.13.47" })
-    expect(SOURCE.commands.length).toBe(178)
+    expect(SOURCE.source).toMatchObject({ repo: "candledottv/candle-monorepo", commit: "8b6e3d0006af6a5ef9c2ba3f92404541483ce075", cliVersion: "0.13.79" })
+    expect(SOURCE.commands.length).toBe(222)
     expect((SOURCE as { unread?: string[] }).unread).toEqual([])
+  })
+
+  test("the table was read at the CLI the installer pins: moving the pin means reading the table again", () => {
+    // scripts/pin-cli.ts moves install.sh's pin; scripts/read-cli-source.ts at that tag's commit writes cli-source.json.
+    const pinned = /^CLI_TAG='cli-v([0-9.]+)'$/m.exec(readFileSync(join(import.meta.dir, "../../install.sh"), "utf8"))?.[1]
+    expect(SOURCE.source.cliVersion).toBe(pinned!)
   })
 
   test("every command the CLI routes resolves to exactly one row, and no row is invented", () => {
@@ -67,7 +74,15 @@ describe("the table and the source", () => {
     expect(explicit).toContain("agent record=agent")
     // 0.13.39 (BE-3775): the bare word's handler, `agent <profile-id|slug> --perps`, a keyless read.
     expect(explicit).toContain("agent=agent")
-    expect(explicit.length).toBe(71)
+    // 0.13.78: transfer moves the embedded wallet with a Withdraw key or, without one, the owner's sign-in. The
+    // agent's row is its key's, and held; the owner's form is the Move form's ceremony.
+    expect(explicit).toContain("transfer=agent")
+    expect(explicit).toContain("transfer status=agent")
+    // 0.13.79: hacc's commands take the key in hacc-support.ts, a file away from the handler; updates is keyless.
+    const hacc = SOURCE.commands.filter((c) => ["slices", "groups", "pit", "data", "preflight", "intel", "updates"].includes(c.command) || (c.command === "signals" && !["scorecard", "records", "record"].includes(c.subcommand!)) || (c.command === "lab" && c.subcommand === "export"))
+    expect(hacc.length).toBe(44)
+    for (const c of hacc) expect(explicit).toContain(`${c.subcommand ? `${c.command} ${c.subcommand}` : c.command}=agent`)
+    expect(explicit.length).toBe(117)
   })
 
   test("the CLI route lets the agent read and narrow access only", () => {
@@ -85,6 +100,150 @@ describe("the table and the source", () => {
         expect(entry.flags?.path ?? []).not.toContain(flag)
       }
     }
+  })
+})
+
+/** The commands the CLI routes at 0.13.79 that it didn't at 0.13.47. */
+const NEW_AT_79 = [
+  "lab export",
+  ...["health", "list", "risk", "scores", "trade-calls", "catalog", "stream"].map((s) => `signals ${s}`),
+  ...["create", "count", "list", "get", "coverage", "score", "backtest", "live", "stream", "delete"].map((s) => `slices ${s}`),
+  ...["list", "get", "mine"].map((s) => `groups ${s}`),
+  ...["attributes", "wallet", "first-buyers"].map((s) => `pit ${s}`),
+  "data list",
+  "data pull",
+  "preflight",
+  ...["prices", "tokens", "dev-trades", "risk", "trade-fee", "clusters", "leaderboard", "token-pnl", "regime", "meta-clusters", "hood-equities", "hood-flows", "hood-venues", "hood-payer-bursts", "launch-marks", "holder-quality"].map((s) => `intel ${s}`),
+  "updates",
+]
+
+/** A row's path as candle_cli takes it: the command, its subcommand where the CLI routes one, and the rest as args. */
+const callOf = (path: string, args: string[], lifts: readonly string[] = []) => {
+  const [command, second, ...rest] = path.split(" ")
+  const routed = second !== undefined && sourceFor(command!, second) !== undefined
+  const words = routed ? rest : [second, ...rest].filter((w): w is string => w !== undefined)
+  return resolveCall({ command, ...(routed ? { subcommand: second } : {}), args: [...words, ...args] }, { defaultAgent: "momentum", agents: new Set(["momentum"]), lifts })
+}
+
+// The rows 0.13.48 to 0.13.79 add or change.
+describe("the read at 0.13.79", () => {
+  test("every new row has its class, on purpose: hacc's reads at once, what saves or deletes the account's data held, a download never", () => {
+    const classes = Object.fromEntries(NEW_AT_79.map((p) => [p, `${rowFor(p)!.rule} ${rowFor(p)!.route} ${rowFor(p)!.identity}`]))
+    // The 178 commands routed at 0.13.47, and these.
+    expect(SOURCE.commands.length - NEW_AT_79.length).toBe(178)
+    expect(classes).toEqual({
+      "lab export": "read cli agent",
+      "signals health": "read cli agent",
+      "signals list": "read cli agent",
+      "signals risk": "read cli agent",
+      "signals scores": "read cli agent",
+      "signals trade-calls": "read cli agent",
+      "signals catalog": "read cli agent",
+      "signals stream": "read cli agent",
+      "slices create": "card later agent",
+      "slices count": "read cli agent",
+      "slices list": "read cli agent",
+      "slices get": "read cli agent",
+      "slices coverage": "read cli agent",
+      "slices score": "read cli agent",
+      "slices backtest": "read later agent",
+      "slices live": "card later agent",
+      "slices stream": "read cli agent",
+      "slices delete": "card later agent",
+      "groups list": "read cli agent",
+      "groups get": "read cli agent",
+      "groups mine": "read cli agent",
+      "pit attributes": "read cli agent",
+      "pit wallet": "read cli agent",
+      "pit first-buyers": "read cli agent",
+      "data list": "read cli agent",
+      "data pull": "never later agent",
+      preflight: "read cli agent",
+      "intel prices": "read cli agent",
+      "intel tokens": "read cli agent",
+      "intel dev-trades": "read cli agent",
+      "intel risk": "read cli agent",
+      "intel trade-fee": "read cli agent",
+      "intel clusters": "read cli agent",
+      "intel leaderboard": "read cli agent",
+      "intel token-pnl": "read cli agent",
+      "intel regime": "read cli agent",
+      "intel meta-clusters": "read cli agent",
+      "intel hood-equities": "read cli agent",
+      "intel hood-flows": "read cli agent",
+      "intel hood-venues": "read cli agent",
+      "intel hood-payer-bursts": "read cli agent",
+      "intel launch-marks": "read cli agent",
+      "intel holder-quality": "read cli agent",
+      updates: "read cli agent",
+    })
+    // None of them reaches a vault unlock, a terminal check or the owner's sign-in.
+    for (const p of NEW_AT_79) expect(`${p}: ${baseOf(p)!.unlocks} ${baseOf(p)!.tty.length} ${baseOf(p)!.identity}`).toBe(`${p}: never 0 none`)
+    for (const p of ["slices create", "slices live", "slices delete", "slices backtest"]) expect(rowFor(p)!.held).toContain("Run it in your own terminal")
+  })
+
+  test("what may name a file or a destination is never the agent's: lab export's --out, slices' --wallets-file, preflight's --batch, a launch's --team-recipient", () => {
+    expect(sourceFor("preflight", null)!.flags!.path).toEqual(["--batch"])
+    expect(allowedFlags(sourceFor("preflight", null)!).value.has("--batch")).toBe(false)
+    expect(callOf("preflight", ["--batch", "/etc/hosts"])).toMatchObject({ ok: false, code: "FLAG_NOT_ALLOWED" })
+    expect(callOf("preflight", ["solana", "So11111111111111111111111111111111111111112", "--usd", "50"])).toMatchObject({ ok: true })
+    expect(callOf("lab export", ["--out", "/tmp/x"])).toMatchObject({ ok: false, code: "FLAG_NOT_ALLOWED" })
+    expect(callOf("slices count", ["--chain", "solana", "--wallets-file", "/tmp/w"])).toMatchObject({ ok: false, code: "FLAG_NOT_ALLOWED" })
+    expect(callOf("data pull", ["--dataset", "ledger"])).toMatchObject({ ok: true, call: { rule: "never" } })
+    expect(sourceFor("launch", null)!.flags!.value).toContain("--team-recipient")
+    expect(FORBIDDEN_FLAGS.has("--team-recipient")).toBe(true)
+    expect(callOf("launch", ["--check", "--team-recipient", "0x000000000000000000000000000000000000dEaD"])).toMatchObject({ ok: false, code: "FLAG_NOT_ALLOWED" })
+    // --pay x402 asks hacc for an offer past a cap, which the CLI prints and never pays (commands/hacc-support.ts).
+    expect(callOf("lab export", ["--pay", "x402"])).toMatchObject({ ok: true, call: { rule: "read" } })
+  })
+
+  test("the changed rows: transfer's owner form stays the Move form's, scorecard's cube is a read, keys signer's dry run stays the owner's", () => {
+    expect(sourceFor("transfer", null)!.identity).toBe("both")
+    expect(rowFor("transfer")).toMatchObject({ rule: "funds-out", route: "later", identity: "agent" })
+    expect(rowFor("transfer")!.held).toContain("Move form")
+    expect(callOf("signals scorecard", ["--daily"])).toMatchObject({ ok: true, call: { rule: "read" } })
+    expect(sourceFor("keys", "signer")!.flags!.boolean).toEqual(expect.arrayContaining(["--dry-run", "--strict"]))
+    expect(callOf("keys signer", ["--dry-run"])).toMatchObject({ ok: true, call: { rule: "owner", route: "pane" } })
+  })
+})
+
+describe("the prompt channel is the core's alone", () => {
+  test("the CLI names --prompt-fd among its global flags, and it is forbidden and never lifted", () => {
+    expect(SOURCE.globalFlags).toEqual(expect.arrayContaining([...PROMPT_CHANNEL_FLAGS]))
+    for (const f of PROMPT_CHANNEL_FLAGS) expect(FORBIDDEN_FLAGS.has(f)).toBe(true)
+    for (const entry of SOURCE.commands) {
+      for (const action of [undefined, ...Object.keys(entry.flags?.byAction ?? {})]) {
+        const allowed = allowedFlags(entry, action, [...PROMPT_CHANNEL_FLAGS, "--to", "--from"])
+        for (const f of PROMPT_CHANNEL_FLAGS) expect(allowed.value.has(f) || allowed.boolean.has(f)).toBe(false)
+      }
+    }
+  })
+
+  test("no row takes it from the agent, in any form, wherever it's put, even with the Move form's lifts", () => {
+    const lifts = [...PROMPT_CHANNEL_FLAGS, "--to", "--from"]
+    for (const row of CLI_ROWS) {
+      for (const f of PROMPT_CHANNEL_FLAGS) {
+        for (const args of [[f, "3"], [`${f}=3`], ["--", f, "3"], ["word", f, "3"]]) {
+          for (const lifted of [[], lifts]) {
+            const r = callOf(row.path, args, lifted)
+            expect(`${row.path} ${args.join(" ")}: ${r.ok ? "ok" : r.code}`).toBe(`${row.path} ${args.join(" ")}: FLAG_NOT_ALLOWED`)
+          }
+        }
+        // As a value flag's value, it's refused for starting with "-".
+        const [command, second, third] = row.path.split(" ")
+        const action = second !== undefined && sourceFor(command!, second) ? third : second
+        for (const flag of allowedFlags(baseOf(row.path)!, action, row.pane?.lifts).value) {
+          const r = callOf(row.path, [flag, f, "3"])
+          expect(`${row.path} ${flag} ${f}: ${r.ok ? "ok" : r.code}`).toBe(`${row.path} ${flag} ${f}: BAD_ARGS`)
+        }
+      }
+    }
+  })
+
+  test("every flag the CLI takes before it routes is forbidden, or reviewed as one that changes no one's step", () => {
+    // Output's look and help; the browser confirm's own two, which only an owner step in the pane meets.
+    const reviewed = new Set(["--plain", "--no-color", "--full", "--help", "-h", "--version", "-v", "--open", "--no-wait"])
+    for (const f of SOURCE.globalFlags) expect(`${f}: ${FORBIDDEN_FLAGS.has(f) || reviewed.has(f)}`).toBe(`${f}: true`)
   })
 })
 
@@ -221,8 +380,9 @@ describe("the read at 0.13.5", () => {
   test("the changed rows: launch's whole flag list, --check a read, and the new terminal needs of auth login and setup", () => {
     const launch = sourceFor("launch", null)!
     expect(launch.flags!.value).toContain("--staker-allocation-bps")
-    // 27 at 0.13.5, 0.13.9's three --fee-wallet flags, 0.13.18's six for an allowlisted launch's caps and window, and 0.13.26's --quote.
-    expect(launch.flags!.value.length).toBe(37)
+    // 27 at 0.13.5, 0.13.9's three --fee-wallet flags, 0.13.18's six for an allowlisted launch's caps and window, 0.13.26's --quote,
+    // and seven after 0.13.47 for a Hood launch's snipe fee and team vesting.
+    expect(launch.flags!.value.length).toBe(44)
     expect(launch.flags!.value).toContain("--quote")
     // 0.13.11 adds --require-fee-wallet.
     expect(launch.flags!.boolean).toEqual(["--check", "--dry-run", "--hide", "--require-fee-wallet", "--yes"])

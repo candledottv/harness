@@ -7,6 +7,6 @@ export const TOUR_STOPS: readonly { id: TourStopId; title: string; words: string
   { id: "positions", title: "Positions", words: "What you hold, at the newest price. ↑/↓ or a click on a row picks its token: the token pane follows it, and your agent is told." },
   { id: "card", title: "A card", words: "A trade your agent proposes waits here, in its pane, as a card like this one. ⏎ approves it with the input line empty; ctrl-n rejects it; ctrl-o shows everything it's bound to." },
   { id: "kill", title: "The kill switch", words: "ctrl-x twice, or a click here, stops your agent and pauses buys at once. Sells you have open stay one press." },
-  { id: "settings", title: "settings ▾", words: "What's set up once: tabs, layouts, the theme, your agent's model and memory, aliases, the P&L window, approvals. Click it, or ctrl-k and type the setting. With the tab bar focused, a digit picks a tab." },
+  { id: "settings", title: "settings ▾", words: "What's set up once: tabs, layouts, the theme, your agent's model and memory, your own skills, aliases, the P&L window. Approvals are under key & safety ▾. Click it, or ctrl-k and type the setting. With the tab bar focused, a digit picks a tab." },
   { id: "palette", title: "The palette", words: "ctrl-k, from anywhere: every action, tab, pane, setting and candle command, found by typing. The tour is in it too, to run again." },
 ]

@@ -34,7 +34,7 @@
       "id": "what-it-is",
       "name": "What the Candle Harness is",
       "page": "index",
-      "what": "A trading terminal for Candle with an AI agent beside you, run on your own Claude Code, Codex, Grok, OpenCode or Pi. One local core holds the keys and state; every view and agent attaches to it, and every trade the agent proposes is a card you approve, unless you've let its wallet trade inside limits."
+      "what": "A trading terminal for Candle with an agent beside you: the built-in Quant, or your own Claude Code, Codex, Grok, OpenCode or Pi. One local core holds the keys and state; every view and agent attaches to it, and every trade the agent proposes is a card you approve, unless you've let its wallet trade inside limits."
     },
     {
       "id": "open",
@@ -47,7 +47,7 @@
       "id": "setup",
       "name": "Setup",
       "page": "getting-started",
-      "what": "With no agent yet, the Candle Harness opens on setup: sign in to Candle, connect your agent's engine, a vault or the embedded wallet only, the agent's key with Candle's cap, its wallet, limits and approvals, then fund or explore. A run that stops picks up where it was. candle-harness setup runs it again to add an agent.",
+      "what": "With no agent yet, the Candle Harness opens on one setup screen: sign in with Candle in your browser, or paste a live key, to connect your agent. Esc explores 1 Research without one. Quant needs no setup; Claude Code, Codex, Grok, OpenCode or Pi can connect there too. A run that stops opens again, and candle-harness setup runs it again to add an agent.",
       "subcommands": ["setup"],
       "doctor": ["setup"]
     },
@@ -55,20 +55,20 @@
       "id": "funding",
       "name": "Funding a wallet",
       "page": "getting-started",
-      "what": "Setup shows the wallet's address with a copy chip, and moves on once a deposit lands."
+      "what": "The Wallet tab's deposit shows the wallet's address in full with a copy chip, a QR and what may be sent to it. On Solana it waits for your deposit and says what landed."
     },
     {
       "id": "tour",
       "name": "The tour",
       "page": "getting-started",
-      "what": "About a minute over the real screen: the agent, positions, a card, the kill switch, settings ▾ and the palette. Setup's last step opens it, and the palette's \"the tour\" runs it again.",
+      "what": "About a minute over the real screen: your agent, positions, a card, the kill switch, settings ▾ and the palette. The palette's \"the tour\" runs it.",
       "palette": ["tour"]
     },
     {
       "id": "opening-tab",
       "name": "Where to start",
       "page": "getting-started",
-      "what": "Research or Live, picked at the end of setup and kept as the tab the Candle Harness opens on."
+      "what": "The Candle Harness opens on its first tab: Research, as shipped."
     },
     {
       "id": "status-bar",
@@ -88,7 +88,7 @@
       "id": "focus",
       "name": "Panes and focus",
       "page": "the-screen",
-      "what": "Tab and the arrows move focus between panes. ↑/↓ in a list moves a highlight, and the highlighted row's token is linked once it rests.",
+      "what": "The arrows move focus between panes, shift-tab steps back, and a click focuses one. Tab switches the market. ↑/↓ in a list moves a highlight, and the highlighted row's token is linked once it rests.",
       "keys": ["panes"]
     },
     {
@@ -138,7 +138,7 @@
       "id": "settings-menu",
       "name": "settings ▾",
       "page": "the-screen",
-      "what": "Beside the tabs: which tabs show, each tab's layout, the theme, your agent's model and memory, skill folders, aliases, the P&L window, approvals, triggers, bots and the vault."
+      "what": "Beside the tabs: which tabs show, each tab's layout, the theme, your agent's engine, model and memory, your own skill folders, aliases and the P&L window. Approvals, triggers, bots, the vault and the kill switch are under key & safety ▾ on the status bar."
     },
     {
       "id": "small-terminals",
@@ -156,7 +156,7 @@
       "id": "engines",
       "name": "Your agent's engine",
       "page": "your-agent",
-      "what": "Claude Code, Codex, Grok, OpenCode or Pi: your own install and sign-in, run in a private home each turn with your own setup kept out. The Candle Harness ships no model login of its own.",
+      "what": "Quant is built in and needs no install or sign-in. Or bring Claude Code, Codex, Grok, OpenCode or Pi: your own install and sign-in, run with your own setup kept out of every turn. The Candle Harness ships no model login of its own.",
       "doctor": ["engine","claude"],
       "settings": ["config.toml engine.default","config.toml engine.model","config.toml engine.claude.path","config.toml engine.codex.path","config.toml engine.grok.path","config.toml engine.opencode.path","config.toml engine.pi.path"]
     },
@@ -453,7 +453,7 @@
       "id": "vault",
       "name": "The vault",
       "page": "wallets",
-      "what": "The vault on this machine signs owner steps and funds out. It's optional: the embedded wallet trades without one, and one can be made later from settings ▾.",
+      "what": "The vault on this machine holds the keys only you sign with: it signs owner steps, and what leaves your vault keys and agent wallets. It's optional: the embedded wallet trades and sends without one. Make one from the Wallet tab's vault card, or key & safety ▾. Not on Windows yet.",
       "typed": ["forget vault"],
       "cli": ["vault init"],
       "doctor": ["vault"]
@@ -538,7 +538,7 @@
       "id": "prompt-pane",
       "name": "The prompt pane",
       "page": "safety",
-      "what": "Owner steps, and anything that asks for a passphrase or shows a secret, run in a pane of their own, as you. Nothing typed there reaches the core, the agent or the journal. ctrl-] leaves it behind a chip.",
+      "what": "Owner steps you type or approve on a card, and an engine's own sign-in, run in a pane of their own, as you. Nothing typed there reaches the core, the agent or the journal. ctrl-] leaves it behind a chip. The Wallet tab's vault steps and Move form ask the CLI's questions in place instead.",
       "keys": ["promptPane"],
       "subcommands": ["cli-pane"]
     },
@@ -546,7 +546,7 @@
       "id": "funds-out",
       "name": "Funds out",
       "page": "safety",
-      "what": "Run in the prompt pane from your vault. The agent can propose one only when your own message names where and how much. An address that looks like one of yours but isn't is refused, and a new one shows amber.",
+      "what": "Sent from the Wallet tab's Move form, where the CLI's own steps show in place: your vault signs for vault keys and agent wallets, and the embedded wallet's goes out once you confirm in your browser. Typed, it runs in the prompt pane. The agent can propose one only when your own message names where and how much. An address that looks like one of yours but isn't is refused, and a new one shows amber until you click it.",
       "cli": ["vault transfer","external sweep"]
     },
     {
@@ -871,7 +871,7 @@
       "id": "candle-cli",
       "name": "The Candle Harness and Candle's CLI",
       "page": "install",
-      "what": "The Candle Harness runs your own candle CLI as the profile setup signed in, and Candle's MCP server for each agent key.",
+      "what": "The Candle Harness runs your own candle CLI: an agent's commands with its own key, yours as the CLI profile config.toml names, or the CLI's own pick. Candle's MCP server runs once for each agent key.",
       "doctor": ["candle"],
       "settings": ["config.toml candle.cliPath","config.toml candle.profile","config.toml candle.rpcUrl","config.toml candle.evmRpcUrl","config.toml candle.mcp.route","config.toml candle.mcp.path"]
     },

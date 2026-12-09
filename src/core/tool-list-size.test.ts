@@ -38,7 +38,9 @@ test("the Candle Harness's own tools, on Max with Hacc on, stay inside their siz
   // candle_bridge, a tool of its own, raised the cap by its size (1,216 bytes), and its own size is held too.
   // The `perps transfer` row (BE-3765) added its path to candle_cli's "Later" line, 21 bytes; `agent record` (CLI 0.13.35) added its MCP pointer: the cap is 50,350.
   // `agent` (`candle agent <id> --perps`, source CLI 0.13.39) added its MCP pointer, 27 bytes measured: the cap is 50,377.
-  expect(bytes(own)).toBeLessThanOrEqual(50_377)
+  // The table read at CLI 0.13.79 added 39 reads, said with their siblings once, the held slices rows and `data pull`,
+  // 846 bytes measured on candle_cli: the caps are 51,223 and 10,246.
+  expect(bytes(own)).toBeLessThanOrEqual(51_223)
   expect(sizes.candle_bridge).toBeLessThanOrEqual(1_250)
-  expect(sizes.candle_cli).toBeLessThanOrEqual(9_400)
+  expect(sizes.candle_cli).toBeLessThanOrEqual(10_246)
 })

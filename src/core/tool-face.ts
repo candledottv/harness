@@ -364,13 +364,17 @@ export function withReason<T extends { name: string; inputSchema: { type: "objec
     // What the Candle Harness refuses itself is never offered: all trades are live, and a card is the quote.
     for (const dropped of NOT_OFFERED[tool.name] ?? []) delete properties[dropped]
     const said = (tool as { description?: unknown }).description
+    const kept = typeof said === "string" ? said.split("\n\n").filter((paragraph) => !(NOT_SAID[tool.name] ?? []).some((start) => paragraph.startsWith(start))).join("\n\n") : undefined
     const note = HARNESS_NOTES[tool.name]
-    return { ...tool, ...(note ? { description: `${typeof said === "string" ? `${said}\n\n` : ""}${note}` } : {}), inputSchema: { ...tool.inputSchema, properties } }
+    return { ...tool, ...(note ? { description: `${kept !== undefined ? `${kept}\n\n` : ""}${note}` } : {}), inputSchema: { ...tool.inputSchema, properties } }
   })
 }
 
 /** Arguments of Candle's the agent isn't offered here: all trades are live, and a card is the quote. */
 const NOT_OFFERED: Readonly<Record<string, readonly string[]>> = { candle_trade: ["paper", "deferExecution"] }
+
+/** Paragraphs of Candle's descriptions, by how each starts, that the agent isn't shown: the core refuses a paper trade (PAPER_REMOVED). */
+const NOT_SAID: Readonly<Record<string, readonly string[]>> = { candle_trade: ["Pass `paper: true` to rehearse"] }
 
 /**
  * Candle's own descriptions are written for a client that calls its server directly. Where the Candle Harness
@@ -403,7 +407,7 @@ Pass \`clientId\`, the id the write's answer gave, and \`kind\`, the kind that a
 For a Hood TEE guard operation, pass only \`operationId\`; this reads Candle directly on this agent’s key, preserving held state and its clearing condition. It is exclusive with clientId and kind.`
 
 /**
- * The words of Candle's own descriptions that the notes above answer. A recorded description that stops saying
+ * The words of Candle's own descriptions that the notes above answer or leave out. A recorded description that stops saying
  * one of them means Candle changed its story, and the note beside it is due a fresh read.
  */
 export const DESCRIPTION_BASIS: Readonly<Record<string, readonly string[]>> = {
