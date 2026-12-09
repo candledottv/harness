@@ -19,7 +19,7 @@ export interface Io {
 const USAGE = `Usage: candle-harness [command]
 
   (none), view   open the Candle Harness, starting the core if none is running; with no agent yet, onboarding
-  setup          onboarding again on a set-up machine, to add an agent (--straight-in: skip the tour)
+  setup          onboarding again on a set-up machine, to add an agent (--straight-in: accepted, does nothing now)
   view --pane <id>  one pane alone, popped out of the main view (ctrl-p there starts it in a tmux or cmux split)
   core           run the core headless (--cloud-ws for isolated cloud runner mode)
   stop           stop the core, saying what it stopped (triggers stop watching until a core runs again)

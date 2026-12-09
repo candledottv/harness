@@ -408,12 +408,15 @@ describe("owner steps", () => {
     expect(reads).toEqual([["vault", "status", "--json"]])
   })
 
-  test("no vault: a warning that owner steps run without a factor, and candle vault init", async () => {
+  test("no vault: a warning that owner steps run without a factor, the Wallet tab or candle vault init, and the sends that need none", async () => {
     const { env } = await setup({ vault: { missing: true } })
     const checks = await runDoctor({ env })
     const vault = find(checks, "vault", /no vault/)!
     expect(vault).toMatchObject({ state: "warn", text: "no vault: owner steps run without a factor, approved by you in the prompt pane, which the agent can't type in" })
+    expect(vault.fix).toContain("the Wallet tab's vault card")
     expect(vault.fix).toContain("candle vault init")
+    // The Move form sends the embedded wallet's funds on the owner's sign-in, confirmed in the browser: no vault in it.
+    expect(vault.fix).toContain("nor does the embedded wallet's send from the Move form")
     expect(failing(checks)).toEqual([])
   })
 

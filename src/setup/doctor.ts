@@ -882,7 +882,7 @@ async function checkVault(p: Paths, config: Config | undefined, env: Record<stri
       area: "vault",
       state: "warn",
       text: "no vault: owner steps run without a factor, approved by you in the prompt pane, which the agent can't type in",
-      fix: "Type `candle vault init` in the Candle Harness to set one up: from then on every owner step asks for its factor. A TEE wallet or a send from the Candle Harness needs one. Trades don't.",
+      fix: "Set one up from the Wallet tab's vault card, or type `candle vault init` in the Candle Harness: from then on every owner step asks for its factor. A TEE wallet needs one, and so does a send from a vault key or a TEE wallet. Trades don't, nor does the embedded wallet's send from the Move form.",
     }
   }
   const output = run ? `${run.stdout}\n${run.stderr}` : ""

@@ -76,7 +76,7 @@ The card says which it is, before the press:
 - **Runs on its own.** Its wallet trades inside limits and the command fits its figures, so each firing trades with a receipt and nobody presses anything. On such a wallet, a sell always fits.
 - **Asks you each time.** Its wallet asks every time (then every firing is a card, sells too), or the buy is over its figure, so each firing is a card the person has 60 seconds to approve. That suits a trigger that watches for chances and leaves the decision to them, if they're there.
 
-**Paper or live is the trigger's own.** One proposed while the Candle Harness is on paper is a paper trigger for good: each firing is a paper trade, also after they go live. One proposed live stays live, and its trades are real, while they're on paper. `read` gives each one's `mode`. To take a paper trigger live, propose it again with `replace: true` once they're in live mode: that's a card.
+**Every trigger is live.** Each firing's trade is real, whether it's a card or runs inside its wallet's figures.
 
 `propose`'s answer carries the card's own words (`trigger.runs`, and a `warning` where it asks). Tell the person, in a line, which kind it is.
 
@@ -92,7 +92,7 @@ When they want several conditions together, sizing rules or exits, one trigger c
 
 ## Changing and stopping one
 
-- **Narrower, at once:** `propose` with `replace: true`, `name` (the saved trigger's, as `read` gives it) and the new line, with a smaller amount, a level harder to reach, a longer cooldown, tighter filters, or `again` dropped. For a trigger that sells, a smaller amount or a level harder to reach protects less, so it's a card, not a narrowing. A narrowing is changed at once, and you're told what changed. That's for your own triggers; another agent's is a card. Paper or live, and a P&L trigger's window, stay as they were.
+- **Narrower, at once:** `propose` with `replace: true`, `name` (the saved trigger's, as `read` gives it) and the new line, with a smaller amount, a level harder to reach, a longer cooldown, tighter filters, or `again` dropped. For a trigger that sells, a smaller amount or a level harder to reach protects less, so it's a card, not a narrowing. A narrowing is changed at once, and you're told what changed. That's for your own triggers; another agent's is a card. A P&L trigger's window stays as it was.
 - **Anything else is a card:** a bigger amount, a level easier to reach, another token, wallet or action, `again` added.
 - **Off, at once:** "stop all my triggers" is `off` with `all: true`. Say that only they can switch them back on.
 

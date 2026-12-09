@@ -31,7 +31,7 @@ If Candle lists the wallet as not spend-capable (`spendCapable: false` in `candl
 
 Never propose a bot the person's words leave open. In one short message, ask for what's missing:
 
-- **Paper or live.** The person picks. There's no minimum time on paper and no backtest required. Paper is a fine first step: say so once, don't push.
+- **Real funds from its first trade.** A bot trades live, and no backtest is required. A small stake is a fine first step: say so once, don't push.
 - **The wallet** it pays from (a wallet of its own, above).
 - **What it enters on:** one of Hacc's patterns, with filters (market cap, age, groups, venues, hours).
 - **The stake** a trade, and **how many at once.**
@@ -39,7 +39,7 @@ Never propose a bot the person's words leave open. In one short message, ask for
 - **Its own slippage, for a live bot** on young tokens (under $5M, off the tape): ask whether to set a bound, with a figure (5% to 10%, say). At the default (100 bps, 1% on trade builds; Candle caps `maxSlippageBps` at 5,000 bps, 50%), a stop-loss sell on a fast-falling token can miss its minimum output before signing (`presign_refused`, `cause: "slippage_exceeded"`, nothing signed or sent: retry a `presign_refused` build at once for a fresh quote, or widen `maxSlippageBps` for stop losses) or revert on chain after broadcast, spending the network fee, and sell only on a later try; a wider `maxSlippageBps` accepts a lower minimum output so the exit can fill. Set one only if they agree.
 - **A name,** short: it shows on every receipt.
 
-Then propose it. Don't propose it twice, and don't wait for the press: when a later message asks how it went, read `candle_get_operation` (kind `bot`). Tell the person, in a line or two, what the card says: paper or live, how its buys run (on its own inside the wallet's figures, or asking them each time), that its exits sell without a card, and its worst case.
+Then propose it. Don't propose it twice, and don't wait for the press: when a later message asks how it went, read `candle_get_operation` (kind `bot`). Tell the person, in a line or two, what the card says: how its buys run (on its own inside the wallet's figures, or asking them each time), that its exits sell without a card, and its worst case.
 
 ## The definition
 
@@ -72,7 +72,7 @@ On Max, replay the exact definition with `hacc_lab`'s `run_replay` before propos
 
 - A replay buys at Hacc's first price after the signal, often a minute or more later, with no competition for the entry, and fills a stop 5% under its level. A live bot buys within seconds and sells at the market. They differ.
 - About a third of the tape's tokens have no price on Candle when their signal lands; the bot skips those, and the replay may not.
-- **A pass is a reason to paper-trade, not to fund.** Say the figures and that sentence; never call a backtest a forecast.
+- **A pass is a reason to start small, not to fund.** Say the figures and that sentence; never call a backtest a forecast.
 
 ## A bot or a trigger
 
@@ -83,7 +83,7 @@ On Max, replay the exact definition with `hacc_lab`'s `run_replay` before propos
 ## Changing one
 
 - **At once,** with `replace: true`: a smaller stake, fewer at once, a lower cap, a tighter stop, a sooner take profit, a shorter hold, a filter added or made stricter, a skip rule added, a slippage bound tightened as far as the route's default (1% from the embedded wallet, 0.5% from a TEE wallet).
-- **A card:** anything wider, another wallet, and `mode: "live"` for a paper bot ("take it live"). Also a card: a slippage bound under the route's default, since it binds the bot's sells too and they may not fill (under 10 basis points is refused); exits that would sell what the bot holds now, which is a flatten; an exit under 1%, or a hold under 5 minutes; and a filter's list emptied, which takes the filter away. Never say a bot is live before the person has pressed its card.
+- **A card:** anything wider, and another wallet. Also a card: a slippage bound under the route's default, since it binds the bot's sells too and they may not fill (under 10 basis points is refused); exits that would sell what the bot holds now, which is a flatten; an exit under 1%, or a hold under 5 minutes; and a filter's list emptied, which takes the filter away. Never say a bot is live before the person has pressed its card.
 - "Stop all my bots" is `pause` with `all: true`: their entries stop at once, and their exits keep protecting what they hold. Say that only the person can put them back on, or stop them outright, in the main window.
 - A turn a trigger woke may only read, pause and narrow.
 

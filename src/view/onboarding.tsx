@@ -244,7 +244,7 @@ export function stepRows(input: {
   if (local.busy) rows.push(gap(), text(local.busy, C.dim))
   if (local.said) rows.push(gap(), ...para(local.said.text, width, local.said.level === "error" ? C.bad : C.good))
 
-  rows.push(gap(), ...para("Vault & TEE wallets are optional in Pro / Settings. Keys save 0600 locally.", width, C.dim))
+  rows.push(gap(), ...para("A vault and TEE wallets are optional, later on the Wallet tab (TEE wallets: Pro or Max). Keys save 0600 locally.", width, C.dim))
 
   return { rows, items }
 }
