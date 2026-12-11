@@ -154,4 +154,114 @@ describe("OAuth device flow and inline key connect RPCs", () => {
     const scoped = (await view.request("keys.provisionScoped", { agent: "scout", label: "scout-agent" })).error
     expect(scoped?.data?.code).toBe("PROVISION_FAILED")
   }, 30_000)
+
+  test("OAuth and keys.paste switch activeAgent from an older agent, emit an activity line, refresh portfolio immediately, and agent.setActive switches balances", async () => {
+    const oauthKey = prefixedKey("NewOauth")
+    const pasteKey = prefixedKey("NewPaste")
+    const api = fakeDeviceApi([{ key: oauthKey }])
+    const t = await startTestCore(
+      { oauthApiUrl: DEVICE_API, oauthFetch: api.fetch, openBrowser: () => true },
+      {
+        keys: { momentum: prefixedKey("Momentum") },
+        candle: {
+          momentum: {
+            teeWallets: [{ id: "tw-old", address: "OldAcct111111111111111111111111111111111111", label: "old", boundKeyPrefix: "Momentum", active: true, lamports: "1000000000" }],
+          },
+          "agent-a": {
+            teeWallets: [{ id: "tw-new", address: "NewAcct111111111111111111111111111111111111", label: "oauth", boundKeyPrefix: "NewOauth", active: true, lamports: "5000000000" }],
+          },
+          "agent-b": {
+            teeWallets: [{ id: "tw-paste", address: "PasteAc111111111111111111111111111111111111", label: "paste", boundKeyPrefix: "NewPaste", active: true, lamports: "9000000000" }],
+          },
+        },
+      },
+    )
+    cores.push(t)
+    const view = await t.view()
+    await view.request("subscribe", { topics: ["activity", "portfolio", "wallet", "status"] })
+    await until(() => {
+      const p = [...view.events].reverse().find((e) => e.topic === "portfolio")?.data as { wallets?: { address: string }[] } | undefined
+      return p?.wallets?.some((w) => w.address === "OldAcct111111111111111111111111111111111111") ?? false
+    }, 10_000)
+
+    // 1. OAuth sign-in while `momentum` is active: switches activeAgent to `agent-a`, persists active.json,
+    // emits an activity line, and refreshes portfolio immediately (well under the 15 s tick).
+    const started = (await view.request("auth.startOAuth", {})).result as { flowId: string; agent: string }
+    expect(started.agent).toBe("agent-a")
+    const authed = (await view.request("auth.pollOAuth", { flowId: started.flowId })).result as Record<string, unknown>
+    expect(authed).toEqual({ status: "authorized", agent: "agent-a", prefix: "NewOauth", stored: true })
+
+    expect(((await view.request("keys.list", {})).result as { activeAgent: string }).activeAgent).toBe("agent-a")
+    expect(JSON.parse(readFileSync(t.p.activeState, "utf8")).agent).toBe("agent-a")
+    await until(() =>
+      view.events.some(
+        (e) =>
+          e.topic === "activity" &&
+          (e.data as { kind?: string; entry?: { text?: string; tone?: string } })?.kind === "line" &&
+          String((e.data as { entry?: { text?: string } }).entry?.text ?? "").includes("connected agent-a (NewOauth…) via Sign in with Candle"),
+      ),
+    )
+    await until(() => {
+      const p = [...view.events].reverse().find((e) => e.topic === "portfolio")?.data as { wallets?: { address: string }[] } | undefined
+      return p?.wallets?.some((w) => w.address === "NewAcct111111111111111111111111111111111111") ?? false
+    }, 5_000)
+
+    // 2. keys.paste activates the pasted agent, emits an activity line, and refreshes portfolio immediately.
+    const pasted = (await view.request("keys.paste", { key: pasteKey, agent: "agent-b" })).result as Record<string, unknown>
+    expect(pasted).toEqual({ ok: true, agent: "agent-b", prefix: "NewPaste", stored: true })
+    expect(((await view.request("keys.list", {})).result as { activeAgent: string }).activeAgent).toBe("agent-b")
+    expect(JSON.parse(readFileSync(t.p.activeState, "utf8")).agent).toBe("agent-b")
+    await until(() =>
+      view.events.some(
+        (e) =>
+          e.topic === "activity" &&
+          (e.data as { kind?: string; entry?: { text?: string } })?.kind === "line" &&
+          String((e.data as { entry?: { text?: string } }).entry?.text ?? "").includes("connected agent-b (NewPaste…) via pasted key"),
+      ),
+    )
+    await until(() => {
+      const p = [...view.events].reverse().find((e) => e.topic === "portfolio")?.data as { wallets?: { address: string }[] } | undefined
+      return p?.wallets?.some((w) => w.address === "PasteAc111111111111111111111111111111111111") ?? false
+    }, 5_000)
+
+    // 3. Switching back via agent.setActive immediately refreshes portfolio for that agent's account.
+    expect((await view.request("agent.setActive", { agent: "momentum" })).result).toEqual({ activeAgent: "momentum" })
+    await until(() => {
+      const p = [...view.events].reverse().find((e) => e.topic === "portfolio")?.data as { wallets?: { address: string }[] } | undefined
+      return p?.wallets?.some((w) => w.address === "OldAcct111111111111111111111111111111111111") ?? false
+    }, 5_000)
+  }, 30_000)
+
+  test.skipIf(process.platform === "win32")("auth.pollOAuth does not block returning authorized on slow onboarding CLI subprocesses", async () => {
+    const dir = mkdtempSync(join(TMP, "chrn-slow-cli-"))
+    try {
+      const slowCli = join(dir, "candle")
+      // Sleeps 15 s on CLI calls (auth status, vault status, profile list) so blocking on onboardingView would stall pollOAuth.
+      writeFileSync(slowCli, "#!/bin/sh\nsleep 15\n", { mode: 0o755 })
+      const liveKey = prefixedKey("FastAuth")
+      const api = fakeDeviceApi([{ key: liveKey }])
+      const t = await startTestCore(
+        { oauthApiUrl: DEVICE_API, oauthFetch: api.fetch, openBrowser: () => true },
+        {
+          config: {
+            agents: {},
+            activeAgent: "",
+            engine: { ...testEngine, default: "quant" },
+            candle: { mcp: { route: "cli", path: "candle-mcp" }, cliPath: slowCli, rpcUrl: undefined, profile: undefined },
+          },
+        },
+      )
+      cores.push(t)
+      const view = await t.view()
+      const { flowId } = (await view.request("auth.startOAuth", {})).result as { flowId: string }
+      const startedAt = Date.now()
+      const res = (await view.request("auth.pollOAuth", { flowId })).result as Record<string, unknown>
+      const elapsedMs = Date.now() - startedAt
+      expect(res).toEqual({ status: "authorized", agent: "agent-a", prefix: "FastAuth", stored: true })
+      expect(elapsedMs).toBeLessThan(3_000)
+      expect(JSON.parse(readFileSync(t.p.onboarding, "utf8")).finishedAt).toBeDefined()
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }, 30_000)
 })

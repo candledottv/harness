@@ -619,6 +619,15 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       read: async (): Promise<ToolOutcome> => {
         const active = anyAgent()
         if (!active) return { kind: "error", code: "NO_AGENT", retryable: false, body: {} }
+        if (!pool.agents().includes(active)) return BUDGET_WAIT
+        const child = pool.for(active)
+        const state = child.status().state
+        if (state === "starting") return BUDGET_WAIT
+        // When the MCP child is down or refused, surface CANDLE_MCP_DOWN immediately without
+        // burning request budget or silently hiding behind BUDGET_WAIT ($0 with no failure).
+        if (state === "down" || state === "refused" || state === "stopped") {
+          return child.call("candle_get_portfolio", {})
+        }
         const agent = budget.take("prices", active, requestsOf("candle_get_portfolio"))
         return agent ? pool.for(agent).call("candle_get_portfolio", {}) : BUDGET_WAIT
       },
@@ -1341,7 +1350,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
 
     let publishEngine: (() => void) | undefined
     /** Loads an agent `keys create`, OAuth, or key paste just stored: its config, its key and its Candle child, with no restart. */
-    const addAgent = async (agent: string, addOpts: { replace?: boolean; by?: string } = {}): Promise<boolean> => {
+    const addAgent = async (agent: string, addOpts: { replace?: boolean; by?: string; activate?: boolean } = {}): Promise<boolean> => {
       const hadKey = keys.has(agent)
       if (hadKey && !addOpts.replace) return true
       if (!isAgentName(agent)) return false
@@ -1358,9 +1367,13 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       config.agents[agent] = entry
       keys.set(agent, key)
       sawConfig()
-      // The first agent, made in setup: it's the active one, so the view and a typed trade have someone to act as.
-      if (activeAgent === "" || !Object.hasOwn(config.agents, activeAgent)) {
+      // The first agent, made in setup, or a newly signed-in/pasted agent: switch activeAgent so views
+      // and balance reads target it immediately instead of staying stuck on an older configured agent.
+      const shouldActivate = addOpts.activate === true || activeAgent === "" || !Object.hasOwn(config.agents, activeAgent)
+      if (shouldActivate && activeAgent !== agent) {
+        const previous = activeAgent
         activeAgent = agent
+        if (previous !== "") await j.append({ type: "agent.active", agent, by: addOpts.by ?? "keys create" })
         await saveAgent(paths.activeState, agent, now()).catch(() => {})
       }
       if (!hadKey) await j.append({ type: "agent.added", agent, keyPrefix: apiKeyPrefix(key), by: addOpts.by ?? "keys create" })
@@ -1369,12 +1382,32 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       if (!hadKey) {
         void pool
           .add({ name: agent, apiKey: key })
-          .then(() => wallets.refresh(agent))
-          .then(() => publishStatus?.())
+          .then(async () => {
+            await wallets.refresh(agent).catch(() => {})
+            await prices.refresh().catch(() => {})
+          })
+          .then(() => {
+            publishStatus?.()
+            publishPortfolio?.()
+          })
           // Setup's wallet part reads what the new key can pay from: read again once Candle answers for it.
           .then(async () => {
             const held = await onboarding.read()
             if (held && held.finishedAt === undefined) await publishOnboarding()
+          })
+          .catch(async (error) => {
+            await j.append({ type: "candle.start_failed", agent, error: String(error) }).catch(() => {})
+          })
+      } else if (addOpts.activate === true) {
+        void pool
+          .rekey({ name: agent, apiKey: key })
+          .then(async () => {
+            await wallets.refresh(agent).catch(() => {})
+            await prices.refresh().catch(() => {})
+          })
+          .then(() => {
+            publishStatus?.()
+            publishPortfolio?.()
           })
           .catch(async (error) => {
             await j.append({ type: "candle.start_failed", agent, error: String(error) }).catch(() => {})
@@ -1387,7 +1420,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
     const injectInMemoryKey = async (
       agent: string,
       rawKey: string,
-      injectOpts: { replace?: boolean; by?: string; limits?: { perTradeUsd: number; perDayUsd: number } } = {},
+      injectOpts: { replace?: boolean; by?: string; activate?: boolean; limits?: { perTradeUsd: number; perDayUsd: number } } = {},
     ): Promise<{ agent: string; prefix: string }> => {
       const trimmed = rawKey.trim()
       if (trimmed) redactor.add(trimmed)
@@ -1402,8 +1435,11 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
         ...(existing ?? { name: agent }),
         ...(injectOpts.limits ? { limits: injectOpts.limits } : {}),
       }
-      if (activeAgent === "" || !Object.hasOwn(config.agents, activeAgent)) {
+      const shouldActivate = injectOpts.activate === true || activeAgent === "" || !Object.hasOwn(config.agents, activeAgent)
+      if (shouldActivate && activeAgent !== agent) {
+        const previous = activeAgent
         activeAgent = agent
+        if (previous !== "") await j.append({ type: "agent.active", agent, by: injectOpts.by ?? "core.injectKey" })
         await saveAgent(paths.activeState, agent, now()).catch(() => {})
       }
       const prefix = apiKeyPrefix(validated.key) ?? ""
@@ -1413,8 +1449,28 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       if (!hadKey) {
         void pool
           .add({ name: agent, apiKey: validated.key })
-          .then(() => wallets.refresh(agent))
-          .then(() => publishStatus?.())
+          .then(async () => {
+            await wallets.refresh(agent).catch(() => {})
+            await prices.refresh().catch(() => {})
+          })
+          .then(() => {
+            publishStatus?.()
+            publishPortfolio?.()
+          })
+          .catch(async (error) => {
+            await j.append({ type: "candle.start_failed", agent, error: String(error) }).catch(() => {})
+          })
+      } else if (injectOpts.activate === true) {
+        void pool
+          .rekey({ name: agent, apiKey: validated.key })
+          .then(async () => {
+            await wallets.refresh(agent).catch(() => {})
+            await prices.refresh().catch(() => {})
+          })
+          .then(() => {
+            publishStatus?.()
+            publishPortfolio?.()
+          })
           .catch(async (error) => {
             await j.append({ type: "candle.start_failed", agent, error: String(error) }).catch(() => {})
           })
@@ -3683,7 +3739,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
     })
     // OAuth device flow (Track 1 singleConsent) and in-process key paste/list/scoped provisioning.
     const oauthFlows = new Map<string, { deviceCode: string; agent: string; expiresAt: number; polling?: boolean }>()
-    const finishConnectedOnboarding = async (targetAgent: string) => {
+    const finishConnectedOnboarding = async (targetAgent: string): Promise<void> => {
       const held = await onboarding.open()
       const stamp = new Date(now()).toISOString()
       const { explored: _cleared, ...heldWithoutExplored } = held
@@ -3695,9 +3751,8 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
         updatedAt: stamp,
       }
       await onboarding.write(next)
-      const view = await onboardingView(next)
-      publish("onboarding", view)
-      return view
+      // Do not block auth.pollOAuth / keys.paste on onboardingView's CLI subprocesses.
+      void publishOnboarding().catch(() => {})
     }
     const resolveTargetAgent = (requested: unknown): string => {
       if (requested === undefined) return freeAgentName(new Set(Object.keys(config.agents)))
@@ -3764,14 +3819,14 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
         if (!check.ok) throw refused(check.code, check.message)
         const agent = requestedAgent ?? (!config.agents[flow.agent] ? flow.agent : freeAgentName(new Set(Object.keys(config.agents))))
         if (cloudWs) {
-          const injected = await injectInMemoryKey(agent, check.key, { replace: true, by: call.client.clientId })
+          const injected = await injectInMemoryKey(agent, check.key, { replace: true, by: call.client.clientId, activate: true })
           await finishConnectedOnboarding(agent)
           await j.append({ type: "key.added", agent, keyPrefix: injected.prefix, source: "oauth", storage: "memory", by: call.client.clientId })
           return { status: "authorized", agent, prefix: injected.prefix, stored: true, storage: "memory" }
         }
         const stored = await storeNewAgentKey(paths, agent, check.key)
         if (!stored.ok) throw refused("KEY_NOT_STORED", stored.why)
-        await addAgent(agent, { by: "oauth" })
+        await addAgent(agent, { by: "oauth", activate: true })
         await finishConnectedOnboarding(agent)
         await j.append({ type: "key.added", agent, keyPrefix: stored.prefix, source: "oauth", by: call.client.clientId })
         return { status: "authorized", agent, prefix: stored.prefix, stored: true }
@@ -3790,14 +3845,14 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       const agent = resolveTargetAgent(params.agent)
       const replace = params.replace === true
       if (cloudWs) {
-        const injected = await injectInMemoryKey(agent, validated.key, { replace, by: call.client.clientId })
+        const injected = await injectInMemoryKey(agent, validated.key, { replace, by: call.client.clientId, activate: true })
         await finishConnectedOnboarding(agent)
         await j.append({ type: "key.added", agent, keyPrefix: injected.prefix, source: "paste", storage: "memory", by: call.client.clientId })
         return { ok: true, agent, prefix: injected.prefix, stored: true, storage: "memory" }
       }
       const stored = await storeNewAgentKey(paths, agent, validated.key, { replace })
       if (!stored.ok) throw refused("KEY_NOT_STORED", stored.why)
-      await addAgent(agent, { replace, by: "paste" })
+      await addAgent(agent, { replace, by: "paste", activate: true })
       await finishConnectedOnboarding(agent)
       await j.append({ type: "key.added", agent, keyPrefix: stored.prefix, source: "paste", by: call.client.clientId })
       return { ok: true, agent, prefix: stored.prefix, stored: true }
@@ -5031,6 +5086,12 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
       await j.append({ type: "agent.active", agent, by: call.client.clientId })
       await saveAgent(paths.activeState, agent, now()).catch(() => {})
       publishStatus?.()
+      if (keys.has(agent) && pool.agents().includes(agent)) {
+        void Promise.all([wallets.refresh(agent).catch(() => {}), prices.refresh().catch(() => {})]).then(() => {
+          publishStatus?.()
+          publishPortfolio?.()
+        })
+      }
       return { activeAgent }
     })
     s.handle("cli.run", async (params, call) => {
@@ -5418,6 +5479,7 @@ export async function startCore(opts: CoreOptions): Promise<RunningCore> {
         const unknown = unclassifiedTools(pool.for(agent).tools().map((t) => t.name))
         if (unknown.length > 0) await j.append({ type: "candle.unclassified_tools", agent, tools: unknown })
       }
+      if (prices.demandPerMin() > 0) await prices.refresh().catch(() => {})
       publishStatus?.()
       publishPortfolio?.()
       plans.noticeChanges()

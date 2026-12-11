@@ -8,7 +8,7 @@ import { readVersion } from "../engine/engine"
 import type { EngineEvent } from "../engine/events"
 import { harnessEnv, runLines } from "../engine/spawn"
 import { allowEnv, runChild, spawnChild } from "./child"
-import { absolutePath, relativeEntries, resolveBin, withAbsolutePath } from "./exec-path"
+import { absolutePath, relativeEntries, resolveBin, standardUnixBins, withAbsolutePath, withStandardUnixBins } from "./exec-path"
 
 const dirs: string[] = []
 afterAll(() => {
@@ -95,4 +95,22 @@ test("reading an engine's version, and the Candle CLI's runs, hold the same way"
   const child = spawnChild({ cmd: s.name, args: [], env: { PATH: `.:${s.bin}:/usr/bin:/bin` }, cwd: s.research })
   expect((await new Response(child.proc.stdout).text()).trim()).toBe("real 1.2.3")
   await child.proc.exited
+})
+
+test("standardUnixBins and withStandardUnixBins append macOS/Linux user bin dirs without duplicates, relative entries, or Windows mutation", () => {
+  expect(standardUnixBins("/Users/you", "darwin")).toEqual(["/opt/homebrew/bin", "/usr/local/bin", "/Users/you/.local/bin"])
+  expect(standardUnixBins("/home/you", "linux")).toEqual(["/opt/homebrew/bin", "/usr/local/bin", "/home/you/.local/bin"])
+  expect(standardUnixBins("relative-home", "darwin")).toEqual(["/opt/homebrew/bin", "/usr/local/bin"])
+  expect(standardUnixBins("/Users/you", "win32")).toEqual([])
+
+  expect(withStandardUnixBins("/usr/bin:/bin", "/Users/you", "darwin")).toBe("/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin:/Users/you/.local/bin")
+  // Preserves existing order and deduplicates (including trailing slashes).
+  expect(withStandardUnixBins("/usr/local/bin/:/usr/bin:/opt/homebrew/bin", "/Users/you/", "darwin")).toBe(
+    "/usr/local/bin/:/usr/bin:/opt/homebrew/bin:/Users/you/.local/bin",
+  )
+  // Already has every standard dir: returned unchanged.
+  const full = "/opt/homebrew/bin:/usr/local/bin:/Users/you/.local/bin:/usr/bin"
+  expect(withStandardUnixBins(full, "/Users/you", "darwin")).toBe(full)
+  // Windows: untouched.
+  expect(withStandardUnixBins("C:\\Windows\\System32", "C:\\Users\\you", "win32")).toBe("C:\\Windows\\System32")
 })

@@ -52,6 +52,20 @@ describe("PriceBook", () => {
     expect(held.lastFailure()).toBeUndefined()
   })
 
+  test("CANDLE_MCP_DOWN surfaces its reason in lastFailure and clears once a good read recovers", async () => {
+    let answer: ToolOutcome = { kind: "error", code: "CANDLE_MCP_DOWN", retryable: true, body: { message: "Candle isn't connected for agent-a: couldn't start Candle's MCP server: ENOENT" } }
+    let notified = 0
+    const book = new PriceBook({ read: async () => answer, now: () => 1000, onRead: () => notified++ })
+    await book.refresh()
+    expect(book.lastFailure()).toBe("Candle isn't connected for agent-a: couldn't start Candle's MCP server: ENOENT")
+    expect(notified).toBe(1)
+    answer = portfolio({ [SOL]: { priceUsd: 150 } })
+    await book.refresh()
+    expect(book.lastFailure()).toBeUndefined()
+    expect(book.usd(SOL)).toBe(150)
+    expect(notified).toBe(2)
+  })
+
   test("the key's budget stretches the 15 s; a read that waited keeps the last prices", async () => {
     let stretch = 1
     let answer: ToolOutcome = portfolio({ [SOL]: { priceUsd: 150 } })
