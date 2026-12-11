@@ -6,6 +6,7 @@ import { ConfigError, loadConfig } from "./config"
 import { PathsError, type Paths, paths, UnsafeStateDir } from "./paths"
 import { parseState, unfinished } from "./setup/onboarding"
 import { adoptOldEnv, oldEnvNotice } from "./shared/old-env"
+import { withStandardUnixBins } from "./shared/exec-path"
 import { isPoppable, POPPABLE } from "./shared/panes"
 import { COMMIT, VERSION } from "./version"
 
@@ -404,8 +405,10 @@ async function runCore(args: string[], io: Io): Promise<number> {
   if (stop !== undefined) return stop
   let core: Awaited<ReturnType<(typeof import("./core/core-main"))["startCore"]>> | undefined
   // The core's own environment, which the engine and Candle's children inherit parts of: a core started
-  // from `candle tui`'s view or by hand gets USER, LOGNAME and SHELL put back the same way.
+  // from `candle tui`'s view, Desktop Finder/Dock, or launchd gets USER, LOGNAME, SHELL and standard Unix bin dirs back.
   restoreLoginEnv(process.env)
+  const augmentedPath = withStandardUnixBins(process.env.PATH, process.env.HOME ?? homedir())
+  if (augmentedPath !== undefined) process.env.PATH = augmentedPath
   try {
     const p = paths(process.env)
     // With no agent yet, the core runs for onboarding: no Candle reads, nothing trades.

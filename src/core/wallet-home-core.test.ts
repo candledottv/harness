@@ -102,4 +102,28 @@ describe("the wallet home through a running core", () => {
     expect(home.vault.keys).toEqual([])
     expect(s.runs().filter((argv) => argv[0] === "vault" || argv.includes("vault"))).toEqual([])
   }, 30_000)
+
+  test("when the candle CLI cannot start, wallet.home surfaces CANDLE_MCP_DOWN in failed instead of silent $0", async () => {
+    const t = await startTestCore(
+      {},
+      {
+        keys: { momentum: prefixedKey("DownTest") },
+        config: {
+          agents: { momentum: { name: "momentum", limits: { perTradeUsd: 10, perDayUsd: 50 } } },
+          activeAgent: "momentum",
+          candle: { mcp: { route: "cli", path: "candle-mcp" }, cliPath: "/no/such/candle-binary", rpcUrl: undefined, profile: undefined },
+        },
+      },
+    )
+    cores.push(t)
+    const view = await t.view()
+    await view.request("subscribe", { topics: ["portfolio", "wallet"] })
+    await until(() => t.core.pool.agents().includes("momentum") && t.core.pool.for("momentum").status().state === "down", 10_000)
+    await until(() => {
+      const p = [...view.events].reverse().find((e) => e.topic === "portfolio")?.data as { failed?: string } | undefined
+      return typeof p?.failed === "string" && p.failed.includes("Candle isn't connected for momentum")
+    }, 10_000)
+    const home = (await view.request("wallet.home", {})).result as WalletHome
+    expect(home.failed).toContain("Candle isn't connected for momentum")
+  }, 30_000)
 })

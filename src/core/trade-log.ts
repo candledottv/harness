@@ -931,6 +931,11 @@ export class TradeLog {
       // Where a web fetch went, whole: the address is the agent's to compose, so none of it is cut.
       case "agent.fetch":
         return typeof row.url === "string" ? { text: `${agent} fetched ${row.url}`, tone: "info" } : undefined
+      case "key.added": {
+        const prefix = typeof row.keyPrefix === "string" && row.keyPrefix ? ` (${row.keyPrefix}…)` : ""
+        const via = row.source === "oauth" ? " via Sign in with Candle" : row.source === "paste" ? " via pasted key" : typeof row.source === "string" && row.source ? ` via ${row.source}` : ""
+        return { text: `connected ${agent}${prefix}${via}`, tone: "good" }
+      }
       case "agent.leftovers": {
         const procs = Array.isArray(row.processes) ? row.processes.map((p) => `${String(record(p)?.name)} (${String(record(p)?.pid)})`) : []
         return { text: `still running after ${agent}'s turn: ${procs.join(", ")}`, tone: "warn" }
